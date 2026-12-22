@@ -336,6 +336,15 @@ const AREAS = {
   evo: {label: 'Evolução', icon: '↗', subs: []},
   ajustes: {label: 'Ajustes', icon: '⚙', subs: []},
 };
+// barra de baixo (pedido do Gian 22/12): Dieta e Treino à esquerda, Hoje grande no meio, Evolução (com Medidas dentro) e Ajustes à direita
+const tabOf = a => a === 'corpo' ? 'evo' : a;
+const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : []), ...(mod('body') && mod('nutri') ? [['corpo', 'avaliacoes', 'Avaliações']] : [])];
+function tabBar() {
+  const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
+  const left = ['alim', 'treino'].filter(areaOn);
+  while (left.length < 2) left.unshift(null);
+  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k ? btn(k) : '<span></span>').join('');
+}
 let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia'}, date: todayISO(), range: 90, calMonth: null};
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
@@ -380,8 +389,7 @@ function guideSteps() {
     ['#view [data-action=add-food]', 'Comeu outra coisa?', 'Toque no + e busque o alimento.'],
     ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
   if (tr) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
-  if (mod('body')) L.push(['#tabs [data-area=corpo]', 'Medidas', 'Registre o peso e o % de gordura.']);
-  L.push(['#tabs [data-area=evo]', 'Evolução', 'Os gráficos de tudo ao longo do tempo.'],
+  L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
     ['#tabs [data-area=ajustes]', 'Ajustes', 'Backup dos dados, cores e o que acompanhar. Este guia também fica aqui.']);
   return L.filter(([sel]) => visible(document.querySelector(sel)));
 }
@@ -552,12 +560,13 @@ const ILL = (() => {
 })();
 const istep = (n, txt, ill) => `<div class="ist-s"><div class="ist-n">${n}</div><div class="ist-b"><div class="ist-t">${txt}</div>${ill || ''}</div></div>`;
 const SHAPE_HTTPS = location.origin + location.pathname.replace(/index\.html$/, '');
-function installSteps(d) {
+// iPhone: o esquema x-safari-https abre o Safari em alguns apps (o Instagram costuma bloquear); Android: intent para o Chrome
+const openOut = d => { const host = SHAPE_HTTPS.replace(/^https?:\/\//, ''); return d.ios ? `x-safari-https://${host}` : `intent://${host}#Intent;scheme=https;package=com.android.chrome;end`; };
+function installSteps(d, noBtn) {
   const last = n => istep(n, 'Abra o <b>Shape</b> pelo ícone novo na tela de início.', ILL.home);
   if (d.inApp) {
-    // iPhone: o esquema x-safari-https abre o Safari em alguns apps (o Instagram costuma bloquear); Android: intent para o Chrome
     const host = SHAPE_HTTPS.replace(/^https?:\/\//, '');
-    const btn = d.ios ? `<a class="btn primary wide" href="x-safari-https://${host}">Abrir no Safari</a>` : `<a class="btn primary wide" href="intent://${host}#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a>`;
+    const btn = noBtn ? '' : d.ios ? `<a class="btn primary wide" href="x-safari-https://${host}">Abrir no Safari</a>` : `<a class="btn primary wide" href="intent://${host}#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a>`;
     return `<p style="margin-top:0">Você abriu o link dentro de outro app (Instagram, WhatsApp…). Ali não dá para instalar: abra no ${d.ios ? 'Safari' : 'Chrome'}.</p>${btn}
       <div class="ist">${istep(1, `Se o botão não abrir, toque em <b>${d.ios ? '⋯' : '⋮'}</b> no canto de cima.`, '')}${istep(2, `Escolha <b>${d.ios ? 'Abrir no navegador' : 'Abrir no Chrome'}</b> (ou <b>Abrir no ${d.ios ? 'Safari' : 'navegador'}</b>).`, ILL.inApp(d.android))}${istep(3, 'Lá, siga os passos que vão aparecer.', '')}</div>`;
   }
@@ -582,27 +591,32 @@ function renderInstall() {
   document.body.classList.add('welcome');
   const d = deviceInfo(), one = installEvt && !d.inApp;
   const head = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>`;
-  const stay = `<button class="linkish small" data-action="browser-ok" style="margin:4px 8px 24px">Continuar no navegador mesmo assim</button>`;
+  const stay = `<button class="btn wide big stay" data-action="browser-ok">Continuar no navegador mesmo assim</button>`;
   if (installDone) {
     view.innerHTML = `${head}<section class="card"><h2 style="margin-top:0">Pronto, instalado ✓</h2>
       <p style="margin:0">O <b>Shape</b> está na sua tela de início. Abra por lá.</p></section>${stay}`;
     return;
   }
+  // tela com duas escolhas claras (pedido do Gian): instalar no topo, continuar no navegador no fim; o passo a passo fica recolhido
   // iPhone no Safari: a Apple não deixa um site se instalar sozinho; o máximo é apontar o botão na tela
   const point = d.ios && d.br === 'safari' && !d.inApp && !d.ipad;
-  const card = one
-    ? `<section class="card"><h2 style="margin-top:0">Instale com um toque</h2>
-        <button class="btn primary wide big" data-action="install-now">Instalar o Shape</button>
-        <div class="small muted" style="margin-top:8px">Depois é só confirmar em <b>Instalar</b>. O ícone aparece na tela de início.</div>
-        <details class="more-d"><summary>Não funcionou?</summary>${installSteps(d)}</details></section>`
-    : `<section class="card"><h2 style="margin-top:0">Instale no celular</h2>
-        <div class="small muted" style="margin-bottom:8px">${esc(d.os)} · ${esc(d.brName)} · fica com ícone na tela de início, em tela cheia</div>
-        ${installSteps(d)}
-        <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="copy-link">Copiar link</button></div></section>`;
-  view.innerHTML = `${head}${card}
+  const more = (label, body) => `<details class="ist-d"><summary>${label}</summary><div class="ist-in">${body}</div></details>`;
+  const top = one
+    ? `<button class="btn primary wide big" data-action="install-now">Instalar no celular</button>
+       <div class="small muted ist-note">Um toque e confirme em <b>Instalar</b>. O ícone aparece na tela de início.</div>
+       ${more('Não funcionou? Ver o passo a passo', installSteps(d))}`
+    : d.inApp
+      ? `<a class="btn primary wide big" href="${openOut(d)}">Abrir no ${d.ios ? 'Safari' : 'Chrome'} para instalar</a>
+         <div class="small muted ist-note">Você abriu o link dentro de outro app (Instagram, WhatsApp…), e ali não dá para instalar.</div>
+         ${more('O botão não abriu? Ver como fazer', installSteps(d, true))}`
+      : `<details class="ist-d main"><summary class="btn primary wide big">Instalar no celular</summary>
+          <div class="ist-in"><div class="small muted">${esc(d.os)} · ${esc(d.brName)} · fica com ícone na tela de início, em tela cheia</div>${installSteps(d)}
+          <button class="btn soft sm" data-action="copy-link" style="margin-top:6px">Copiar link</button></div></details>
+         ${point ? `<div class="ipoint ${d.sv >= 26 ? 'r' : 'c'}" aria-hidden="true"><span>${d.sv >= 26 ? 'Comece tocando no ⋯' : 'Comece tocando em Compartilhar'}</span><i></i></div>` : ''}`;
+  view.innerHTML = `${head}<div class="inst">${top}</div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
-  <section class="card"><div class="small"><b>Importante:</b> ${d.android ? 'comece já pelo app instalado.' : `o que você registrar aqui no navegador fica separado do app da tela de início${d.ios ? ' (no iPhone eles não dividem os dados)' : ''}. Comece já pelo app.`}</div></section>
-  ${stay}${point ? `<div class="ipoint ${d.sv >= 26 ? 'r' : 'c'}" aria-hidden="true"><span>${d.sv >= 26 ? 'Comece tocando no ⋯' : 'Comece tocando em Compartilhar'}</span><i></i></div><div style="height:80px"></div>` : ''}`;
+  ${d.ios ? '<div class="small muted ist-note">No iPhone, o que você registrar no navegador não passa para o app instalado.</div>' : ''}
+  ${stay}<div style="height:${point ? 90 : 24}px"></div>`;
 }
 
 /* ---------- primeira vez: passo a passo ---------- */
@@ -691,13 +705,16 @@ function render0() {
   if (!areaOn(cur.area)) cur.area = 'hoje';
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
-  $('#tabs').innerHTML = Object.entries(AREAS).filter(([k]) => areaOn(k)).map(([k, a]) => `<button data-area="${k}" class="${k === cur.area ? 'active' : ''}"><span class="ti">${icon(k)}</span>${a.label}</button>`).join('');
+  $('#tabs').innerHTML = tabBar();
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes' && !mod('nutri')) cur.tab = 'dia';
-  $('#subtabs').innerHTML = A.subs.filter(([k]) => k !== 'avaliacoes' || mod('nutri')).map(([k, l]) => `<button data-sub="${k}" class="${k === cur.tab ? 'on' : ''}">${l}</button>`).join('');
-  $('#subtabs').style.display = A.subs.filter(([k]) => k !== 'avaliacoes' || mod('nutri')).length > 1 ? '' : 'none';
+  // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
+  const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs.filter(([k]) => k !== 'avaliacoes' || mod('nutri'));
+  const onSub = ([k, , a]) => a ? a === cur.area && (a === 'evo' || k === cur.tab) : k === cur.tab;
+  $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}</button>`).join('');
+  $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
   const showDate = A.subs.length && cur.tab === 'dia';
   $('.datebar').style.display = showDate ? '' : 'none';
-  $('.top').style.display = A.subs.length ? '' : 'none';
+  $('.top').style.display = A.subs.length || subs.length > 1 ? '' : 'none';
   $('#date-text').textContent = prettyDate(cur.date);
   $('#today-btn').hidden = cur.date === todayISO();
   if (cur.area === 'hoje') return renderHome();
@@ -2909,7 +2926,7 @@ function renderEvo() {
   const food = d => d && dayHasFood(d);
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
-  let html = `<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>
+  let html = `${evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>'}
     <div class="evo-chips">${chips}</div><div class="range">${rangeBtns}</div>`;
   if (all) { view.innerHTML = html + evoTiles(start) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
@@ -3139,7 +3156,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 81 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 82 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3351,9 +3368,18 @@ function toast(msg, undo) {
 /* ---------- eventos ---------- */
 document.addEventListener('click', ev => {
   const aBtn = ev.target.closest('#tabs button');
-  if (aBtn) { cur.area = aBtn.dataset.area; localStorage.setItem('diario-area', cur.area); window.scrollTo(0, 0); render(); return; }
+  if (aBtn) {
+    let a = aBtn.dataset.area;
+    // a aba Evolução volta para onde estava (gráficos ou medidas)
+    if (a === 'evo') { const last = localStorage.getItem('diario-evo-last'); if (last && areaOn(last)) a = last; }
+    cur.area = a; localStorage.setItem('diario-area', cur.area); window.scrollTo(0, 0); render(); return;
+  }
   const sBtn = ev.target.closest('#subtabs button');
-  if (sBtn) { cur.tab = sBtn.dataset.sub; window.scrollTo(0, 0); render(); return; }
+  if (sBtn) {
+    if (sBtn.dataset.area) { cur.area = sBtn.dataset.area; localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', cur.area); }
+    if (cur.area !== 'evo') cur.tab = sBtn.dataset.sub;
+    window.scrollTo(0, 0); render(); return;
+  }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
