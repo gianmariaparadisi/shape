@@ -1140,22 +1140,25 @@ function planNewSheet() {
 // ---- gerador: perguntas → kcal e macros → refeições com alimentos da base e substituições ----
 function lastField(f) { for (const d of Object.keys(S.days).sort().reverse()) if (S.days[d][f] != null) return S.days[d][f]; return null; }
 /* ---------- gasto de energia ----------
-   Repouso: quem treina 3x+ por semana usa Cunningham (com % de gordura) ou Ten Haaf (sem), as mais precisas em
-   quem treina (ten Haaf & Weijs 2014; revisão em atletas, Sports Med 2023). Os outros, Mifflin-St Jeor, a mais precisa
-   em adultos em geral (Frankenfield 2005). Dia a dia: fator de atividade da FAO/OMS (1,4 a 1,7). Treinos: METs do
-   Compendium de Atividades Físicas (musculação 3,5; aeróbico moderado 4,5). */
+   Repouso: com % de gordura e treino de 2x e 3 h por semana ou mais, Cunningham (500 + 22 × massa magra), que acertou
+   ±10% em 85% dos homens e 78% das mulheres que treinam (ten Haaf & Weijs 2014). Sem % de gordura, Mifflin-St Jeor, a
+   mais precisa em adultos em geral (Frankenfield 2005). A fórmula de ten Haaf por peso não é usada: foi feita com atletas
+   magros (homens com 12% de gordura e 10 h de treino por semana, em média) e superestima quem não é assim.
+   Dia a dia: fator de atividade da FAO/OMS/UNU 2004 (1,4 a 1,7; o exemplo de escritório sem exercício dá 1,53).
+   Treinos: METs do Compendium (musculação 3,5; aeróbico moderado 4,5), descontando o que aquela hora já gastaria no
+   fator do dia a dia, para não contar duas vezes. */
 const MET_GYM = 3.5, MET_CARDIO = 4.5, KCAL_KG = 7700;
 const ACT_PAL = {'1.2': 1.4, '1.3': 1.55, '1.45': 1.7};
+const cardioWeek = () => mod('cardio') ? (S.settings.cardioMin || 0) * (S.settings.cardioDays || 0) : 0;
 function energyEst(g) {
-  const male = g.sex !== 'f', ffm = g.bf > 2 ? g.w * (1 - g.bf / 100) : null, gymN = +g.train || 0, athlete = gymN >= 3;
+  const male = g.sex !== 'f', ffm = g.bf > 2 ? g.w * (1 - g.bf / 100) : null, gymN = +g.train || 0, trMin = +g.trMin || 60;
+  const cMin = g.cMin != null ? +g.cMin || 0 : cardioWeek(), trained = gymN >= 2 && gymN * trMin + cMin >= 180;
   let rmr, how;
-  if (athlete && ffm) { rmr = 500 + 22 * ffm; how = 'Cunningham, pela massa magra'; }
-  else if (athlete && g.age) { rmr = 11.936 * g.w + 587.728 * g.h / 100 - 8.129 * g.age + 191.027 * (male ? 1 : 0) + 29.279; how = 'Ten Haaf, feita para quem treina'; }
+  if (ffm && (trained || !g.age)) { rmr = 500 + 22 * ffm; how = 'Cunningham'; }
   else if (g.age) { rmr = 9.99 * g.w + 6.25 * g.h - 4.92 * g.age + (male ? 5 : -161); how = 'Mifflin-St Jeor'; }
-  else { rmr = 500 + 22 * (ffm || g.w * 0.8); how = 'Cunningham, pela massa magra'; }
-  const base = ACT_PAL[g.act] || +g.act || 1.4;
-  const cMin = mod('cardio') ? (S.settings.cardioMin || 0) * (S.settings.cardioDays || 0) : 0;
-  const exK = ((MET_GYM - 1) * g.w * gymN * (+g.trMin || 60) / 60 + (MET_CARDIO - 1) * g.w * cMin / 60) / 7;
+  else { rmr = 500 + 22 * g.w * 0.8; how = 'Cunningham'; }
+  const base = ACT_PAL[g.act] || +g.act || 1.4, baseH = base * rmr / 24;
+  const exK = (gymN * trMin / 60 * Math.max(0, MET_GYM * g.w - baseH) + cMin / 60 * Math.max(0, MET_CARDIO * g.w - baseH)) / 7;
   return {rmr, how, base, exK, tdee: rmr * base + exK};
 }
 // gasto medido pelo registro: média do que comeu nos dias completos menos a variação do peso (tendência) × 7.700 kcal/kg
@@ -1188,17 +1191,15 @@ function genTargets(g) {
   return {e, m, useReg, tdee, k, P, C, G};
 }
 function genEstHtml(g) {
-  if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(g.age > 10))) return '<div class="small muted">Preencha seus dados para ver o gasto.</div>';
-  const T = genTargets(g), e = T.e, m = T.m;
+  if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(g.age > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
+  const T = genTargets(g), m = T.m;
   return `<div class="est"><div><b>${fmt0(T.k)} kcal</b> por dia · P ${T.P} · C ${T.C} · G ${T.G} g</div>
-    <div class="small muted">Gasto ${T.useReg ? 'pelo seu registro' : 'estimado'}: ${fmt0(T.tdee)} kcal${!T.useReg ? ` (repouso ${fmt0(e.rmr)} por ${e.how} × ${String(e.base).replace('.', ',')} do dia a dia + ${fmt0(e.exK)} dos treinos)` : ''}.${+g.goal < 0 ? ' Déficit de até 500 kcal para não perder músculo.' : ''}</div>
-    ${m ? `<div class="seg" style="margin-top:8px" role="group"><button class="${T.useReg ? '' : 'on'}" data-action="gen-src" data-v="calc">Pela fórmula ${fmt0(e.tdee)}</button><button class="${T.useReg ? 'on' : ''}" data-action="gen-src" data-v="reg">Pelo registro ${fmt0(m.k)}</button></div>
-      <div class="small muted" style="margin-top:4px">Registro: média de ${fmt0(m.avg)} kcal em ${m.n} dias completos, peso ${m.slope >= 0 ? '+' : '−'}${fmt1(Math.abs(m.slope * 7))} kg/semana (${m.nw} pesagens). A fórmula erra ±10% em boa parte das pessoas; o registro mostra o seu gasto real.</div>` : ''}</div>`;
+    ${m ? `<div class="seg" style="margin-top:8px" role="group"><button class="${T.useReg ? '' : 'on'}" data-action="gen-src" data-v="calc">Pela fórmula</button><button class="${T.useReg ? 'on' : ''}" data-action="gen-src" data-v="reg">Pelo meu registro</button></div>` : ''}</div>`;
 }
 function planGenRead() {
   const g = {...(S.settings.gen || {})};
   if (!$('#pg-w') && !$('#pg-goal')) return g;
-  const F = [['pg-sex', 'sex'], ['pg-age', 'age', 1], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
+  const F = [['pg-sex', 'sex'], ['pg-age', 'age', 1], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-cmin', 'cMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
     ['pg-wake', 'wake'], ['pg-sleep', 'sleep'], ['pg-tr', 'tr'], ['pg-from', 'from']];
   for (const [id, k, isNum] of F) { const el = $('#' + id); if (!el) continue; if (isNum) { const v = parseFloat(el.value.replace(',', '.')); g[k] = isNaN(v) ? null : v; } else g[k] = el.value; }
   if (!(g.bf > 2)) g.bf = null;
@@ -1208,7 +1209,7 @@ function planGenRead() {
 }
 const genSel = (id, opts, v) => `<select class="input" id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const GOALS = [['-0.2', 'Perder gordura'], ['-0.1', 'Perder devagar'], ['0', 'Manter o peso'], ['0.1', 'Ganhar massa']];
-const ACTS = [['1.2', 'Sentado a maior parte'], ['1.3', 'Em pé às vezes, anda um pouco'], ['1.45', 'Muito em pé ou andando']];
+const ACTS = [['1.2', 'Sentado quase o dia todo (escritório)'], ['1.3', 'Em pé ou andando boa parte do dia'], ['1.45', 'Trabalho físico pesado']];
 // campos de "sobre você" (usados no passo a passo e no gerador)
 function aboutFields(g) {
   const w = g.w || (myScales().map(sc => lastField(sc.f)).find(v => v != null)) || lastField('wN') || '';
@@ -1220,7 +1221,7 @@ function aboutFields(g) {
     <div class="field"><label for="pg-w">Peso (kg)</label><input class="input" id="pg-w" inputmode="decimal" value="${dec(w)}"></div>
     <div class="field"><label for="pg-h">Altura (cm)</label><input class="input" id="pg-h" inputmode="numeric" value="${h}"></div>
     <div class="field"><label for="pg-bf">% gordura (se souber)</label><input class="input" id="pg-bf" inputmode="decimal" value="${dec(bf)}"></div>
-    <div class="field"><label for="pg-act">Dia a dia, fora do treino</label>${genSel('pg-act', ACTS, g.act || '1.2')}</div>
+    <div class="field" style="grid-column:1/-1"><label for="pg-act">Dia a dia, fora do treino</label>${genSel('pg-act', ACTS, g.act || '1.2')}</div>
   </div>`;
 }
 const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || g.age > 10);
@@ -1234,9 +1235,10 @@ function planGenSheet() {
       <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal ?? '-0.2'))}"></div>
       <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(S.settings.split || {}).filter(Boolean).length || 0)}"></div>
       <div class="field"><label for="pg-trmin">Duração do treino (min)</label><input class="input" id="pg-trmin" inputmode="numeric" value="${g.trMin || 60}"></div>
+      <div class="field"><label for="pg-cmin">Aeróbico por semana (min)</label><input class="input" id="pg-cmin" inputmode="numeric" value="${g.cMin ?? cardioWeek()}"></div>
+      <div class="field"><label for="pg-tr">Treino normalmente às</label><input class="input" type="time" id="pg-tr" value="${g.tr || ''}"></div>
       <div class="field"><label for="pg-wake">Acordo às</label><input class="input" type="time" id="pg-wake" value="${g.wake || '07:00'}"></div>
       <div class="field"><label for="pg-sleep">Durmo às</label><input class="input" type="time" id="pg-sleep" value="${g.sleep || '23:00'}"></div>
-      <div class="field"><label for="pg-tr">Treino normalmente às</label><input class="input" type="time" id="pg-tr" value="${g.tr || ''}"></div>
       <div class="field"><label for="pg-from">Vale a partir de</label><input class="input" type="date" id="pg-from" value="${g.from && g.from >= todayISO() ? g.from : todayISO()}"></div>
     </div>
     <div class="small muted" style="margin-top:6px">Treino com horário: o plano põe mais carbo nas refeições de 1 a 3h antes e até 2h30 depois. Se varia, deixe vazio.</div>
@@ -2716,7 +2718,7 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:10px">Os dados ficam salvos neste aparelho. Exporte de vez em quando para não perder nada, e use o mesmo arquivo para passar para outro aparelho.</div>
     <div class="row wrap"><button class="btn primary" data-action="export">Exportar dados</button>
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 66 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 67 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
