@@ -2122,7 +2122,7 @@ function compHtml(date, mid) {
   return `<div class="comp ${open ? '' : 'closed'}" data-anim="comp:${mid}">
     <button class="comp-h comp-tg" data-action="comp-toggle" data-meal="${mid}"><b>${balTxt(share)}</b> <span class="caret">${open ? '▴' : '▾'}</span></button>
     ${open ? `
-    ${opts.map((o, i) => `${i === nVis && more && nFull ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-meal="${mid}" data-i="${i}"><span>${o.items.map(itemTxt).join('<br>')}</span><small>${o.full ? 'fecha a refeição' : 'fica ' + balTxt(o.left)} · ${signed(o.m.k)} kcal</small></button>`).join('')}
+    ${opts.map((o, i) => `${i === nVis && more && nFull ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-meal="${mid}" data-i="${i}"><span>${o.items.map(itemTxt).join('<br>')}</span><small>${o.full ? '<b>✓ fecha a refeição</b>' : 'fica ' + balTxt(o.left)} · ${signed(o.m.k)} kcal</small></button>`).join('')}
     <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more" data-meal="${mid}">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
     <button class="linkish small" data-action="comp-skip" data-meal="${mid}">Agora não</button>${isNext ? undoAdj : ''}</div>` : ''}</div>`;
 }
@@ -2903,7 +2903,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 70 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 71 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }

@@ -730,3 +730,6 @@ input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-we
 
 /* v70: separador dos ajustes pequenos */
 .comp-sep { margin: 10px 2px 4px; }
+/* opções que fecham a refeição de uma vez: cor da principal (a caixa em volta usa a secundária) */
+.comp-o.full { border: 1.5px solid var(--accent-btn); background: color-mix(in srgb, var(--accent-btn) 13%, var(--card)); }
+.comp-o.full small b { color: var(--accent-strong); font-weight: 650; }
