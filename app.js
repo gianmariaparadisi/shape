@@ -458,7 +458,9 @@ const themeOf = () => {
   const th = S.settings.theme || {}, f = c => TH_OLD[c] || c, mode = th.mode || 'auto';
   const old = TH_PRE.find(x => x[0] === TH_OLD_PRE[[th.p, th.s || th.p, th.b].join('/')]);
   if (old) return {mode, p: old[1], s: old[2], b: old[3]};
-  return {mode, p: f(th.p || 'lima'), s: f(th.s || th.p || 'lima'), b: th.b || 'neutro'};
+  // só os temas prontos (Gian 22/12 tirou o "Personalizar"): quem tinha combinação própria fica com o tema da cor principal
+  const pre = TH_PRE.find(x => x[1] === f(th.p || 'lima')) || TH_PRE[3];
+  return {mode, p: pre[1], s: pre[2], b: pre[3]};
 };
 function applyTheme() {
   const th = themeOf(), r = document.documentElement;
@@ -469,8 +471,9 @@ function applyTheme() {
   if (dark && th.p === 'grafite') P = '#c9ced3';
   if (dark && th.s === 'grafite') Sc = '#c9ced3';
   const soft = mixC(card, Sc, dark ? .2 : .13), txt = dark ? '#f0f2ef' : '#141414', acc = readable(P, card, dark, 3), vars = {
-    '--bg': bg, '--card': card, '--accent-btn': P, '--accent': acc, '--accent-strong': readable(P, card, dark),
-    '--on-accent': contrastC('#ffffff', P) >= 2.4 ? '#ffffff' : '#141414', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
+    // texto e ícone sempre brancos nos botões cheios (Gian 22/12): cor clara como a banana escurece um pouco para o branco aparecer
+    '--bg': bg, '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
+    '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
     // de negrito ou de uma caixinha atrás, nunca de outra cor. Só proteína, carbo e gordura têm cor própria.
     // na meta = cor principal; fora da meta = texto com caixinha neutra (o sinal + ou − diz o sentido)
@@ -488,16 +491,11 @@ function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
-  const sw = (kind, list, on) => list.map(([id, n, c, c2]) => `<button class="th-sw ${kind === 'b' ? 'bgs' : ''} ${id === on ? 'on' : ''}" style="--c:${c};--c2:${c2 || c}" data-action="theme" data-k="${kind}" data-v="${id}" aria-label="${n}" title="${n}"></button>`).join('');
   const pre = TH_PRE.find(([, p, sc, b]) => th.p === p && th.s === sc && th.b === b);
   return `<section class="card"><h2>Aparência</h2>
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => `<button class="th-sw big ${pre && pre[0] === n ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
-    <details class="more-d th-custom" data-keep="theme" ${keepOpen.has('theme') ? 'open' : ''}><summary><span class="th-name">${pre ? pre[0] : 'Personalizado'}</span><span class="th-link">Personalizar</span></summary>
-      <div class="th-lab">Principal</div><div class="th-row">${sw('p', TH_P, th.p)}</div>
-      <div class="th-lab">Secundária</div><div class="th-row">${sw('s', TH_P, th.s)}</div>
-      <div class="th-lab">Fundo</div><div class="th-row">${sw('b', TH_B.map(x => [x[0], x[1], x[2], x[3] === x[2] ? x[4] : x[3]]), th.b)}</div>
-    </details></section>`;
+    <div class="th-name">${pre ? pre[0] : ''}</div></section>`;
 }
 // ícones das abas (traço simples, mesma espessura)
 const ICONS = {
@@ -3217,7 +3215,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 84 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 85 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }

@@ -624,7 +624,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .th-custom { max-width: 360px; }
 .th-custom > summary { display: flex; align-items: baseline; gap: 8px; }
 .th-custom > summary::after { color: var(--accent-strong); }
-.th-name { flex: 1; color: var(--text); font-weight: 600; }
+.th-name { color: var(--text); font-weight: 600; margin-top: 10px; }
 .th-link { color: var(--accent-strong); }
 .th-custom[open] .th-row { gap: 8px; }
 .th-lab b { color: var(--text); font-weight: 650; }
