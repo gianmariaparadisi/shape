@@ -732,4 +732,8 @@ input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-we
 .comp-sep { margin: 10px 2px 4px; }
 /* opções que fecham a refeição de uma vez: cor da principal (a caixa em volta usa a secundária) */
 .comp-o.full { border: 1.5px solid var(--accent-btn); background: color-mix(in srgb, var(--accent-btn) 13%, var(--card)); }
+.comp-mt { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); margin: 6px 0 1px; }
+.comp-mt:first-child { margin-top: 0; }
+.hub .comp-h { display: block; }
+.hub-t { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--sec-strong); margin-bottom: 2px; }
 .comp-o.full small b { color: var(--accent-strong); font-weight: 650; }
