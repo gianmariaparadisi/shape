@@ -1629,16 +1629,16 @@ function planGenBuild() {
   // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
   const L = list => { const ok = list.filter(n => { const f = F(n); return f && !avoided(f.id); }); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
-  const out = {}; let snackN = 0;
+  const out = {}, built = []; let snackN = 0;
   for (const m of meals) {
     const share = wt[kind[m.id]] / wsum, tg = {p: P * share, c: C * wc(m) / wcsum, g: G * share};
     // itens fixos (folhas, legumes, feijão, iogurte, fruta) e variáveis (proteína, carbo, gordura).
     // As variáveis são acertadas juntas, uma de cada vez, até os três macros baterem (cada uma resolve o seu macro).
     const items = [];
     const fix = (list0, q, key) => { const list = L(list0); if (list.length && q > 0) items.push({list, q, key, fixed: true}); };
-    const vary = (list0, key, min, max) => { const list = L(list0); if (list.length) items.push({list, q: 0, key, min, max}); };
+    const vary = (list0, key, min, max, keep) => { const list = L(list0); if (list.length) items.push({list, q: 0, key, min, max, keep}); };
     const kd = kind[m.id];
-    if (kd === 'main') { fix(GEN.leaf, 50, 'k'); fix(GEN.veg, 100, 'k'); fix(GEN.bean, 80, 'c'); vary(GEN.protMain, 'p', 40, 250); vary(GEN.carbMain, 'c', 30, 350); vary(GEN.oil, 'g', 2, 15); }
+    if (kd === 'main') { fix(GEN.leaf, 50, 'k'); fix(GEN.veg, 100, 'k'); fix(GEN.bean, 80, 'c'); vary(GEN.protMain, 'p', 80, 250, true); vary(GEN.carbMain, 'c', 30, 350); vary(GEN.oil, 'g', 2, 15); }
     else if (kd === 'bf') { fix(GEN.fruit, 80, 'c'); vary(GEN.protBf, 'p', 50, 150); vary(GEN.clara, 'p', 30, 150); vary(GEN.carbBf, 'c', 15, 100); vary(GEN.nut, 'g', 8, 30); }
     else {
       // lanches variados: iogurte com fruta e whey; pão com queijo; à noite, tapioca com ovo
@@ -1647,16 +1647,43 @@ function planGenBuild() {
       else if (n % 2 === 0) { fix(GEN.yog, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); vary(GEN.nut, 'g', 8, 30); }
       else { vary(GEN.cottage, 'p', 30, 150); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
     }
-    const sum = mm => items.reduce((t, x) => t + F(x.list[0])[mm] * x.q / 100, 0);
-    // mínimos quadrados em kcal (proteína pesa mais): cada item variável vai para a quantidade que mais aproxima
-    // os três macros ao mesmo tempo, sem passar dos limites práticos (abaixo do mínimo, sai da refeição)
-    const WM = {p: 8, c: 4, g: 9};
+    built.push({m, tg, items});
+  }
+  // mínimos quadrados em kcal (proteína pesa mais): cada item variável vai para a quantidade que mais aproxima
+  // os três macros ao mesmo tempo, sem passar dos limites práticos (abaixo do mínimo, sai da refeição)
+  const WM = {p: 8, c: 4, g: 9}, sumOf = (items, mm) => items.reduce((t, x) => t + F(x.list[0])[mm] * x.q / 100, 0);
+  const opt = ({items, tg}) => {
+    for (const x of items) if (!x.fixed) x.q = 0;
     for (let it = 0; it < 60; it++) for (const x of items) {
       if (x.fixed) continue;
       const f0 = F(x.list[0]); let num = 0, den = 0;
-      for (const mm of ['p', 'c', 'g']) { const a = f0[mm] / 100, r = tg[mm] - (sum(mm) - a * x.q); num += WM[mm] ** 2 * a * r; den += WM[mm] ** 2 * a * a; }
-      const q = den ? num / den : 0; x.q = q < x.min * 0.6 ? 0 : Math.min(x.max, Math.max(x.min, q));
+      for (const mm of ['p', 'c', 'g']) { const a = f0[mm] / 100, r = tg[mm] - (sumOf(items, mm) - a * x.q); num += WM[mm] ** 2 * a * r; den += WM[mm] ** 2 * a * a; }
+      // a carne do almoço e do jantar nunca sai nem fica migalha (o macarrão também tem proteína, e ela sumia)
+      const q = den ? num / den : 0; x.q = q < x.min * 0.6 && !x.keep ? 0 : Math.min(x.max, Math.max(x.min, q));
     }
+  };
+  built.forEach(opt);
+  // se alguma refeição bateu no limite das porções e o dia ficou abaixo da meta: primeiro troca o principal
+  // por uma opção mais densa da mesma lista (arroz no lugar de batata-doce), depois passa a falta para as
+  // refeições que ainda têm espaço (Gian 22/12: o plano de 3.250 kcal saía com 2.868)
+  const Tm = {p: P, c: C, g: G};
+  for (let pass = 0; pass < 3; pass++) {
+    const tot = {p: 0, c: 0, g: 0}; for (const b of built) for (const mm in tot) tot[mm] += sumOf(b.items, mm);
+    const short = Object.fromEntries(Object.keys(tot).map(mm => [mm, Tm[mm] - tot[mm]]));
+    if (!Object.keys(short).some(mm => short[mm] > Tm[mm] * 0.03)) break;
+    for (const b of built) for (const x of b.items) if (!x.fixed && x.q >= x.max && short[x.key] > 0 && x.list.length > 1) {
+      const dens = n => F(n)[x.key] || 0, best = [...x.list].sort((a, c) => dens(c) - dens(a))[0];
+      if (dens(best) > dens(x.list[0]) * 1.1) x.list = [best, ...x.list.filter(n => n !== best)];
+    }
+    for (const mm of Object.keys(short)) {
+      if (short[mm] <= Tm[mm] * 0.03) continue;
+      const room = b => b.items.reduce((t, x) => t + (!x.fixed && x.key === mm ? Math.max(0, x.max - x.q) * (F(x.list[0])[mm] || 0) / 100 : 0), 0);
+      const all = built.reduce((t, b) => t + room(b), 0); if (!all) continue;
+      for (const b of built) b.tg[mm] += short[mm] * room(b) / all;
+    }
+    built.forEach(opt);
+  }
+  for (const {m, items} of built) {
     for (const x of items) x.q = rq(x.q);
     for (let i = items.length - 1; i >= 0; i--) if (!(items[i].q > 0)) items.splice(i, 1);
     // substituições: mesma quantidade do macro principal do item (kcal para folhas e legumes)
@@ -1672,6 +1699,7 @@ function planGenPreview() {
   const v = sheetCtx.draft, tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
   openSheet(`<h2>Seu plano</h2>
     <div class="plan-sum"><b>${fmt0(tot.k)}</b> kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g</div>
+    ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta: as porções já estão no limite do que cabe num prato. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque no × de um alimento que você não come: ele sai e o plano é refeito. Cada item vem com trocas equivalentes.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); return f ? `<div class="gp-it"><span>${esc(f.n)}</span><b>${fmt0(it.opts[0].q)} g</b>${it.opts.length > 1 ? `<small>⇆ ${it.opts.length - 1}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>` : ''; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
@@ -2003,16 +2031,24 @@ function dayOpts(date, cs) {
 }
 // perto o bastante (dentro da tolerância do ✓ da refeição): não vale ficar sugerindo migalha
 const nearOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < TOL[m]) && Math.abs(kcalLeft(d)) < 60;
+// hora (em minutos do dia) antes da qual as refeições sem registro não contam como puladas: o dia em que a pessoa
+// começou a usar o app ou em que o plano vigente foi criado (gerou o plano às 19h29 = café e almoço não foram "pulados")
+function startCut(date) {
+  const ts = [S.settings.since, vAt(planFor(date))].filter(t => t && iso(new Date(t)) === date);
+  if (!ts.length) return -1;
+  const d = new Date(Math.max(...ts)); return d.getHours() * 60 + d.getMinutes();
+}
+const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day.meals[m.id] || []).length && !freeOf(day, m.id);
 function compState(date) {
   if (date !== todayISO()) return null;
   const day = getDay(date);
   const nm = nowMinutes();
-  const meals = S.settings.meals;
+  const meals = S.settings.meals, cut = startCut(date);
   const past = meals.filter(m => mealTime(m) != null && nm > mealTime(m) + 60);
   const ca = carryDelta(date);
   if (past.some(m => freePending(freeOf(day, m.id)))) return null;
   let plan = ZERO, ate = ZERO;
-  for (const m of past) { plan = addM(plan, planMealTotal(m.id)); ate = addM(ate, mealTotal(day, m.id)); }
+  for (const m of past) if (!notStarted(day, m, cut)) { plan = addM(plan, planMealTotal(m.id)); ate = addM(ate, mealTotal(day, m.id)); }
   // ajuste entre dias: entra inteiro no saldo de hoje (negativo = comer menos)
   // de fora das refeições que faltam: refeições que já passaram + ajuste de ontem. Vai para todas, proporcional ao tamanho
   const ext = {k: plan.k - ate.k + ca.k, p: plan.p - ate.p + ca.p, c: plan.c - ate.c + ca.c, g: plan.g - ate.g + ca.g};
@@ -2090,7 +2126,10 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
       // o resto vai de 5 em 5 e não fica com 1 a 9 g no prato (3 g de tapioca não é porção)
       const o = [], fine = x.q < 20 && x.f.k >= 350, st = fine ? 1 : 5, up = x.f.k < 50 ? 0 : Math.max(fine ? 2 : 5, Math.round(x.q * 0.5 / st) * st);
       const lo = x.q < 20 ? -x.q : -Math.round(x.q * 0.6 / 5) * 5;
-      for (let d = lo; d <= up; d += st) { const left = x.q + d; if (d && (fine || left === 0 || left >= 10)) o.push(d); }
+      // teto pela quantidade do plano: aceitar várias vezes não vai somando (350 g de batata-doce virou 1.175 g)
+      const q0 = (x.it.opts[x.oi] || x.it.opts[0]).q, capT = fine ? q0 + Math.max(2, Math.round(q0 * 0.5)) : Math.round(q0 * 1.5 / st) * st;
+      const upT = Math.min(up, capT - x.q);
+      for (let d = lo; d <= upT; d += st) { const left = x.q + d; if (d && (fine || left === 0 || left >= 10)) o.push(d); }
       if (!fine && x.q < 20 && !o.includes(-x.q)) o.unshift(-x.q);
       return o;
     })()}));
@@ -2100,6 +2139,8 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   for (const c of adjC) if (rich(c.f)) c.steps = c.steps.filter(x => x < 0);
   // não sugere adicionar o que já está nas próximas refeições (aí é melhor aumentar o item) nem ovo
   const seenF = new Set(pend.flatMap(x => x.it.opts.map(o => o.f)));
+  // nem o que já foi aceito hoje como sugestão (banana 200 g duas vezes no mesmo jantar)
+  { const dd = getDay(date); for (const m of S.settings.meals) for (const x of ((dd.extra || {})[m.id] || [])) seenF.add(x.f); }
   // nem doce/lanche (Nutella, pizza…) como compensação, mesmo que tenha comido esta semana
   const treat = f => (f.fam && !f.ibge) || (f.c > 40 && f.g > 15);
   // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
@@ -2714,7 +2755,7 @@ function renderHome() {
   const remind = [];
 
   // refeições atrasadas
-  const late = !mod('diet') ? [] : S.settings.meals.filter(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && !(day.meals[m.id] || []).length && !freeOf(day, m.id); });
+  const late = !mod('diet') ? [] : S.settings.meals.filter(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && !(day.meals[m.id] || []).length && !freeOf(day, m.id) && !notStarted(day, m, startCut(todayISO())); });
   if (late.length) remind.push(['warn', `${late.length === 1 ? esc(late[0].name.replace(/^.*?·\s*/, '')) + ' ainda sem registro' : late.length + ' refeições já passaram e estão sem registro'}`, 'go', 'alim', 'dia', 'Marcar']);
   if (mod('gym') && pt?.label && day.gym == null && nowMin >= 17 * 60) remind.push(['warn', `Treino de ${esc(pt.label)} ainda não marcado`]);
   const y = getDay(addDays(t, -1));
@@ -2727,7 +2768,8 @@ function renderHome() {
   const water = day.water || 0, wGoal = S.settings.water || 3000;
 
   // o que o plano previa até agora = refeições cujo horário já chegou
-  const shouldPlan0 = S.settings.meals.filter(m => mealTime(m) != null && mealTime(m) <= nowMin).reduce((a, m) => addM(a, planMealTotal(m.id)), ZERO);
+  const cut0 = startCut(t), day0 = getDay(t);
+  const shouldPlan0 = S.settings.meals.filter(m => mealTime(m) != null && mealTime(m) <= nowMin && !notStarted(day0, m, cut0)).reduce((a, m) => addM(a, planMealTotal(m.id)), ZERO);
   // o ajuste entre dias entra proporcional ao que o plano já previa até agora
   const pd0 = planDayTotal(), fr0 = m => pd0[m] ? shouldPlan0[m] / pd0[m] : 0;
   const shouldPlan = {k: shouldPlan0.k + carryA.k * fr0('k'), p: shouldPlan0.p + carryA.p * fr0('p'), c: shouldPlan0.c + carryA.c * fr0('c'), g: shouldPlan0.g + carryA.g * fr0('g')};
@@ -3156,7 +3198,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 82 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 83 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3423,7 +3465,7 @@ document.addEventListener('click', ev => {
       render(); toast('Sugestão aplicada', undoComp);
       break;
     }
-    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.u = now(); save(); render(); break;
+    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.since ||= now(); S.settings.u = now(); save(); render(); break;
     case 'wiz-start': S.settings.wiz = 0; save(); render(); scrollTo(0, 0); break;
     case 'wiz-about': {
       const g = planGenRead();
