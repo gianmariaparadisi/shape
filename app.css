@@ -374,7 +374,7 @@ table.hist tr.click { cursor: pointer; }
 .sheet { border-radius: 22px 22px 0 0; bottom: var(--kb, 0px); max-height: min(92vh, calc(var(--vvh, 100vh) - 16px)); }
 .sheet[hidden], .sheet-backdrop[hidden] { display: none !important; }
 .sheet.find { height: min(92vh, calc(var(--vvh, 100vh) - 16px)); display: flex; flex-direction: column; overflow: hidden; }
-.sheet.find #sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sheet.find #sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 .sheet.find #sheet-body > * { flex-shrink: 0; }
 .sheet.find #sheet-body > .search-list { flex: 1 1 0; min-height: 60px; max-height: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .sheet, .search-list { overscroll-behavior: contain; }
@@ -670,6 +670,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .food.avoid b { text-decoration: line-through; text-decoration-color: var(--bad); }
 .av-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .av { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 4px 4px 10px; font-size: 13.5px; background: var(--bg); border: 1px solid var(--line); }
+/* na busca de restrições, os escolhidos ficam numa caixa que rola (e a folha inteira também rola, se precisar) */
+.av-lab { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; }
+.sheet.find #av-cur { max-height: 30%; overflow-y: auto; overscroll-behavior: contain; flex-shrink: 1; min-height: 44px; }
 .av small { color: var(--muted); font-size: 11.5px; }
 .av.r { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
 .av button { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; }
@@ -752,3 +755,24 @@ input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-we
 .hub .comp-h { display: block; }
 .hub-t { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--sec-strong); margin-bottom: 2px; }
 .comp-o.full small b { color: var(--accent-strong); font-weight: 650; }
+
+/* passos de instalar com desenho de onde tocar */
+.ist { display: grid; gap: 14px; margin: 12px 0 4px; }
+.ist-s { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; }
+.ist-n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--sec-strong); font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+.ist-t { font-size: 14.5px; line-height: 1.4; padding-top: 3px; }
+.ill { display: block; width: 100%; max-width: 300px; height: auto; margin-top: 8px; }
+.ill .i-bg { fill: var(--bg); }
+.ill .i-cd { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.ill .i-ln { fill: var(--line); }
+.ill .i-ink { fill: var(--text); }
+.ill .i-st { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ill .i-tx { fill: var(--text); font: 500 12px -apple-system, system-ui, sans-serif; }
+.ill .i-sm { font-size: 10px; fill: var(--muted); }
+.ill .i-mu { fill: var(--muted); }
+.ill .i-b { font-weight: 700; }
+.ill .i-on { fill: #34c759; }
+.ill .i-knob { fill: #fff; }
+.ill .i-hl { stroke: var(--accent-btn); stroke-width: 3; animation: ill-hl 1.6s ease-in-out infinite; }
+@keyframes ill-hl { 50% { stroke-opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .ill .i-hl { animation: none; } }

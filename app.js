@@ -225,6 +225,18 @@ function rateSwap(ref, cand) {
   if (dk <= 0.25 && mainMeh) return {cls: 'warn', txt: '≈ Razoável'};
   return {cls: 'bad', txt: '! Bem diferente'};
 }
+// quantidade de um alimento que mais se parece com a opção do plano (pelo macro principal, ou pelas kcal se ela
+// for mista). null = nenhuma quantidade razoável chega perto: aí ele nem aparece como substituição
+function swapQ(f, ref) {
+  if (!f || !(f.k > 0) || !ref) return null;
+  const r = ref.m;
+  if (r.k < 40) { const q = ref.q || 100; return Math.abs(f.k * q / 100 - r.k) <= 25 ? q : null; } // folhas e legumes: mesma quantidade
+  const e = {p: r.p * 4, c: r.c * 4, g: r.g * 9}, t = e.p + e.c + e.g || 1, main = Object.keys(e).sort((a, b) => e[b] - e[a])[0];
+  let q = e[main] / t >= 0.6 && f[main] > 0 ? r[main] / f[main] * 100 : r.k / f.k * 100;
+  q = q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q));
+  if (q > 500) return null;
+  return rateSwap(r, macrosOf(f, q)).cls === 'bad' ? null : q;
+}
 function deltaText(ref, cand) {
   const part = (lab, a, b, unit = 'g') => {
     const d = b - a;
@@ -420,14 +432,57 @@ function deviceInfo() {
   const BRN = {safari: 'Safari', chrome: 'Chrome', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', samsung: 'Samsung Internet', xiaomi: 'navegador da Xiaomi', outro: 'navegador'};
   return {ios, android, inApp, br, xiaomi, os, brName: BRN[br], mobile: ios || android};
 }
+// desenhos simples de onde tocar (não são prints de verdade: valem para qualquer versão parecida)
+const ILL = (() => {
+  const W = 280, sv = (h, body) => `<svg class="ill" viewBox="0 0 ${W} ${h}" role="img" aria-hidden="true"><rect width="${W}" height="${h}" rx="14" class="i-bg"/>${body}</svg>`;
+  const ln = (x, y, w) => `<rect x="${x}" y="${y}" width="${w}" height="7" rx="3.5" class="i-ln"/>`;
+  const dots = (cx, cy, v) => [-6, 0, 6].map(d => v ? `<circle cx="${cx}" cy="${cy + d}" r="2" class="i-ink"/>` : `<circle cx="${cx + d}" cy="${cy}" r="2" class="i-ink"/>`).join('');
+  const share = (x, y) => `<path d="M${x} ${y - 7}v10M${x - 4} ${y - 3}l4-4 4 4M${x - 6} ${y - 1}h-1.5v9h15v-9H${x + 6}" class="i-st"/>`;
+  const plus = (x, y) => `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" rx="3.5" class="i-st"/><path d="M${x} ${y - 3.5}v7M${x - 3.5} ${y}h7" class="i-st"/>`;
+  const row = (y, txt, icon, hl) => `<rect x="44" y="${y}" width="192" height="26" rx="8" class="i-cd${hl ? ' i-hl' : ''}"/>${txt ? `<text x="58" y="${y + 17}" class="i-tx">${txt}</text>` : ln(58, y + 10, 90)}${icon || ''}`;
+  const url = 'gianmariaparadisi.github.io';
+  const home = sv(96, [0, 1, 2, 3, 4].map(i => `<rect x="${28 + i * 48}" y="20" width="36" height="36" rx="9" class="${i === 2 ? 'i-hl i-cd' : 'i-ln'}"/>`).join('') +
+    `<image href="icon-192.png" x="124" y="20" width="36" height="36" clip-path="inset(0 round 9px)"/><text x="142" y="74" class="i-tx" text-anchor="middle">Shape</text>`);
+  return {
+    // iPhone (Safari): barra de baixo com o endereço e o ⋯
+    iBar: sv(84, ln(16, 12, 150) + ln(16, 25, 110) + `<circle cx="30" cy="58" r="15" class="i-cd"/><path d="M33 52l-6 6 6 6" class="i-st"/><rect x="52" y="43" width="174" height="30" rx="15" class="i-cd"/><text x="139" y="62" class="i-tx i-sm" text-anchor="middle">${url}</text><circle cx="250" cy="58" r="15" class="i-cd i-hl"/>${dots(250, 58)}`),
+    iMenu: sv(100, row(10, '', '') + row(40, 'Compartilhar', share(222, 53), true) + row(70, '', '')),
+    iSheet: sv(100, row(10, '', '') + row(40, '', '') + row(70, 'Adicionar à Tela de Início', plus(222, 83), true).replace('width="192"', 'width="192"')),
+    iAdd: sv(108, `<text x="18" y="24" class="i-tx i-mu">Cancelar</text><rect x="196" y="9" width="70" height="22" rx="11" class="i-cd i-hl"/><text x="231" y="24" class="i-tx i-b" text-anchor="middle">Adicionar</text>
+      <image href="icon-192.png" x="18" y="40" width="30" height="30" clip-path="inset(0 round 7px)"/><text x="58" y="60" class="i-tx">Shape</text>
+      <text x="18" y="93" class="i-tx">Abrir como app</text><rect x="224" y="80" width="40" height="22" rx="11" class="i-on"/><circle cx="253" cy="91" r="9" class="i-knob"/>`),
+    // Android (Chrome): barra de cima com o ⋮
+    aBar: sv(84, `<rect x="16" y="14" width="214" height="30" rx="15" class="i-cd"/><text x="123" y="33" class="i-tx i-sm" text-anchor="middle">${url}</text><circle cx="254" cy="29" r="15" class="i-cd i-hl"/>${dots(254, 29, true)}` + ln(16, 56, 150) + ln(16, 69, 110)),
+    aMenu: sv(100, row(10, '', '') + row(40, 'Instalar app', `<path d="M222 47v10M218 53l4 4 4-4M215 60h14" class="i-st"/>`, true) + row(70, '', '')),
+    aDlg: sv(96, `<rect x="30" y="10" width="220" height="76" rx="14" class="i-cd"/><image href="icon-192.png" x="46" y="22" width="26" height="26" clip-path="inset(0 round 6px)"/><text x="82" y="40" class="i-tx i-b">Instalar app?</text>
+      <text x="150" y="72" class="i-tx i-mu" text-anchor="end">Cancelar</text><rect x="164" y="57" width="74" height="22" rx="11" class="i-cd i-hl"/><text x="201" y="72" class="i-tx i-b" text-anchor="middle">Instalar</text>`),
+    // dentro de outro app (Instagram, WhatsApp…): ⋯ ou ⋮ em cima e "abrir no navegador"
+    inApp: android => sv(108, `<rect x="0" y="0" width="${W}" height="34" rx="14" class="i-cd"/><text x="18" y="22" class="i-tx">✕</text><text x="140" y="22" class="i-tx i-sm" text-anchor="middle">${url}</text><circle cx="258" cy="17" r="12" class="i-hl i-cd"/>${dots(258, 17, android)}` +
+      row(46, '', '') + row(76, android ? 'Abrir no Chrome' : 'Abrir no navegador', `<path d="M216 85h8v8M224 85l-9 9" class="i-st"/>`, true)),
+    home,
+  };
+})();
+const istep = (n, txt, ill) => `<div class="ist-s"><div class="ist-n">${n}</div><div class="ist-b"><div class="ist-t">${txt}</div>${ill || ''}</div></div>`;
+const SHAPE_HTTPS = location.origin + location.pathname.replace(/index\.html$/, '');
 function installSteps(d) {
-  const open = '<li>Feche o navegador e abra o <b>Shape</b> pelo ícone novo na tela de início.</li>';
-  if (d.inApp) return `<p>Você abriu o link dentro de outro app (Instagram, WhatsApp...). Ali não dá para instalar.</p><ol><li>Toque em <b>⋯</b> ou no ícone de compartilhar e escolha <b>Abrir no navegador</b> (${d.ios ? 'Safari' : 'Chrome'}).</li><li>Depois siga os passos que vão aparecer lá.</li></ol>`;
-  if (d.ios && d.br === 'safari') return `<ol><li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima). Se não estiver na barra, ele fica no menu <b>⋯</b> ao lado do endereço.</li><li>Role e toque em <b>Adicionar à Tela de Início</b>.</li><li>Deixe <b>Abrir como App da Web</b> ligado e toque em <b>Adicionar</b>.</li>${open}</ol>`;
-  if (d.ios) return `<ol><li>Toque no botão <b>Compartilhar</b> (quadrado com seta) na barra do endereço ou no menu <b>⋯</b>.</li><li>Toque em <b>Adicionar à Tela de Início</b>. Se não aparecer, copie o link e abra no <b>Safari</b>.</li><li>Toque em <b>Adicionar</b>.</li>${open}</ol>`;
-  if (d.br === 'xiaomi') return `<p>O navegador da Xiaomi não instala bem apps da web. Use o <b>Chrome</b>:</p><ol><li>Copie o link e abra no <b>Chrome</b>.</li><li>No Chrome, toque em <b>⋮</b> e em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).</li><li>Se o ícone não aparecer: Configurações › Apps › Chrome › Outras permissões › ligue <b>Atalhos na tela inicial</b>.</li>${open}</ol>`;
-  if (d.br === 'samsung') return `<ol><li>Toque no menu <b>≡</b> (embaixo, à direita) ou no ícone de instalar na barra do endereço.</li><li>Toque em <b>Adicionar página a</b> › <b>Tela inicial</b> (ou <b>Instalar</b>).</li>${open}</ol>`;
-  if (d.android) return `<ol><li>Toque no menu <b>⋮</b> (em cima, à direita).</li><li>Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b> e confirme.${d.xiaomi ? ' Se o ícone não aparecer: Configurações › Apps › Chrome › Outras permissões › ligue <b>Atalhos na tela inicial</b>.' : ''}</li>${open}</ol>${d.br !== 'chrome' ? '<p class="small muted">Se não achar a opção, abra o link no Chrome.</p>' : ''}`;
+  const last = n => istep(n, 'Abra o <b>Shape</b> pelo ícone novo na tela de início.', ILL.home);
+  if (d.inApp) {
+    // iPhone: o esquema x-safari-https abre o Safari em alguns apps (o Instagram costuma bloquear); Android: intent para o Chrome
+    const host = SHAPE_HTTPS.replace(/^https?:\/\//, '');
+    const btn = d.ios ? `<a class="btn primary wide" href="x-safari-https://${host}">Abrir no Safari</a>` : `<a class="btn primary wide" href="intent://${host}#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a>`;
+    return `<p style="margin-top:0">Você abriu o link dentro de outro app (Instagram, WhatsApp…). Ali não dá para instalar: abra no ${d.ios ? 'Safari' : 'Chrome'}.</p>${btn}
+      <div class="ist">${istep(1, `Se o botão não abrir, toque em <b>${d.ios ? '⋯' : '⋮'}</b> no canto de cima.`, '')}${istep(2, `Escolha <b>${d.ios ? 'Abrir no navegador' : 'Abrir no Chrome'}</b> (ou <b>Abrir no ${d.ios ? 'Safari' : 'navegador'}</b>).`, ILL.inApp(d.android))}${istep(3, 'Lá, siga os passos que vão aparecer.', '')}</div>`;
+  }
+  if (d.ios && d.br === 'safari') return `<div class="ist">${istep(1, 'Toque no <b>⋯</b> ao lado do endereço, embaixo. (Em iPhones com iOS mais antigo, o botão <b>Compartilhar</b> já fica na barra de baixo: pule para o passo 3.)', ILL.iBar)}
+    ${istep(2, 'Toque em <b>Compartilhar</b>.', ILL.iMenu)}
+    ${istep(3, 'Role a lista (ou toque em <b>Ver mais</b>) e toque em <b>Adicionar à Tela de Início</b>.', ILL.iSheet)}
+    ${istep(4, 'Deixe ligado <b>Abrir como app</b> e toque em <b>Adicionar</b>.', ILL.iAdd)}${last(5)}</div>`;
+  if (d.ios) return `<p style="margin-top:0">No iPhone, o jeito mais garantido é pelo <b>Safari</b>. <button class="linkish" data-action="copy-link">Copiar link</button> e cole no Safari, ou tente aqui mesmo:</p>
+    <div class="ist">${istep(1, 'Toque em <b>Compartilhar</b> (quadrado com seta), na barra do endereço ou no menu <b>⋯</b>.', ILL.iMenu)}${istep(2, 'Toque em <b>Adicionar à Tela de Início</b> e em <b>Adicionar</b>.', ILL.iSheet)}${last(3)}</div>`;
+  if (d.br === 'xiaomi') return `<p style="margin-top:0">O navegador da Xiaomi não instala bem apps da web. Use o <b>Chrome</b>:</p><a class="btn primary wide" href="intent://${SHAPE_HTTPS.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a>
+    <div class="ist">${istep(1, 'No Chrome, toque em <b>⋮</b>.', ILL.aBar)}${istep(2, 'Toque em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).', ILL.aMenu)}${istep(3, 'Se o ícone não aparecer: Configurações › Apps › Chrome › Outras permissões › ligue <b>Atalhos na tela inicial</b>.', '')}</div>`;
+  if (d.br === 'samsung') return `<div class="ist">${istep(1, 'Toque no menu <b>≡</b> (embaixo, à direita) ou no ícone de instalar na barra do endereço.', '')}${istep(2, 'Toque em <b>Adicionar página a</b> › <b>Tela inicial</b> (ou <b>Instalar</b>).', '')}${last(3)}</div>`;
+  if (d.android) return `<div class="ist">${istep(1, 'Toque no menu <b>⋮</b>, em cima à direita.', ILL.aBar)}${istep(2, 'Toque em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).', ILL.aMenu)}${istep(3, 'Confirme em <b>Instalar</b>.', ILL.aDlg)}${last(4)}</div>${d.br !== 'chrome' ? '<p class="small muted">Se não achar a opção, abra o link no <b>Chrome</b>.</p>' : ''}`;
   if (d.br === 'safari') return `<ol><li>No menu <b>Arquivo</b>, escolha <b>Adicionar ao Dock</b>.</li><li>Abra o Shape pelo Dock.</li></ol>`;
   return `<ol><li>Na barra do endereço, clique no ícone de <b>instalar</b> (monitor com seta), ou no menu <b>⋮</b> › <b>Transmitir, salvar e compartilhar</b> › <b>Instalar página como app</b>.</li><li>Abra o Shape pela janela que abrir (ou pelo menu de apps).</li></ol>`;
 }
@@ -437,9 +492,8 @@ function renderInstall() {
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
   <section class="card"><h2 style="margin-top:0">Instale no celular</h2>
-    <div class="small muted" style="margin-bottom:6px">Detectado: ${esc(d.os)} · ${esc(d.brName)}</div>
-    <p style="margin-top:0">O Shape funciona como um app: ícone na tela de início, tela cheia e sem a barra do navegador.</p>
-    ${installEvt ? '<button class="btn primary wide" data-action="install-now">Instalar o Shape</button><p class="small muted">Ou, se preferir, pelo menu:</p>' : ''}
+    <div class="small muted" style="margin-bottom:8px">${esc(d.os)} · ${esc(d.brName)} · fica com ícone na tela de início, em tela cheia</div>
+    ${installEvt && !d.inApp ? '<button class="btn primary wide" data-action="install-now">Instalar o Shape</button><p class="small muted" style="margin:8px 0 4px">Se o botão não funcionar, pelo menu:</p>' : ''}
     ${installSteps(d)}
     <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="copy-link">Copiar link</button></div>
   </section>
@@ -929,8 +983,9 @@ function pickFood(title, onPick, opts = {}) {
       const words = t.split(/\s+/), have = new Set(list.map(f => f.id));
       for (const f of allFoods()) if (f.fam && !have.has(f.id) && words.every(w => norm(f.fam + ' ' + f.n).includes(w))) list.push(f);
     }
+    if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
     const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
-    const row = (f, sub) => `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -958,7 +1013,7 @@ function quantityStep(foodId, initialQ) {
   if (!f) return;
   sheetCtx.foodId = foodId;
   const g0 = sheetCtx.gap ? fillQ(f, sheetCtx.gap) : null;
-  const q0 = initialQ ?? g0 ?? (f.u || 100);
+  const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
     <div class="field" style="margin-top:12px"><label for="qty">Quantidade (g)</label>
@@ -1073,7 +1128,7 @@ function avoidPicker(back) {
     <div class="seg" role="group" style="margin-bottom:10px"><button class="${kind === 'r' ? 'on' : ''}" data-action="avoid-kind" data-k="r">Restrição</button><button class="${kind === 'd' ? 'on' : ''}" data-action="avoid-kind" data-k="d">Não gosto</button></div>
     <input class="input" id="av-q" placeholder="Buscar alimento… (ex.: abacaxi)" autocomplete="off">
     <ul class="search-list" id="av-res"></ul>
-    <div id="av-cur" style="margin-top:10px">${avoidChips(true)}</div>
+    <div class="small muted av-lab">Escolhidos</div><div id="av-cur">${avoidChips(true)}</div>
     <div class="small muted" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Configurações.</div>
     <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" data-action="avoid-done">Pronto</button></div>`);
   const draw = () => {
@@ -1239,8 +1294,9 @@ function energyEst(g) {
   const male = g.sex !== 'f', ffm = g.bf > 2 ? g.w * (1 - g.bf / 100) : null, gymN = +g.train || 0, trMin = +g.trMin || 60;
   const cMin = g.cMin != null ? +g.cMin || 0 : cardioWeek(), trained = gymN >= 2 && gymN * trMin + cMin >= 180;
   let rmr, how;
-  if (ffm && (trained || !g.age)) { rmr = 500 + 22 * ffm; how = 'Cunningham'; }
-  else if (g.age) { rmr = 9.99 * g.w + 6.25 * g.h - 4.92 * g.age + (male ? 5 : -161); how = 'Mifflin-St Jeor'; }
+  const age = ageOf(g);
+  if (ffm && (trained || !age)) { rmr = 500 + 22 * ffm; how = 'Cunningham'; }
+  else if (age) { rmr = 9.99 * g.w + 6.25 * g.h - 4.92 * age + (male ? 5 : -161); how = 'Mifflin-St Jeor'; }
   else { rmr = 500 + 22 * g.w * 0.8; how = 'Cunningham'; }
   const base = ACT_PAL[g.act] || +g.act || 1.4, baseH = base * rmr / 24;
   const exK = (gymN * trMin / 60 * Math.max(0, MET_GYM * g.w - baseH) + cMin / 60 * Math.max(0, MET_CARDIO * g.w - baseH)) / 7;
@@ -1278,7 +1334,7 @@ function genTargets(g) {
   return {e, m, useReg, tdee, k, P, C, G, floored, floor};
 }
 function genEstHtml(g) {
-  if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(g.age > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
+  if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(ageOf(g) > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
   const T = genTargets(g), m = T.m;
   return `<div class="est"><div><b>${fmt0(T.k)} kcal</b> por dia · P ${T.P} · C ${T.C} · G ${T.G} g</div>${T.floored ? `<div class="small muted">No mínimo de ${fmt0(T.floor)} kcal: abaixo disso, só com acompanhamento.</div>` : ''}
     ${m ? `<div class="seg" style="margin-top:8px" role="group"><button class="${T.useReg ? '' : 'on'}" data-action="gen-src" data-v="calc">Pela fórmula</button><button class="${T.useReg ? 'on' : ''}" data-action="gen-src" data-v="reg">Pelo meu registro</button></div>` : ''}</div>`;
@@ -1286,10 +1342,11 @@ function genEstHtml(g) {
 function planGenRead() {
   const g = {...(S.settings.gen || {})};
   if (!$('#pg-w') && !$('#pg-goal')) return g;
-  const F = [['pg-sex', 'sex'], ['pg-age', 'age', 1], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-cmin', 'cMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
+  const F = [['pg-sex', 'sex'], ['pg-born', 'born'], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-cmin', 'cMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
     ['pg-wake', 'wake'], ['pg-sleep', 'sleep'], ['pg-tr', 'tr'], ['pg-from', 'from']];
   for (const [id, k, isNum] of F) { const el = $('#' + id); if (!el) continue; if (isNum) { const v = parseFloat(el.value.replace(',', '.')); g[k] = isNaN(v) ? null : v; } else g[k] = el.value; }
   if (!(g.bf > 2)) g.bf = null;
+  if (g.born) g.age = ageOf(g); // a idade vem da data de nascimento (e atualiza sozinha)
   g.wake ||= '07:00'; g.sleep ||= '23:00';
   S.settings.gen = g; S.settings.u = now(); save();
   return g;
@@ -1315,17 +1372,19 @@ function aboutFields(g) {
   const h = g.h || ((S.assess || []).map(a => a.v && a.v.altura).filter(Boolean).pop()) || '';
   return `<div class="grid2">
     <div class="field"><label for="pg-sex">Sexo</label>${genSel('pg-sex', [['m', 'Masculino'], ['f', 'Feminino']], g.sex || 'm')}</div>
-    <div class="field"><label for="pg-age">Idade</label><input class="input" id="pg-age" inputmode="numeric" value="${g.age || ''}"></div>
+    <div class="field"><label for="pg-born">Nascimento${!g.born && g.age ? ` <span class="muted">(antes: ${g.age} anos)</span>` : ''}</label><input class="input" id="pg-born" type="date" max="${todayISO()}" value="${g.born || ''}"></div>
     <div class="field"><label for="pg-w">Peso (kg)</label><input class="input" id="pg-w" inputmode="decimal" value="${dec(w)}"></div>
     <div class="field"><label for="pg-h">Altura (cm)</label><input class="input" id="pg-h" inputmode="numeric" value="${h}"></div>
     <div class="field"><label for="pg-bf">% gordura (se souber)</label><input class="input" id="pg-bf" inputmode="decimal" value="${dec(bf)}"></div>
     <div class="field" style="grid-column:1/-1"><label for="pg-act">Dia a dia, fora do treino</label>${genSel('pg-act', ACTS, g.act || '1.2')}</div>
   </div>`;
 }
-const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || g.age > 10);
+// idade pela data de nascimento (quem preencheu só a idade nas versões antigas continua com ela)
+const ageOf = g => { if (!g.born) return g.age; const [y, m, d] = g.born.split('-').map(Number), t = new Date(); return t.getFullYear() - y - ((t.getMonth() + 1) * 100 + t.getDate() < m * 100 + d ? 1 : 0); };
+const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || ageOf(g) > 10);
 function planGenSheet() {
   const g = S.settings.gen || {};
-  const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${g.age ? g.age + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
+  const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${ageOf(g) ? ageOf(g) + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
   openSheet(`<h2>Gerar plano alimentar</h2>
     <details class="more-d" ${me ? '' : 'open'}><summary>${me ? 'Seus dados: ' + esc(me) : 'Seus dados'}</summary>${aboutFields(g)}</details>
     <div class="grid2" style="margin-top:8px">
@@ -2949,7 +3008,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 74 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 75 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3557,7 +3616,7 @@ document.addEventListener('click', ev => {
       pickFood('Substituição', (fid, q) => {
         it.opts.push({f: fid, q});
         S.plan.u = now(); save(); closeSheet(); render();
-      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null});
+      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null});
       sheetCtx.confirmLabel = 'Adicionar substituição';
       break;
     }
