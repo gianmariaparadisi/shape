@@ -727,3 +727,6 @@ input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-we
 /* v69: nuvem */
 .cloud-steps { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 8px; font-size: 14.5px; }
 .cloud-steps a { color: var(--accent-strong); font-weight: 600; }
+
+/* v70: separador dos ajustes pequenos */
+.comp-sep { margin: 10px 2px 4px; }

@@ -1769,7 +1769,15 @@ function mealOpts(date, cs, mid) {
   if (shareOk(share)) return [];
   const day = getDay(date), m = S.settings.meals.find(x => x.id === mid);
   const pend = (S.plan.meals[mid] || []).filter(it => it.opts[0] && food(it.opts[0].f) && !(day.meals[mid] || []).some(e => e.pl === it.id) && (day.adj || {})[it.id] !== 0)
-    .map(it => { const oi = (day.adjO || {})[it.id] != null ? planOi(date, it) : recentOi(it, date); const q = (day.adj || {})[it.id] ?? it.opts[oi].q; return {it, oi, f: food(it.opts[oi].f), q, meal: m}; });
+    .map(it => {
+      const hasAdj = (day.adj || {})[it.id] != null, oi = (day.adjO || {})[it.id] != null ? planOi(date, it) : recentOi(it, date);
+      const q = hasAdj ? day.adj[it.id] : it.opts[oi].q, f = food(it.opts[oi].f);
+      // a troca que ele costuma fazer (melão no lugar do abacaxi) não é igual ao item do plano: ao mexer nela,
+      // essa diferença passa a contar (é o que acontece depois de aceitar), então a sugestão já considera
+      let sw = null;
+      if (!hasAdj && oi !== 0 && food(it.opts[0].f)) { const a = macrosOf(f, q), b = macrosOf(food(it.opts[0].f), it.opts[0].q); sw = {k: a.k - b.k, p: a.p - b.p, c: a.c - b.c, g: a.g - b.g}; }
+      return {it, oi, f, q, meal: m, sw};
+    });
   // sem opção boa: aceita uma que pelo menos aproxime, para o dia não ficar sem saída
   const o = compOptions(share, pend, date, mid);
   return o.length ? o : compOptions(share, pend, date, mid, true);
@@ -1856,12 +1864,12 @@ function recentSet(date) {
 function compOptions(def, pend, date, nextId, relax = false) {
   const recent = recentSet(date);
   const kx = def.kx || 0;
-  const key = (relax ? 'r' : '') + JSON.stringify([def.p, def.c, def.g, kx].map(r0)) + pend.map(x => x.it.id + x.q + x.oi).join();
+  const key = (relax ? 'r' : '') + JSON.stringify([def.p, def.c, def.g, kx].map(r0)) + pend.map(x => x.it.id + x.q + x.oi + (x.sw ? "s" : "")).join();
   if (compMemo[key]) return compMemo[key];
   // erro em kcal de cada macro + o total de kcal (inclui as kcal da proteína que passou, que saem de carbo ou gordura)
   const err = (rp, rc, rg) => (W.p * rp) ** 2 + (W.c * rc) ** 2 + (W.g * rg) ** 2 + 0.6 * (W.p * rp + W.c * rc + W.g * rg + kx) ** 2;
   const base = err(def.p, def.c, def.g);
-  const contrib = (c, x, m) => c.f[m] * x / 100;
+  const contrib = (c, x, m) => c.f[m] * x / 100 + (x && c.sw ? c.sw[m] : 0);
   // equilíbrio: não "tira de uma e põe na outra" e espalha a mudança pelas refeições, proporcional ao tamanho de cada uma
   const mealK = {}; for (const m of S.settings.meals) mealK[m.id] = planMealTotal(m.id).k || 300;
   // quando falta um macro e sobra outro, trocar um pelo outro é legítimo; senão, mexer nos dois sentidos é desperdício
@@ -1875,18 +1883,108 @@ function compOptions(def, pend, date, nextId, relax = false) {
     let lp = 0; for (const mid in load) lp += (load[mid] / mealK[mid]) ** 2;
     return (mixed ? 0.1 : 1) * (abs - Math.abs(sum)) ** 2 + 8000 * lp + 2500 * rel;
   };
-  const adjC = pend.filter(x => !/ômega|omega|cápsula/i.test(x.f.n)).map(x => ({kind: 'adj', f: x.f, it: x.it, q: x.q, oi: x.oi, meal: x.meal, pen: 1,
+  const adjC = pend.filter(x => !/ômega|omega|cápsula/i.test(x.f.n)).map(x => ({kind: 'adj', f: x.f, it: x.it, q: x.q, oi: x.oi, meal: x.meal, sw: x.sw, pen: 1,
     steps: (() => { const o = []; const mn = x.q < 20 ? 1 : 5; /* mexer em algo que já está no prato: 5 g já vale */ const up = x.f.k < 50 ? 0 : Math.round(x.q * 0.5 / 5) * 5; for (let d = x.q < 20 ? -x.q : -Math.round(x.q * 0.6 / 5) * 5; d <= up; d += (x.q < 20 ? 1 : 5)) if (d && Math.abs(d) >= mn) o.push(d); return o; })()}));
   const addC = [];
   for (const c of adjC) if (avoided(c.f.id)) c.steps = c.steps.filter(x => x < 0);
   // não sugere adicionar o que já está nas próximas refeições (aí é melhor aumentar o item) nem ovo
   const seenF = new Set(pend.flatMap(x => x.it.opts.map(o => o.f)));
-  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || /^ovo/i.test(f.n) || f.k < 30) return; seenF.add(f.id); const mn = minAdd(f), o = []; for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o}); };
+  // nem doce/lanche (Nutella, pizza…) como compensação, mesmo que tenha comido esta semana
+  const treat = f => (f.fam && !f.ibge) || (f.c > 40 && f.g > 15);
+  // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
+  const kcalCap = f => (9 * f.g > 4 * Math.max(f.p, f.c) || (f.c > 70 && f.p < 3)) ? 200 : 350;
+  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o}); };
   for (const id of recent) { const f = food(id); if (f) pushAdd(f, 1.5, COMP_MAX[f.n] || 200); }
   for (const n of [...COMP_PROT, ...COMP_CARB, ...COMP_FAT]) pushAdd(food('b:' + slug(n)), 1.8, COMP_MAX[n] || 200);
   const cands = [...adjC, ...addC];
   const res = [], single = [];
   const rest = (items) => { let p = def.p, c = def.c, g = def.g; for (const {c: C, x} of items) { p -= contrib(C, x, 'p'); c -= contrib(C, x, 'c'); g -= contrib(C, x, 'g'); } return [p, c, g]; };
+  // ---- opções que fecham a refeição de uma vez (P, C e G no ✓): primeiro só mexendo nas quantidades dos itens
+  // cinza dela (1 a 3 itens); se não der 3 opções assim, entra 1 alimento a mais. Assim, aceitar uma opção encerra
+  // as sugestões da refeição, em vez de puxar outra sugestão atrás da outra.
+  // (arredondado como aparece na tela: "P −3" sem ✓ não conta como fechado)
+  const fam = n => norm(n).split(/[ ,(]/)[0].replace(/e?s$/, ''); // tipo de alimento: "Noz, crua" = "Nozes"
+  const okLeft = r => Math.abs(Math.round(r[0])) < STOL.p && Math.abs(Math.round(r[1])) < STOL.c && Math.abs(Math.round(r[2])) < STOL.g;
+  const full = [];
+  // quantidade que mais aproxima com um item só (o erro é quadrático: dá para achar direto) e os passos perto dela
+  const Wv = [W.p, W.c, W.g];
+  const nearSteps = (C, r) => {
+    if (C.sw) r = [r[0] - C.sw.p, r[1] - C.sw.c, r[2] - C.sw.g];
+    const a = [C.f.p / 100, C.f.c / 100, C.f.g / 100]; let num = 0, den = 0, sW = 0, sA = 0;
+    for (let m = 0; m < 3; m++) { num += Wv[m] ** 2 * r[m] * a[m]; den += Wv[m] ** 2 * a[m] ** 2; sW += Wv[m] * r[m]; sA += Wv[m] * a[m]; }
+    num += 0.6 * (sW + kx) * sA; den += 0.6 * sA * sA;
+    const xs = den ? num / den : 0, o = C.steps.filter(st => Math.abs(st - xs) <= 12);
+    return o.length ? o : [C.steps.reduce((b, st) => Math.abs(st - xs) < Math.abs(b - xs) ? st : b, C.steps[0])];
+  };
+  const solve = sub => {
+    const x = sub.map(() => 0);
+    const itsOf = xs => { const o = []; sub.forEach((C, i) => { if (xs[i]) o.push({c: C, x: xs[i]}); }); return o; };
+    // o objetivo aqui é fechar: o equilíbrio entre refeições pesa pouco (só desempata)
+    // e sair da faixa do ✓ pesa muito, para a busca mirar dentro dela
+    const box = r => { let t = 0; ['p', 'c', 'g'].forEach((m, i) => { const v = Math.max(0, Math.abs(r[i]) - 0.75 * STOL[m]); t += (Wv[i] * v) ** 2; }); return 30 * t; };
+    const obj = xs => { const o = itsOf(xs), r = rest(o); return err(...r) + box(r) + 0.1 * shape(o); };
+    for (let round = 0; round < 6; round++) {
+      let moved = false;
+      for (let i = 0; i < sub.length; i++) {
+        const t = x.slice(); t[i] = 0; const r = rest(itsOf(t));
+        let bx = x[i], be = x[i] ? obj(x) : Infinity;
+        for (const st of nearSteps(sub[i], r)) { t[i] = st; const e = obj(t); if (e < be - 1e-9) { be = e; bx = st; } }
+        if (bx !== x[i]) { x[i] = bx; moved = true; }
+      }
+      if (!moved) break;
+    }
+    // acabamento: um passo para cima ou para baixo em 1 ou 2 itens, se isso entrar na faixa
+    if (!okLeft(rest(itsOf(x)))) {
+      let bo = obj(x), bx = x;
+      const nb = (xs, i, d) => { const k = sub[i].steps.indexOf(xs[i]) + d, t = xs.slice(); if (k < 0 || k >= sub[i].steps.length) return null; t[i] = sub[i].steps[k]; return t; };
+      for (let i = 0; i < sub.length; i++) for (const d of [-1, 1]) {
+        const t = nb(x, i, d); if (!t) continue; const e = obj(t); if (e < bo) { bo = e; bx = t; }
+        for (let j = i + 1; j < sub.length; j++) for (const d2 of [-1, 1]) { const t2 = nb(t, j, d2); if (!t2) continue; const e2 = obj(t2); if (e2 < bo) { bo = e2; bx = t2; } }
+      }
+      x.splice(0, x.length, ...bx);
+    }
+    if (x.some(v => !v)) return null;
+    const its = sub.map((C, i) => ({c: C, x: x[i]})), r = rest(its);
+    if (!okLeft(r)) return null;
+    return {items: its, full: true, cost: its.length + its.reduce((t, o) => t + (o.c.kind === 'add' ? 2.5 * o.c.pen : 3 * (o.x / o.c.q) ** 2), 0) + err(...r) / 400};
+  };
+  const subsets = (arr, k, st = 0, acc = [], o = []) => { if (acc.length === k) { o.push(acc.slice()); return o; } for (let i = st; i < arr.length; i++) { acc.push(arr[i]); subsets(arr, k, i + 1, acc, o); acc.pop(); } return o; };
+  const adjS = adjC.filter(C => C.steps.length);
+  for (let k = 1; k <= Math.min(3, adjS.length); k++) for (const sub of subsets(adjS, k)) { const r = solve(sub); if (r) full.push(r); }
+  if (full.length < 3) {
+    // 1 alimento a mais (os 8 que mais ajudam sozinhos) com até 2 itens cinza
+    const d0 = [def.p, def.c, def.g], one = C => Math.min(...nearSteps(C, d0).map(x => err(...rest([{c: C, x}])))) * C.pen;
+    // sem repetir o tipo de alimento que já está no prato (outro iogurte junto do iogurte)
+    const inMeal = new Set(adjS.map(C => fam(C.f.n)));
+    // os 3 melhores de cada tipo (proteína, carbo, gordura), para não vir só castanha e nozes
+    const kind = f => { const k = [4 * f.p, 4 * f.c, 9 * f.g]; return k.indexOf(Math.max(...k)); }, per = [0, 0, 0], famSeen = new Set();
+    const adds = addC.filter(C => !inMeal.has(fam(C.f.n))).map(C => [one(C), C]).sort((a, b) => a[0] - b[0]).map(a => a[1])
+      .filter(C => { const k = kind(C.f), fm = fam(C.f.n); if (per[k] >= 3 || famSeen.has(fm)) return false; per[k]++; famSeen.add(fm); return true; });
+    const subs = [[], ...subsets(adjS, 1), ...subsets(adjS, 2)];
+    for (const A of adds) for (const sub of subs) { const r = solve([...sub, A]); if (r) full.push(r); }
+    // falta muito: 2 alimentos a mais (de tipos diferentes) com até 2 itens cinza
+    if (full.length < 3) {
+      for (const ss of [[[], ...subsets(adjS, 1)], subsets(adjS, 2)]) {
+        if (full.length >= 3) break;
+        for (let i = 0; i < adds.length; i++) for (let j = i + 1; j < adds.length; j++) for (const sub of ss) { const r = solve([...sub, adds[i], adds[j]]); if (r) full.push(r); }
+      }
+    }
+  }
+  full.sort((a, b) => a.cost - b.cost);
+  const fullOut = [];
+  // opções diferentes de verdade: não repete a mesma base com um retoque mínimo a mais (−2 g de azeite),
+  // nem a mesma combinação de itens cinza mais de 2 vezes (cottage + fruta A / fruta B / fruta C)
+  const core = r => r.items.filter(o => Math.abs(o.c.f.k * o.x / 100) >= 40).map(o => o.c.f.id).sort().join('+');
+  const adjKey = r => r.items.filter(o => o.c.kind === 'adj').map(o => o.c.f.id).sort().join('+');
+  for (const r of full) {
+    const ids = r.items.map(o => o.c.f.id);
+    if (fullOut.some(o => o.items.every(a => ids.includes(a.c.f.id)))) continue; // mesma opção com um ajuste a mais
+    if (fullOut.some(o => core(o) === core(r))) continue;
+    if (fullOut.filter(o => adjKey(o) === adjKey(r)).length >= 2 && adjKey(r)) continue;
+    r.m = r.items.reduce((t, it) => { for (const m of ['k', 'p', 'c', 'g']) t[m] += contrib(it.c, it.x, m); return t; }, {k: 0, p: 0, c: 0, g: 0});
+    r.left = {p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g};
+    fullOut.push(r); if (fullOut.length === 5) break;
+  }
   for (let i = 0; i < cands.length; i++) {
     const A = cands[i];
     let best = null;
@@ -1934,21 +2032,22 @@ function compOptions(def, pend, date, nextId, relax = false) {
     if (items.length) res.push({e: (err(...rest(items)) + shape(items) + 30 * items.length) * Math.max(...items.map(o => o.c.pen)), items});
   }
   res.sort((a, b) => a.e - b.e);
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(fullOut.map(o => o.items.map(it => fam(it.c.f.n)).sort().join('+')));
   for (const r of res) {
     if (err(...rest(r.items)) > base * (relax ? 0.9 : out.length < 3 ? 0.6 : 0.8)) continue; // precisa melhorar de verdade
-    const k = r.items.map(it => it.c.f.n).sort().join('+');
-    const lead = r.items[0].c.f.n;
+    const k = r.items.map(it => fam(it.c.f.n)).sort().join('+');
+    const lead = fam(r.items[0].c.f.n);
     if (seen.has(k) || (r.items.length < 3 && seen.has(lead))) continue;
     if (out.some(o => o.items.every(a => r.items.some(b => b.c.f.id === a.c.f.id)))) continue; // só acrescenta um ajuste pequeno a uma opção já mostrada
     seen.add(k); seen.add(lead);
     r.m = r.items.reduce((t, it) => { for (const m of ['k', 'p', 'c', 'g']) t[m] += contrib(it.c, it.x, m); return t; }, {k: 0, p: 0, c: 0, g: 0});
     r.left = {p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g};
     out.push(r);
-    if (out.length === 10) break;
+    if (out.length === 6) break;
   }
-  compMemo = {[key]: out, ...(Object.keys(compMemo).length > 20 ? {} : compMemo)};
-  return out;
+  const all = [...fullOut, ...out];
+  compMemo = {[key]: all, ...(Object.keys(compMemo).length > 20 ? {} : compMemo)};
+  return all;
 }
 const signed = v => (v >= 0 ? '+' : '−') + fmt0(Math.abs(v));
 // sugestões aceitas que ainda valem: reduções e adições em itens não comidos de refeições que não passaram
@@ -2018,11 +2117,13 @@ function compHtml(date, mid) {
   const open = compOpen[mid] ?? isNext;
   const itemTxt = it => it.c.kind === 'add' ? `+ ${esc(it.c.f.n)} <b>${fmt0(it.x)} g</b>` : `${it.x > 0 ? '↑' : '↓'} ${esc(it.c.f.n)} <b>${it.c.q + it.x ? fmt0(it.c.q + it.x) + ' g' : 'pular'}</b> <s class="muted">${fmt0(it.c.q)} g</s>`;
   const more = compMore[mid];
+  // primeiro as opções que fecham a refeição de uma vez; os ajustes pequenos ficam em "Ver mais opções"
+  const nFull = opts.filter(o => o.full).length, nVis = nFull || Math.min(3, opts.length);
   return `<div class="comp ${open ? '' : 'closed'}" data-anim="comp:${mid}">
     <button class="comp-h comp-tg" data-action="comp-toggle" data-meal="${mid}"><b>${balTxt(share)}</b> <span class="caret">${open ? '▴' : '▾'}</span></button>
     ${open ? `
-    ${opts.length ? opts.map((o, i) => `<button class="comp-o ${i >= 3 && !more ? 'hide' : ''}" data-action="comp-add" data-meal="${mid}" data-i="${i}"><span>${o.items.map(itemTxt).join('<br>')}</span><small>fica ${balTxt(o.left)} · ${signed(o.m.k)} kcal</small></button>`).join('') : ''}
-    <div class="comp-f">${opts.length > 3 ? `<button class="linkish small" data-action="comp-more" data-meal="${mid}">${more ? 'Ver menos' : `+ ${opts.length - 3} opções`}</button>` : ''}
+    ${opts.map((o, i) => `${i === nVis && more && nFull ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-meal="${mid}" data-i="${i}"><span>${o.items.map(itemTxt).join('<br>')}</span><small>${o.full ? 'fecha a refeição' : 'fica ' + balTxt(o.left)} · ${signed(o.m.k)} kcal</small></button>`).join('')}
+    <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more" data-meal="${mid}">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
     <button class="linkish small" data-action="comp-skip" data-meal="${mid}">Agora não</button>${isNext ? undoAdj : ''}</div>` : ''}</div>`;
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
@@ -2802,7 +2903,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 69 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 70 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
