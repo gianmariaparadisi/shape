@@ -336,13 +336,15 @@ const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
 /* ---------- aparência: 60% fundo, 30% cor secundária, 10% cor principal ---------- */
-const TH_P = [['lima', 'Lima', '#78b943'], ['verde', 'Verde', '#2e9d5b'], ['azul', 'Azul', '#2f7de1'], ['indigo', 'Índigo', '#5b5bd6'], ['roxo', 'Roxo', '#8e4ec6'],
-  ['rosa', 'Rosa', '#d6409f'], ['coral', 'Coral', '#e5534b'], ['laranja', 'Laranja', '#ee7a1f'], ['ambar', 'Âmbar', '#e5a50a'], ['grafite', 'Grafite', '#3b4045']];
+// cores de frutas (pedido do Gian, v74)
+const TH_P = [['maca', 'Maçã', '#d63c3c'], ['pessego', 'Pêssego', '#f28c62'], ['banana', 'Banana', '#e3b31d'], ['lima', 'Lima', '#78b943'], ['mirtilo', 'Mirtilo', '#4a5bc4'], ['ameixa', 'Ameixa', '#8b3a6b']];
+// cores das versões antigas → fruta mais parecida
+const TH_OLD = {verde: 'lima', azul: 'mirtilo', indigo: 'mirtilo', roxo: 'ameixa', rosa: 'ameixa', coral: 'maca', laranja: 'pessego', ambar: 'banana', grafite: 'mirtilo'};
 // fundo: [id, nome, fundo claro, cartão claro, fundo escuro, cartão escuro]
 const TH_B = [['neutro', 'Cinza', '#f4f5f4', '#ffffff', '#121412', '#1c1f1c'], ['branco', 'Branco', '#ffffff', '#ffffff', '#000000', '#151515'], ['areia', 'Areia', '#f5f1ea', '#fffdf9', '#15130f', '#211e19'],
   ['gelo', 'Gelo', '#eff3f8', '#ffffff', '#0f1318', '#1a1f27'], ['menta', 'Menta', '#edf4ee', '#ffffff', '#0e1510', '#18211a'], ['lavanda', 'Lavanda', '#f3f1f9', '#ffffff', '#131119', '#1e1a26'], ['rose', 'Rosé', '#f8f0f1', '#ffffff', '#170f11', '#231a1c']];
-const TH_PRE = [['Lima', 'lima', 'lima', 'neutro'], ['Oceano', 'azul', 'azul', 'gelo'], ['Floresta', 'verde', 'verde', 'menta'], ['Pôr do sol', 'coral', 'laranja', 'areia'],
-  ['Lavanda', 'roxo', 'rosa', 'lavanda'], ['Grafite', 'grafite', 'azul', 'branco'], ['Mel', 'ambar', 'laranja', 'areia']];
+const TH_PRE = [['Maçã', 'maca', 'maca', 'rose'], ['Pêssego', 'pessego', 'pessego', 'areia'], ['Banana', 'banana', 'banana', 'areia'], ['Lima', 'lima', 'lima', 'neutro'],
+  ['Mirtilo', 'mirtilo', 'mirtilo', 'gelo'], ['Ameixa', 'ameixa', 'ameixa', 'lavanda']];
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i) => v + (B[i] - v) * t)); };
@@ -350,7 +352,14 @@ const lumC = h => { const [r, g, b] = hx(h).map(v => { v /= 255; return v <= .03
 const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
-const themeOf = () => { const th = S.settings.theme || {}; return {mode: th.mode || 'auto', p: th.p || 'lima', s: th.s || th.p || 'lima', b: th.b || 'neutro'}; };
+// temas antigos → tema de fruta equivalente
+const TH_OLD_PRE = {'azul/azul/gelo': 'Mirtilo', 'verde/verde/menta': 'Lima', 'coral/laranja/areia': 'Pêssego', 'roxo/rosa/lavanda': 'Ameixa', 'grafite/azul/branco': 'Mirtilo', 'ambar/laranja/areia': 'Banana'};
+const themeOf = () => {
+  const th = S.settings.theme || {}, f = c => TH_OLD[c] || c, mode = th.mode || 'auto';
+  const old = TH_PRE.find(x => x[0] === TH_OLD_PRE[[th.p, th.s || th.p, th.b].join('/')]);
+  if (old) return {mode, p: old[1], s: old[2], b: old[3]};
+  return {mode, p: f(th.p || 'lima'), s: f(th.s || th.p || 'lima'), b: th.b || 'neutro'};
+};
 function applyTheme() {
   const th = themeOf(), r = document.documentElement;
   const dark = th.mode === 'dark' || (th.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -369,15 +378,16 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 function themeCard() {
-  const th = themeOf(), sw = (kind, list, on) => list.map(([id, n, c, c2]) => `<button class="th-sw ${kind === 'b' ? 'bgs' : ''} ${id === on ? 'on' : ''}" style="--c:${c};--c2:${c2 || c}" data-action="theme" data-k="${kind}" data-v="${id}" aria-label="${n}"></button>`).join('');
-  const nm = (list, id) => (list.find(x => x[0] === id) || list[0])[1];
+  const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
+  const sw = (kind, list, on) => list.map(([id, n, c, c2]) => `<button class="th-sw ${kind === 'b' ? 'bgs' : ''} ${id === on ? 'on' : ''}" style="--c:${c};--c2:${c2 || c}" data-action="theme" data-k="${kind}" data-v="${id}" aria-label="${n}" title="${n}"></button>`).join('');
+  const pre = TH_PRE.find(([, p, sc, b]) => th.p === p && th.s === sc && th.b === b);
   return `<section class="card"><h2>Aparência</h2>
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="th-row">${TH_PRE.map(([n, p, sc, b]) => { const B = TH_B.find(x => x[0] === b); return `<button class="th-pre ${th.p === p && th.s === sc && th.b === b ? 'on' : ''}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" style="--p:${TH_P.find(x => x[0] === p)[2]};--s:${mixC(B[3], TH_P.find(x => x[0] === sc)[2], .35)};--b:${B[2]}"><i></i>${n}</button>`; }).join('')}</div>
-    <details class="more-d" data-keep="theme" ${keepOpen.has('theme') ? 'open' : ''}><summary>Personalizar cores</summary>
-      <div class="th-lab"><b>Principal</b> · 10% · botões e o que está selecionado · ${nm(TH_P, th.p)}</div><div class="th-row">${sw('p', TH_P, th.p)}</div>
-      <div class="th-lab"><b>Secundária</b> · 30% · fundos suaves, trocas e destaques · ${nm(TH_P, th.s)}</div><div class="th-row">${sw('s', TH_P, th.s)}</div>
-      <div class="th-lab"><b>Fundo</b> · 60% · ${nm(TH_B, th.b)}</div><div class="th-row">${sw('b', TH_B.map(x => [x[0], x[1], x[2], x[3] === x[2] ? x[4] : x[3]]), th.b)}</div>
+    <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => `<button class="th-sw big ${pre && pre[0] === n ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+    <details class="more-d th-custom" data-keep="theme" ${keepOpen.has('theme') ? 'open' : ''}><summary><span class="th-name">${pre ? pre[0] : 'Personalizado'}</span><span class="th-link">Personalizar</span></summary>
+      <div class="th-lab">Principal</div><div class="th-row">${sw('p', TH_P, th.p)}</div>
+      <div class="th-lab">Secundária</div><div class="th-row">${sw('s', TH_P, th.s)}</div>
+      <div class="th-lab">Fundo</div><div class="th-row">${sw('b', TH_B.map(x => [x[0], x[1], x[2], x[3] === x[2] ? x[4] : x[3]]), th.b)}</div>
     </details></section>`;
 }
 // ícones das abas (traço simples, mesma espessura)
@@ -2939,7 +2949,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 73 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 74 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
