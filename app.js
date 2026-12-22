@@ -437,14 +437,28 @@ const isStandalone = () => matchMedia('(display-mode: standalone)').matches || m
 
 /* ---------- aparência: 60% fundo, 30% cor secundária, 10% cor principal ---------- */
 // cores de frutas (pedido do Gian, v74)
-const TH_P = [['maca', 'Maçã', '#d63c3c'], ['pessego', 'Pêssego', '#f28c62'], ['banana', 'Banana', '#e3b31d'], ['lima', 'Lima', '#78b943'], ['mirtilo', 'Mirtilo', '#4a5bc4'], ['ameixa', 'Ameixa', '#8b3a6b']];
+const TH_P = [['maca', 'Maçã', '#d63c3c'], ['pessego', 'Pêssego', '#f28c62'], ['banana', 'Banana', '#e3b31d'], ['lima', 'Limão', '#78b943'], ['mirtilo', 'Mirtilo', '#4a5bc4'], ['uva', 'Uva', '#7b3fa0']];
 // cores das versões antigas → fruta mais parecida
-const TH_OLD = {verde: 'lima', azul: 'mirtilo', indigo: 'mirtilo', roxo: 'ameixa', rosa: 'ameixa', coral: 'maca', laranja: 'pessego', ambar: 'banana', grafite: 'mirtilo'};
+const TH_OLD = {verde: 'lima', azul: 'mirtilo', indigo: 'mirtilo', roxo: 'uva', rosa: 'uva', ameixa: 'uva', coral: 'maca', laranja: 'pessego', ambar: 'banana', grafite: 'mirtilo'};
 // fundo: [id, nome, fundo claro, cartão claro, fundo escuro, cartão escuro]
 const TH_B = [['neutro', 'Cinza', '#f4f5f4', '#ffffff', '#121412', '#1c1f1c'], ['branco', 'Branco', '#ffffff', '#ffffff', '#000000', '#151515'], ['areia', 'Areia', '#f5f1ea', '#fffdf9', '#15130f', '#211e19'],
   ['gelo', 'Gelo', '#eff3f8', '#ffffff', '#0f1318', '#1a1f27'], ['menta', 'Menta', '#edf4ee', '#ffffff', '#0e1510', '#18211a'], ['lavanda', 'Lavanda', '#f3f1f9', '#ffffff', '#131119', '#1e1a26'], ['rose', 'Rosé', '#f8f0f1', '#ffffff', '#170f11', '#231a1c']];
-const TH_PRE = [['Maçã', 'maca', 'maca', 'rose'], ['Pêssego', 'pessego', 'pessego', 'areia'], ['Banana', 'banana', 'banana', 'areia'], ['Lima', 'lima', 'lima', 'neutro'],
-  ['Mirtilo', 'mirtilo', 'mirtilo', 'gelo'], ['Ameixa', 'ameixa', 'ameixa', 'lavanda']];
+const TH_PRE = [['Maçã', 'maca', 'maca', 'rose'], ['Pêssego', 'pessego', 'pessego', 'areia'], ['Banana', 'banana', 'banana', 'areia'], ['Limão', 'lima', 'lima', 'neutro'],
+  ['Mirtilo', 'mirtilo', 'mirtilo', 'gelo'], ['Uva', 'uva', 'uva', 'lavanda']];
+// silhuetas 24×24 das frutas dos temas: corpo branco, cabo e folha brancos, detalhe em traço na cor do tema
+const FRUIT = {
+  maca: {body: 'M12 8.2c-1.7-1.3-4.9-1.7-6.6.5-2 2.6-1.3 7 .8 9.9 1.3 1.8 2.9 2.9 4.1 2.4.7-.3 1.1-.4 1.7-.4s1 .1 1.7.4c1.2.5 2.8-.6 4.1-2.4 2.1-2.9 2.8-7.3.8-9.9-1.7-2.2-4.9-1.8-6.6-.5z',
+    leaf: 'M12.6 7.2c.1-2.3 1.7-4 4.1-4.3.1 2.4-1.5 4-4.1 4.3z', stem: 'M11.9 8.2c0-1.9-.4-3.4-1.4-4.6'},
+  pessego: {body: 'M12 7c-4.3 0-7.6 3.2-7.6 7.2 0 4 3.4 7.3 7.6 7.3s7.6-3.3 7.6-7.3c0-4-3.3-7.2-7.6-7.2z',
+    det: 'M12 7.6c-1.9 2.6-2.1 7.4 0 11.2', leaf: 'M12.3 7c.9-2.7 3.4-4 6.3-3.5-1 2.6-3.5 3.8-6.3 3.5z'},
+  banana: {body: 'M5.2 6.6c-.9.2-1.4 1.1-1.3 2.2.5 6.4 5.7 11.5 12.2 11.2 2.2-.1 4.1-1 5.2-2.2.4-.5 0-1.2-.6-1-1.4.4-3 .5-4.6.2-4.7-.9-8.3-4.5-9.4-9.1-.2-.9-.8-1.4-1.5-1.3z', stem: 'M5 6.8 4.3 4.6'},
+  lima: {body: 'M4.6 15.4c-1.4-3.9 1-8.3 5.3-9.6 2.8-.9 5.6-.4 7.6 1.1l1.6-.6-.1 1.7c1.4 3.9-1 8.3-5.3 9.6-2.8.9-5.6.4-7.6-1.1l-1.6.6z', det: 'M8 15.5c2.5.6 5.6-.6 7.3-3'},
+  mirtilo: {body: 'M12 5.5a7.8 7.8 0 1 0 0 15.6 7.8 7.8 0 0 0 0-15.6z', det: 'M12 8.4v2.4M9.9 9.3l1.4 1.6M14.1 9.3l-1.4 1.6M9.6 11.6h1.9M14.4 11.6h-1.9'},
+  uva: {balls: [[8.3, 9.6], [12, 9.6], [15.7, 9.6], [10.15, 12.9], [13.85, 12.9], [12, 16.2], [8.3, 16.2, 0], [15.7, 16.2, 0]].filter(b => b[2] !== 0), r: 2.35,
+    leaf: 'M12.5 6.3c.9-2 2.9-2.9 5.1-2.4-.9 2-2.9 2.9-5.1 2.4z', stem: 'M12 7.3V4.4'},
+};
+const fruitSvg = (id, c) => { const f = FRUIT[id]; if (!f) return '';
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${f.stem ? `<path d="${f.stem}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>` : ''}${f.leaf ? `<path d="${f.leaf}" fill="#fff" fill-opacity=".85"/>` : ''}${f.body ? `<path d="${f.body}" fill="#fff"/>` : ''}${(f.balls || []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${f.r}" fill="#fff" stroke="${c}" stroke-width=".7"/>`).join('')}${f.det ? `<path d="${f.det}" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>` : ''}</svg>`; };
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i) => v + (B[i] - v) * t)); };
@@ -453,7 +467,7 @@ const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
 // temas antigos → tema de fruta equivalente
-const TH_OLD_PRE = {'azul/azul/gelo': 'Mirtilo', 'verde/verde/menta': 'Lima', 'coral/laranja/areia': 'Pêssego', 'roxo/rosa/lavanda': 'Ameixa', 'grafite/azul/branco': 'Mirtilo', 'ambar/laranja/areia': 'Banana'};
+const TH_OLD_PRE = {'azul/azul/gelo': 'Mirtilo', 'verde/verde/menta': 'Limão', 'coral/laranja/areia': 'Pêssego', 'roxo/rosa/lavanda': 'Uva', 'grafite/azul/branco': 'Mirtilo', 'ambar/laranja/areia': 'Banana'};
 const themeOf = () => {
   const th = S.settings.theme || {}, f = c => TH_OLD[c] || c, mode = th.mode || 'auto';
   const old = TH_PRE.find(x => x[0] === TH_OLD_PRE[[th.p, th.s || th.p, th.b].join('/')]);
@@ -494,7 +508,7 @@ function themeCard() {
   const pre = TH_PRE.find(([, p, sc, b]) => th.p === p && th.s === sc && th.b === b);
   return `<section class="card"><h2>Aparência</h2>
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => `<button class="th-sw big ${pre && pre[0] === n ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+    <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => `<button class="th-sw big ${pre && pre[0] === n ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-label="${n}" title="${n}">${fruitSvg(p, col(p))}</button>`).join('')}</div>
     <div class="th-name">${pre ? pre[0] : ''}</div></section>`;
 }
 // ícones das abas (traço simples, mesma espessura)
@@ -3215,7 +3229,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 85 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 86 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
