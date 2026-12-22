@@ -252,9 +252,76 @@ function setDate(d) {
   cur.date = d;
   render();
 }
+const SHAPE_PITCH = 'Seu plano de dieta e treino no celular, com um assistente que ajuda a fechar o dia.';
+/* ---------- funcionalidades: prints do app com dados de uma pessoa fictícia ---------- */
+const TOUR = [
+  ['Hoje: seu dia num olhar', 'Calorias, macros, água e treino: o que você já fez e o que deveria ter feito até agora.'],
+  ['Refeições com assistente', 'Marque o que comeu. Se algo mudar, ele sugere em gramas como fechar o dia.'],
+  ['Trocar ou tirar com um gesto', 'Deslize o alimento para o lado para trocar, marcar que não gosta ou tirar de hoje.'],
+  ['Plano alimentar em 1 minuto', 'Responda algumas perguntas, veja o plano e ajuste até ficar bom. Ou cadastre o do seu nutricionista.'],
+  ['Treino e músculos', 'Divisão da semana, exercícios do dia e os músculos que faltam treinar.'],
+  ['Evolução', 'Peso, % de gordura, calorias e treinos ao longo do tempo.'],
+  ['Do seu jeito', 'Escolha as cores e o que acompanhar. Seus dados ficam só no seu celular.'],
+];
+function tourSheet() {
+  openSheet(`<h2>O que o Shape faz</h2>
+    <div class="tour" id="tour">${TOUR.map(([t, d], i) => `<figure class="tour-s"><img src="tour/${i + 1}.webp" alt="" width="390" height="844" ${i > 1 ? 'loading="lazy"' : ''}><figcaption><b>${t}</b><span>${d}</span></figcaption></figure>`).join('')}</div>
+    <div class="tour-dots" id="tour-dots">${TOUR.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div><button class="btn primary" data-action="tour-next">Próximo</button></div>`);
+  const tr = $('#tour');
+  tr.addEventListener('scroll', () => {
+    const i = Math.round(tr.scrollLeft / tr.clientWidth);
+    $('#tour-dots').querySelectorAll('span').forEach((d, j) => d.classList.toggle('on', j === i));
+    const nb = $('[data-action=tour-next]'); if (nb) nb.textContent = i >= TOUR.length - 1 ? 'Entendi' : 'Próximo';
+  }, {passive: true});
+}
+
+/* ---------- guia do primeiro uso: destaca cada parte da tela, só do que a pessoa acompanha ---------- */
+let guideI = -1;
+const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+function guideSteps() {
+  const tr = mod('gym') || mod('cardio'), L = [['#view .goals', 'Metas do dia', 'Aqui você vê o que já fez e o que deveria ter feito até agora.']];
+  if (mod('water')) L.push(['#view [data-action=water]', 'Água', 'Bebeu? Toque aqui para somar 250 ml.']);
+  if (tr || mod('supps')) L.push(['#view .todo .td', 'Tarefas do dia', `Toque para marcar ${[tr && 'o treino', mod('supps') && 'os suplementos'].filter(Boolean).join(' e ')} quando fizer.`]);
+  if (mod('diet')) L.push(['#view .food[data-item] .check', 'Marcar o que comeu', 'Comeu? Toque aqui. Deslize o alimento para o lado para trocar ou tirar; segure para ver mais opções.'],
+    ['#view [data-action=add-food]', 'Comeu outra coisa?', 'Toque no + e busque o alimento.'],
+    ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
+  if (tr) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
+  if (mod('body')) L.push(['#tabs [data-area=corpo]', 'Medidas', 'Registre o peso e o % de gordura.']);
+  L.push(['#tabs [data-area=evo]', 'Evolução', 'Os gráficos de tudo ao longo do tempo.'],
+    ['#tabs [data-area=ajustes]', 'Ajustes', 'Backup dos dados, cores e o que acompanhar. Este guia também fica aqui.']);
+  return L.filter(([sel]) => visible(document.querySelector(sel)));
+}
+let guideL = [];
+function guideStart() {
+  closeSheet(true);
+  if (cur.area !== 'hoje') { cur.area = 'hoje'; localStorage.setItem('diario-area', 'hoje'); render(); }
+  scrollTo(0, 0); guideL = guideSteps(); guideI = 0; guideShow();
+}
+function guideShow() {
+  if (guideI < 0 || guideI >= guideL.length) return guideEnd();
+  const [sel, t, d] = guideL[guideI], el = document.querySelector(sel);
+  if (!visible(el)) { guideI++; return guideShow(); }
+  if (!el.closest('#tabs')) el.scrollIntoView({block: 'center'});
+  let g = $('#guide');
+  if (!g) { g = document.createElement('div'); g.id = 'guide'; g.innerHTML = '<div class="g-hole"></div><div class="g-tip" role="dialog" aria-live="polite"></div>'; document.body.appendChild(g); }
+  requestAnimationFrame(() => {
+    const r = el.getBoundingClientRect(), pad = 6, hole = g.querySelector('.g-hole'), tip = g.querySelector('.g-tip');
+    Object.assign(hole.style, {top: r.top - pad + 'px', left: Math.max(4, r.left - pad) + 'px', width: Math.min(innerWidth - 8, r.width + pad * 2) + 'px', height: r.height + pad * 2 + 'px'});
+    const last = guideI === guideL.length - 1;
+    tip.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px"><button class="linkish small" data-action="guide-end">${last ? '' : 'Pular'}</button><div class="spacer"></div><span class="small muted">${guideI + 1} de ${guideL.length}</span><button class="btn primary sm" data-action="guide-next">${last ? 'Pronto' : 'Próximo'}</button></div>`;
+    // dica embaixo do destaque, ou em cima; se o destaque ocupa a tela, a dica fica no rodapé
+    const below = r.bottom + 190 < innerHeight, above = r.top > 200;
+    tip.style.top = below ? r.bottom + pad + 10 + 'px' : '';
+    tip.style.bottom = below ? '' : above ? innerHeight - r.top + pad + 10 + 'px' : '96px';
+    tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop');
+  });
+}
+function guideEnd() { guideI = -1; $('#guide')?.remove(); S.settings.guided = 1; S.settings.u = now(); save(); }
 function renderWelcome() {
   document.body.classList.add('welcome');
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">Dieta e treino</div></div>
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
+  <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
   <section class="card">
     <label class="btn primary wide">Importar meu backup<input type="file" id="import-file" accept="application/json,.json" hidden></label>
     <div class="small muted" style="margin:6px 0 16px">Já usa o app? Escolha o arquivo exportado em Ajustes › Exportar dados: volta tudo, com plano, balanças, treino e histórico.</div>
@@ -359,8 +426,9 @@ function installSteps(d) {
 function renderInstall() {
   document.body.classList.add('welcome');
   const d = deviceInfo();
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Instale o Shape</h1></div>
-  <section class="card">
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
+  <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
+  <section class="card"><h2 style="margin-top:0">Instale no celular</h2>
     <div class="small muted" style="margin-bottom:6px">Detectado: ${esc(d.os)} · ${esc(d.brName)}</div>
     <p style="margin-top:0">O Shape funciona como um app: ícone na tela de início, tela cheia e sem a barra do navegador.</p>
     ${installEvt ? '<button class="btn primary wide" data-action="install-now">Instalar o Shape</button><p class="small muted">Ou, se preferir, pelo menu:</p>' : ''}
@@ -392,7 +460,7 @@ function renderWizard() {
   if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
     ${aboutFields(g)}
     <div class="grid2" style="margin-top:4px">
-      <div class="field"><label for="pg-goal">Objetivo</label>${genSel('pg-goal', GOALS, g.goal ?? '-0.2')}</div>
+      <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
       <div class="field"><label for="pg-tr">Treino normalmente às</label><input class="input" type="time" id="pg-tr" value="${g.tr || ''}"></div>
       <div class="field"><label for="pg-wake">Acordo às</label><input class="input" type="time" id="pg-wake" value="${g.wake || '07:00'}"></div>
       <div class="field"><label for="pg-sleep">Durmo às</label><input class="input" type="time" id="pg-sleep" value="${g.sleep || '23:00'}"></div>
@@ -1180,20 +1248,22 @@ function measuredTDEE(span = 35) {
   const avg = intake.reduce((a, b) => a + b, 0) / intake.length;
   return {k: avg - slope * KCAL_KG, avg, slope, n: intake.length, nw: pts.length};
 }
-const defPpk = goal => +goal < 0 ? 2.2 : 1.8;
+const defPpk = goal => goalRate(goal) < 0 ? 2.2 : 1.8;
 function genTargets(g) {
   const e = energyEst(g), m = measuredTDEE(), useReg = g.kSrc === 'reg' && m;
   const tdee = useReg ? m.k : e.tdee;
-  // déficit no máximo 500 kcal/dia: acima disso o ganho de massa magra com treino trava (Murphy & Koehler 2022)
-  const d = +g.goal < 0 ? Math.max(tdee * +g.goal, -500) : tdee * +g.goal;
-  const k = Math.round((tdee + d) / 10) * 10;
+  // ritmo em % do peso por semana × 7.700 kcal/kg ÷ 7 dias. Na perda, piso de 1.200 kcal (mulheres) e 1.500 (homens),
+  // o mínimo das dietas sem acompanhamento (diretriz AHA/ACC/TOS 2013)
+  const rate = goalRate(g.goal), floor = g.sex === 'f' ? 1200 : 1500;
+  let k = Math.round((tdee + rate / 100 * g.w * KCAL_KG / 7) / 10) * 10, floored = false;
+  if (rate < 0 && k < floor) { k = floor; floored = true; }
   const P = Math.round((g.ppk || defPpk(g.goal)) * g.w), G = Math.round(Math.max(0.7 * g.w, k * 0.25 / 9)), C = Math.max(0, Math.round((k - P * 4 - G * 9) / 4));
-  return {e, m, useReg, tdee, k, P, C, G};
+  return {e, m, useReg, tdee, k, P, C, G, floored, floor};
 }
 function genEstHtml(g) {
   if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(g.age > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
   const T = genTargets(g), m = T.m;
-  return `<div class="est"><div><b>${fmt0(T.k)} kcal</b> por dia · P ${T.P} · C ${T.C} · G ${T.G} g</div>
+  return `<div class="est"><div><b>${fmt0(T.k)} kcal</b> por dia · P ${T.P} · C ${T.C} · G ${T.G} g</div>${T.floored ? `<div class="small muted">No mínimo de ${fmt0(T.floor)} kcal: abaixo disso, só com acompanhamento.</div>` : ''}
     ${m ? `<div class="seg" style="margin-top:8px" role="group"><button class="${T.useReg ? '' : 'on'}" data-action="gen-src" data-v="calc">Pela fórmula</button><button class="${T.useReg ? 'on' : ''}" data-action="gen-src" data-v="reg">Pelo meu registro</button></div>` : ''}</div>`;
 }
 function planGenRead() {
@@ -1208,7 +1278,18 @@ function planGenRead() {
   return g;
 }
 const genSel = (id, opts, v) => `<select class="input" id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-const GOALS = [['-0.2', 'Perder gordura'], ['-0.1', 'Perder devagar'], ['0', 'Manter o peso'], ['0.1', 'Ganhar massa']];
+// objetivo = ritmo em % do peso por semana. Perder até ~0,5–1%/semana preserva o músculo (Helms 2014); em atletas,
+// 0,7%/semana ganhou massa magra e 1,4%/semana não (Garthe 2011). Ganho: 0,25–0,5%/semana (Iraki 2019).
+const GOALS = [['r-1.2', 'Perda agressiva', 'pode perder músculo'], ['r-0.7', 'Perda moderada', ''], ['r-0.5', 'Perda leve', 'preserva melhor o músculo'],
+  ['r-0.25', 'Perda bem leve', ''], ['0', 'Manter o peso', ''], ['r0.25', 'Ganhar massa devagar', 'menos gordura junto'], ['r0.5', 'Ganhar massa', '']];
+const DEF_GOAL = 'r-0.7';
+// objetivos antigos (fração do gasto) viram ritmo
+const goalRate = v => { v = String(v ?? DEF_GOAL); if (v[0] === 'r') return +v.slice(1); return {'-0.2': -0.7, '-0.1': -0.25, '0': 0, '0.1': 0.25}[v] ?? 0; };
+const goalKey = v => { v = String(v ?? DEF_GOAL); if (v[0] === 'r' || v === '0') return v; const r = goalRate(v); return r ? 'r' + r : '0'; };
+const goalLabel = (k, w) => { const [, l, note] = GOALS.find(x => x[0] === k), r = goalRate(k);
+  return r ? `${l} · ${String(Math.abs(r)).replace('.', ',')}%/sem${w > 25 ? ` (${r < 0 ? '−' : '+'}${fmt1(Math.abs(r) * w / 100)} kg)` : ''}${note ? ' · ' + note : ''}` : l; };
+const goalOpts = w => GOALS.map(([k]) => [k, goalLabel(k, w)]);
+const goalSel = g => genSel('pg-goal', goalOpts(g.w), goalKey(g.goal));
 const ACTS = [['1.2', 'Sentado quase o dia todo (escritório)'], ['1.3', 'Em pé ou andando boa parte do dia'], ['1.45', 'Trabalho físico pesado']];
 // campos de "sobre você" (usados no passo a passo e no gerador)
 function aboutFields(g) {
@@ -1231,8 +1312,8 @@ function planGenSheet() {
   openSheet(`<h2>Gerar plano alimentar</h2>
     <details class="more-d" ${me ? '' : 'open'}><summary>${me ? 'Seus dados: ' + esc(me) : 'Seus dados'}</summary>${aboutFields(g)}</details>
     <div class="grid2" style="margin-top:8px">
-      <div class="field"><label for="pg-goal">Objetivo</label>${genSel('pg-goal', GOALS, g.goal ?? '-0.2')}</div>
-      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal ?? '-0.2'))}"></div>
+      <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
+      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
       <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(S.settings.split || {}).filter(Boolean).length || 0)}"></div>
       <div class="field"><label for="pg-trmin">Duração do treino (min)</label><input class="input" id="pg-trmin" inputmode="numeric" value="${g.trMin || 60}"></div>
       <div class="field"><label for="pg-cmin">Aeróbico por semana (min)</label><input class="input" id="pg-cmin" inputmode="numeric" value="${g.cMin ?? cardioWeek()}"></div>
@@ -2120,7 +2201,7 @@ function buildTrain(q) {
   return {goal: q.goal, level: q.level, place: q.place, min: q.min, days, types, sessions, mus, weekly, need, cap, short, T, freq: days.length >= 2 ? 2 : 1, cDays, cMin, made: todayISO()};
 }
 function tgenSheet() {
-  const q = S.settings.tgen || {goal: (+(S.settings.gen || {}).goal < 0 ? 'gord' : 'hip'), days: [1, 2, 4, 5], min: 60, place: 'gym', level: 'int', cdays: 4};
+  const q = S.settings.tgen || {goal: (goalRate((S.settings.gen || {}).goal) < 0 ? 'gord' : 'hip'), days: [1, 2, 4, 5], min: 60, place: 'gym', level: 'int', cdays: 4};
   const opt = (name, list, v) => list.map(([k, l]) => `<button class="chip ${v === k ? 'on' : ''}" data-action="tg-set" data-k="${name}" data-v="${k}">${l}</button>`).join('');
   sheetCtx = {tq: {...q, days: [...q.days]}};
   openSheet(`<h2>Gerar plano de treino</h2>
@@ -2137,7 +2218,7 @@ function tgenPreview() {
   const byDay = [1, 2, 3, 4, 5, 6, 0].map(d => { const i = P.days.indexOf(d); return `<div class="tg-d ${i >= 0 ? 'on' : ''}"><b>${WEEKDAYS[d].slice(0, 3)}</b><span>${i >= 0 ? esc(P.types[i]) : 'descanso'}</span></div>`; }).join('');
   const why = [P.days.length >= 2 ? 'Cada músculo 2x por semana: cresce mais do que 1x (Schoenfeld, 2016).' : 'Com 1 treino por semana dá para manter força e músculo, desde que com carga alta (Spiering, 2021).',
     P.goal === 'saude' ? 'OMS: força 2 ou mais dias por semana e 150 a 300 min de aeróbico moderado.' : `Meta de ~${P.T} séries por semana nos músculos principais: 10 ou mais cresce mais, e 12 a 20 em quem já treina (Schoenfeld, 2017; Baz-Valle, 2022).`,
-    P.goal === 'gord' ? 'Na dieta, manter o volume de treino ajuda a não perder músculo (Roth, 2022), e o déficit fica em até 500 kcal.' : P.goal === 'forca' ? 'Para força, cargas mais altas (poucas repetições) rendem mais (Schoenfeld, 2017).' : 'Hipertrofia acontece numa faixa larga de repetições, se a série for perto da falha (1 a 3 repetições sobrando).'];
+    P.goal === 'gord' ? 'Na dieta, manter o volume de treino ajuda a não perder músculo (Roth, 2022), e perder até cerca de 0,7% do peso por semana também (Garthe, 2011).' : P.goal === 'forca' ? 'Para força, cargas mais altas (poucas repetições) rendem mais (Schoenfeld, 2017).' : 'Hipertrofia acontece numa faixa larga de repetições, se a série for perto da falha (1 a 3 repetições sobrando).'];
   openSheet(`<h2>Seu treino</h2>
     <div class="tg-week">${byDay}</div>
     ${Object.entries(P.sessions).map(([t, ex]) => `<div class="gp-meal"><h3>${esc(t)}${P.types.filter(x => x === t).length > 1 ? ` <span class="muted">· ${P.types.filter(x => x === t).length}x por semana</span>` : ''}</h3>${ex.map(([n, sets, r]) => `<div class="gp-it"><span>${esc(n)}</span><b>${sets} × ${r}</b></div>`).join('')}</div>`).join('')}
@@ -2671,6 +2752,8 @@ document.addEventListener('toggle', ev => {
   if (d.dataset.keep) d.open ? keepOpen.add(d.dataset.keep) : keepOpen.delete(d.dataset.keep);
   if (d.open && d.dataset.user) { d.classList.add('anim'); delete d.dataset.user; }
 }, true);
+// o peso digitado já mostra o objetivo em kg por semana
+document.addEventListener('input', ev => { if (ev.target.id !== 'pg-w') return; const w = num(ev.target.value); document.querySelectorAll('#pg-goal option').forEach(o => { o.textContent = goalLabel(o.value, w); }); });
 document.addEventListener('click', ev => { const sm = ev.target.closest('summary'); if (sm && sm.parentElement) { sm.parentElement.classList.remove('anim'); sm.parentElement.dataset.user = '1'; } }, true);
 function cfgDiet() { const st = S.settings; return cfgBox('diet', `
   <div class="cfg-sec"><h3>Metas</h3><div class="grid2">
@@ -2713,12 +2796,13 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:8px">O que ficar desligado some das telas. Nada é apagado.</div>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
     <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>
+  <section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <div class="section-title">Dados</div>
   <section class="card"><h2>Backup</h2>
     <div class="small muted" style="margin-bottom:10px">Os dados ficam salvos neste aparelho. Exporte de vez em quando para não perder nada, e use o mesmo arquivo para passar para outro aparelho.</div>
     <div class="row wrap"><button class="btn primary" data-action="export">Exportar dados</button>
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 67 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 68 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -2848,9 +2932,12 @@ document.addEventListener('click', ev => {
     case 'wiz-next': {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       const n = wizSteps().length;
-      if (S.settings.wiz >= n - 1) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; }
+      const fin = S.settings.wiz >= n - 1;
+      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; }
       else S.settings.wiz++;
-      S.settings.u = now(); save(); render(); scrollTo(0, 0); break;
+      S.settings.u = now(); save(); render(); scrollTo(0, 0);
+      if (fin && !S.settings.guided) setTimeout(guideStart, 450);
+      break;
     }
     case 'theme': { const th = S.settings.theme = {...themeOf()}; th[el.dataset.k] = el.dataset.v; S.settings.u = now(); save(); applyTheme(); render(); break; }
     case 'theme-pre': S.settings.theme = {...themeOf(), p: el.dataset.p, s: el.dataset.s, b: el.dataset.b}; S.settings.u = now(); save(); applyTheme(); render(); toast('Tema aplicado'); break;
@@ -2861,6 +2948,11 @@ document.addEventListener('click', ev => {
       else pasteSheet();
       break;
     case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
+    case 'tour': tourSheet(); break;
+    case 'tour-next': { const tr = $('#tour'); if (!tr) break; const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i >= TOUR.length - 1) closeSheet(); else tr.scrollTo({left: (i + 1) * tr.clientWidth, behavior: 'smooth'}); break; }
+    case 'guide': guideStart(); break;
+    case 'guide-next': guideI++; guideShow(); break;
+    case 'guide-end': guideEnd(); break;
     case 'copy-link': navigator.clipboard?.writeText(location.href.split('#')[0]).then(() => toast('Link copiado'), () => toast(location.href)); break;
     case 'more': moreOpen[el.dataset.k] = !moreOpen[el.dataset.k]; render(); break;
     case 'todo': {

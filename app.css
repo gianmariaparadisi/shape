@@ -704,3 +704,22 @@ a.btn.wide, label.btn.wide { display: flex; }
 /* v67: campos de hora e data do iPhone não passam da borda */
 input.input[type=time], input.input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; box-sizing: border-box; display: block; text-align: left; min-height: 41px; }
 input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+
+/* v68: funcionalidades (prints que deslizam) */
+.tour { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.tour::-webkit-scrollbar { display: none; }
+.tour-s { flex: 0 0 100%; scroll-snap-align: center; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.tour-s img { height: min(52vh, 500px); width: auto; aspect-ratio: 390 / 844; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.12); background: var(--bg); }
+.tour-s figcaption { text-align: center; max-width: 320px; display: flex; flex-direction: column; gap: 4px; }
+.tour-s figcaption span { color: var(--muted); font-size: 14px; }
+.tour-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+.tour-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width .25s, background .25s; }
+.tour-dots span.on { width: 18px; background: var(--accent-btn); }
+/* v68: guia do primeiro uso */
+#guide { position: fixed; inset: 0; z-index: 50; }
+.g-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.58); pointer-events: none; transition: top .3s cubic-bezier(.2,.8,.2,1), left .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1), height .3s cubic-bezier(.2,.8,.2,1); }
+.g-tip { position: fixed; left: 14px; right: 14px; background: var(--card); color: var(--text); border-radius: 14px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); max-width: 480px; margin: 0 auto; }
+.g-tip > b { display: block; font-size: 16px; margin-bottom: 4px; }
+@keyframes g-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) { .g-tip.g-pop { animation: g-in .25s cubic-bezier(.2,.8,.2,1); } }
+@media (prefers-reduced-motion: reduce) { .g-hole { transition: none; } }
