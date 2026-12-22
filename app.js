@@ -136,6 +136,48 @@ function normPlanItem(it) {
     x.o.q = q >= 20 ? Math.max(5, Math.round(q / 5) * 5) : Math.max(1, Math.round(q));
   }
 }
+// macro que define a equivalência de um grupo de trocas: o principal da maioria das opções (proteína, carbo ou
+// gordura), ou kcal se o grupo for misto (iogurte, queijos). null = folhas e legumes, onde kcal quase não conta
+const profOf = x => { const e = [x.p * 4, x.c * 4, x.g * 9], t = e[0] + e[1] + e[2] || 1; return e.map(v => v / t); };
+const profDist = (a, b) => { const x = profOf(a), y = profOf(b); return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]); };
+// papel do alimento: ovo, carne, queijo e tofu são proteína (mesmo com mais kcal de gordura); arroz e fruta são
+// carbo; azeite e castanhas, gordura; iogurte integral e leite, misto (compara por kcal)
+function macroRole(f) {
+  const [p, c, g] = profOf(f);
+  if (p >= 0.25 && f.p >= 8) return 'p';
+  if (c >= 0.55) return 'c';
+  if (g >= 0.6) return 'g';
+  return 'k';
+}
+// macro que a troca precisa igualar: o papel da opção principal. null = folhas e legumes, onde kcal quase não conta
+// folha ou legume: porção com menos de 40 kcal e alimento leve (queijo de 15 g não conta, é denso)
+const vegLike = (k, q) => k < 40 && k / (q || 100) * 100 < 45;
+function subKey(it) {
+  const o = it.opts[0], f = o && food(o.f);
+  return !f || vegLike(f.k * o.q / 100, o.q) ? null : macroRole(f);
+}
+// os outros macros também precisam ficar perto: ovo (cheio de gordura) não substitui peixe, mesmo com a mesma
+// proteína. Soma das diferenças dos outros macros em kcal até 30% da opção principal (mínimo 20 kcal)
+function subFits(key, ref, m) {
+  const W = {p: 4, c: 4, g: 9}, others = ['p', 'c', 'g'].filter(x => x !== key);
+  return others.reduce((t, x) => t + Math.abs(m[x] - ref[x]) * W[x], 0) <= Math.max(0.3 * ref.k, 20);
+}
+// cada troca igual à principal no macro do grupo (arroz integral 90 g = 23 g de carbo → batata doce 85 g);
+// a que não fecha nos outros macros sai. Devolve quantas saíram (false = grupo de folhas e legumes)
+function matchSubs(it) {
+  const key = subKey(it), f0 = food(it.opts[0] && it.opts[0].f); if (!key || !f0) return false;
+  const ref = macrosOf(f0, it.opts[0].q), T = ref[key]; if (!(T > 0)) return false;
+  const keep = [it.opts[0]];
+  for (const o of it.opts.slice(1)) {
+    const f = food(o.f); if (!f) { keep.push(o); continue; }
+    const q0 = f[key] > 0 ? T / f[key] * 100 : Infinity; if (q0 > 1000) continue;
+    const q = q0 >= 20 ? Math.round(q0 / 5) * 5 : Math.max(1, Math.round(q0));
+    if (!subFits(key, ref, macrosOf(f, q))) continue;
+    o.q = q; keep.push(o);
+  }
+  const out = it.opts.length - keep.length; it.opts.splice(0, it.opts.length, ...keep);
+  return out;
+}
 if (!S.planNorm) { for (const its of Object.values(S.plan.meals || {})) for (const it of its) normPlanItem(it); S.planNorm = 1; save(); }
 
 
@@ -230,11 +272,19 @@ function rateSwap(ref, cand) {
 function swapQ(f, ref) {
   if (!f || !(f.k > 0) || !ref) return null;
   const r = ref.m;
-  if (r.k < 40) { const q = ref.q || 100; return Math.abs(f.k * q / 100 - r.k) <= 25 ? q : null; } // folhas e legumes: mesma quantidade
+  if (vegLike(r.k, ref.q)) { const q = ref.q || 100; return Math.abs(f.k * q / 100 - r.k) <= 25 ? q : null; } // folhas e legumes: mesma quantidade
+  if (ref.key && ref.key !== 'k') {
+    // troca no plano: mesma quantidade do macro do grupo. Entra o que tem esse macro como principal
+    // ou é parecido com a opção (ovo frito no grupo do ovo mexido)
+    if (!(f[ref.key] > 0) || (macroRole(f) !== ref.key && profDist(f, r) > 0.3)) return null;
+    let q = r[ref.key] / f[ref.key] * 100; q = q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q));
+    return q > 500 || !subFits(ref.key, r, macrosOf(f, q)) ? null : q;
+  }
   const e = {p: r.p * 4, c: r.c * 4, g: r.g * 9}, t = e.p + e.c + e.g || 1, main = Object.keys(e).sort((a, b) => e[b] - e[a])[0];
   let q = e[main] / t >= 0.6 && f[main] > 0 ? r[main] / f[main] * 100 : r.k / f.k * 100;
   q = q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q));
   if (q > 500) return null;
+  if (ref.key === 'k' && !subFits('k', r, macrosOf(f, q))) return null;
   return rateSwap(r, macrosOf(f, q)).cls === 'bad' ? null : q;
 }
 // principais trocas de uma opção do plano: as que chegam mais perto na quantidade certa. Primeiro o que ele já
@@ -257,12 +307,12 @@ function topSwaps(ref, it) {
     if ((f.c > 40 && f.g > 15) || (sweet(f) && !(main && sweet(main))) || (/\bcru[as]?\b/i.test(f.n) && !(main && /\bcru[as]?\b/i.test(main.n)))) continue;
     const q = swapQ(f, ref); if (!q) continue;
     // porção que alguém comeria no lugar: nada de 385 g de cenoura no lugar de 100 g de arroz
-    if (ref.m.k >= 40 && (q > rq * 3 || q < rq / 4)) continue;
+    if (!vegLike(ref.m.k, rq) && (q > rq * 3 || q < rq / 4)) continue;
     const pf = prof(f), dist = Math.abs(pf[0] - pr[0]) + Math.abs(pf[1] - pr[1]) + Math.abs(pf[2] - pr[2]);
-    if (ref.m.k >= 40 && dist > 0.6) continue;
+    if (!vegLike(ref.m.k, rq) && dist > 0.6) continue;
     const rt = rateSwap(ref.m, macrosOf(f, q));
     // parecido no perfil de macros e na densidade (arroz ↔ batata, mandioca, macarrão; não fruta ou legume)
-    const dd = ref.m.k >= 40 && f.k > 0 ? Math.abs(Math.log(f.k / dens)) * 0.35 : 0;
+    const dd = !vegLike(ref.m.k, rq) && f.k > 0 ? Math.abs(Math.log(f.k / dens)) * 0.35 : 0;
     out.push({f, s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
   }
   return out.sort((a, b) => a.s - b.s).slice(0, 10).map(x => x.f);
@@ -3055,7 +3105,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 77 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 78 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3670,7 +3720,7 @@ document.addEventListener('click', ev => {
       pickFood('Substituição', (fid, q) => {
         it.opts.push({f: fid, q});
         S.plan.u = now(); save(); closeSheet(); render();
-      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null, sub: f0 ? it : null});
+      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, key: subKey(it), label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null, sub: f0 ? it : null});
       sheetCtx.confirmLabel = 'Adicionar substituição';
       break;
     }
@@ -3761,11 +3811,12 @@ document.addEventListener('change', ev => {
   if (t.dataset.planQ != null) {
     const [mid, iid, oi] = t.dataset.planQ.split('|'), it = (editPlan().meals[mid] || []).find(x => x.id === iid), q = parseFloat(t.value.replace(',', '.'));
     if (it && it.opts[+oi] && q > 0) {
-      // mudou a principal: as trocas acompanham na mesma proporção (arroz 100 → 150 g, batata 215 → 325 g)
+      // mudou a principal: cada troca volta a bater com ela no macro do grupo (carbo do arroz, proteína da tilápia…)
       const q0 = it.opts[+oi].q, scale = +oi === 0 && q0 > 0 && q !== q0 && it.opts.length > 1 ? q / q0 : 0;
       it.opts[+oi].q = q;
-      if (scale) for (const o of it.opts.slice(1)) { const v = o.q * scale; o.q = v >= 20 ? Math.round(v / 5) * 5 : Math.max(1, Math.round(v)); }
-      S.plan.u = now(); save(); render(); toast(scale ? 'Salvo · trocas ajustadas na mesma proporção' : 'Salvo no plano');
+      const out = scale ? matchSubs(it) : false;
+      if (scale && out === false) for (const o of it.opts.slice(1)) { const v = o.q * scale; o.q = v >= 20 ? Math.round(v / 5) * 5 : Math.max(1, Math.round(v)); }
+      S.plan.u = now(); save(); render(); toast(!scale ? 'Salvo no plano' : out ? `Salvo · trocas acertadas; ${out} que não batiam ${out === 1 ? 'saiu' : 'saíram'}` : 'Salvo · trocas acertadas pela principal');
     }
     return;
   }
