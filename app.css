@@ -675,7 +675,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 /* na busca de restrições, os escolhidos ficam numa caixa que rola (e a folha inteira também rola, se precisar) */
 .av-lab { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; }
 /* digitando com o teclado aberto: os resultados ficam com o espaço todo (rolar ou Enter baixa o teclado) */
-.kb .sheet.find.typing .av-lab, .kb .sheet.find.typing #av-cur, .kb .sheet.find.typing .av-help, .kb .sheet.find.typing .av-foot, .kb .sheet.find.typing #sheet-body > h2 { display: none; }
+.kb .sheet.find.typing .av-lab, .kb .sheet.find.typing #av-cur, /* teclado aberto: a barra de baixo some (no iPhone ela subia junto e tampava os campos) */
+.kb #tabs { display: none; }
+.kb .sheet.find.typing .av-help, .kb .sheet.find.typing .av-foot, .kb .sheet.find.typing #sheet-body > h2 { display: none; }
 .search-list li.sub-r .sub-ck { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--accent); flex: none; position: relative; }
 .search-list li.sub-r .sub-ck::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent-strong); font-weight: 700; font-style: normal; font-size: 17px; line-height: 1; }
 .search-list li.sub-r.on .sub-ck { background: var(--accent-btn); border-color: var(--accent-btn); }

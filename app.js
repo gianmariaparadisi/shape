@@ -3055,7 +3055,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 76 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 77 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3702,7 +3702,7 @@ $('#sheet-backdrop').addEventListener('touchmove', e => e.preventDefault(), {pas
 // acima do teclado (--kb) e nunca é mais alta que a área visível (--vvh)
 if (window.visualViewport) {
   const vv = window.visualViewport, rs = document.documentElement.style;
-  const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); rs.setProperty('--kb', kb + 'px'); rs.setProperty('--vvh', Math.round(vv.height) + 'px'); document.documentElement.classList.toggle('kb', kb > 80); };
+  const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); rs.setProperty('--kb', kb + 'px'); rs.setProperty('--vvh', Math.round(vv.height) + 'px'); document.documentElement.classList.toggle('kb', window.innerHeight - vv.height > 80); };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 }
 {
@@ -3760,7 +3760,13 @@ document.addEventListener('change', ev => {
   if (t.dataset.mod) { (S.settings.mods ||= {})[t.dataset.mod] = t.checked; S.settings.u = now(); save(); render(); if (S.settings.wiz == null) toast(t.checked ? 'Ligado' : 'Desligado: some das telas'); return; }
   if (t.dataset.planQ != null) {
     const [mid, iid, oi] = t.dataset.planQ.split('|'), it = (editPlan().meals[mid] || []).find(x => x.id === iid), q = parseFloat(t.value.replace(',', '.'));
-    if (it && it.opts[+oi] && q > 0) { it.opts[+oi].q = q; S.plan.u = now(); save(); render(); toast('Salvo no plano'); }
+    if (it && it.opts[+oi] && q > 0) {
+      // mudou a principal: as trocas acompanham na mesma proporção (arroz 100 → 150 g, batata 215 → 325 g)
+      const q0 = it.opts[+oi].q, scale = +oi === 0 && q0 > 0 && q !== q0 && it.opts.length > 1 ? q / q0 : 0;
+      it.opts[+oi].q = q;
+      if (scale) for (const o of it.opts.slice(1)) { const v = o.q * scale; o.q = v >= 20 ? Math.round(v / 5) * 5 : Math.max(1, Math.round(v)); }
+      S.plan.u = now(); save(); render(); toast(scale ? 'Salvo · trocas ajustadas na mesma proporção' : 'Salvo no plano');
+    }
     return;
   }
   if (t.dataset.mealName != null) { pmeals(editPlan())[+t.dataset.mealName].name = t.value.trim() || 'Refeição'; S.settings.u = now(); S.plan.u = now(); save(); render(); return; }
