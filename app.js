@@ -830,20 +830,31 @@ function cardioTypes() {
 }
 
 /* ---------- seletor de alimento (folha) ---------- */
-let sheetTimer = 0;
+let sheetTimer = 0, lockY = null;
+// com a folha aberta, a tela de trás fica parada: rolar a lista (ou passar do fim dela) não arrasta a página
+// nem tira a folha do lugar no iPhone
+function lockBody(on) {
+  const b = document.body.style;
+  if (on && lockY == null) { lockY = scrollY; Object.assign(b, {position: 'fixed', top: -lockY + 'px', left: '0', right: '0'}); }
+  else if (!on && lockY != null) { Object.assign(b, {position: '', top: '', left: '', right: ''}); scrollTo(0, lockY); lockY = null; }
+}
 function openSheet(html) {
   clearTimeout(sheetTimer); $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing');
   $('#sheet-body').classList.remove('all');
   $('#toast').classList.remove('show');
   $('#sheet-body').innerHTML = html;
+  // busca: a folha ocupa a altura toda que sobra acima do teclado, com o campo fixo no topo e a lista rolando
+  // embaixo dele (senão a folha encolhe enquanto a lista muda e o campo desce para trás do teclado)
+  $('#sheet').classList.toggle('find', html.includes('class="search-list"'));
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
+  lockBody(true);
 }
 function closeSheet(now) {
   sheetCtx = null;
   if ($('#sheet').hidden) return;
-  if (now === true) { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet-body').innerHTML = ''; return; }
-  const done = () => { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing'); $('#sheet-body').innerHTML = ''; };
+  if (now === true) { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet-body').innerHTML = ''; lockBody(false); return; }
+  const done = () => { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing'); $('#sheet-body').innerHTML = ''; lockBody(false); };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
   $('#sheet').classList.add('closing'); $('#sheet-backdrop').classList.add('closing');
   clearTimeout(sheetTimer); sheetTimer = setTimeout(done, 190);
@@ -2928,7 +2939,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 72 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 73 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3563,6 +3574,14 @@ document.addEventListener('click', ev => {
 });
 
 $('#sheet-backdrop').addEventListener('click', () => closeSheet());
+$('#sheet-backdrop').addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+// teclado do iPhone: ele cobre a parte de baixo da tela sem mudar o tamanho da página. A folha fica presa
+// acima do teclado (--kb) e nunca é mais alta que a área visível (--vvh)
+if (window.visualViewport) {
+  const vv = window.visualViewport, rs = document.documentElement.style;
+  const fit = () => { rs.setProperty('--kb', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px'); rs.setProperty('--vvh', Math.round(vv.height) + 'px'); };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+}
 {
   const sh = $('#sheet'); let sd = null;
   // dentro de uma lista que rola (busca de alimentos, restrições), o dedo rola a lista e não arrasta a folha
