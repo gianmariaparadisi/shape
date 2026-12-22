@@ -219,7 +219,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px; }
 .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
 .seg button { border: 0; background: none; padding: 7px 14px; border-radius: 8px; font-weight: 550; color: var(--muted); }
 .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-.seg button.on.yes { background: var(--good); color: #fff; }
+.seg button.on.yes { background: var(--accent-btn); color: var(--on-accent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); }
 .cardio-list { list-style: none; padding: 0; margin: 8px 0 0; }
 .cardio-list li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
@@ -273,7 +273,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px; }
 /* Evolução */
 .range { display: flex; gap: 6px; margin: 0 0 12px; }
 .range button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
-.range button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.range button.on { background: var(--accent-soft); color: var(--sec-strong); border-color: var(--accent-btn); font-weight: 650; }
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart .grid line { stroke: var(--line); stroke-width: 1; }
@@ -292,7 +292,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px; }
 .cal .h { color: var(--muted); text-align: center; }
 .cal .wk { color: var(--faint); font-size: 10px; align-self: center; }
 .cal .c { aspect-ratio: 1; border-radius: 6px; background: var(--bg); position: relative; display: grid; place-items: center; color: var(--faint); font-size: 10px; border: 1px solid var(--line); }
-.cal .c.gym { background: var(--gym); color: #fff; border-color: transparent; }
+.cal .c.gym { background: var(--gym); color: var(--on-accent); border-color: transparent; }
 .cal .c.off { visibility: hidden; }
 .cal .c .cd { position: absolute; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--over); }
 .cal .c.gym .cd { background: #fff; }
@@ -335,8 +335,8 @@ table.hist tr.click { cursor: pointer; }
 .pb.ok .pb-v b { color: var(--good); } .pb.over .pb-v b { color: var(--warn); } .pb.under .pb-v b { color: var(--muted); }
 .pb-t { position: relative; height: 10px; background: var(--bg); border-radius: 6px; margin-top: 5px; overflow: visible; }
 .pb-t span { display: block; height: 100%; border-radius: 6px; background: var(--faint); transition: width .3s; }
-.pb.ok .pb-t span { background: var(--good); }
-.pb.over .pb-t span { background: #e39a2d; }
+.pb.ok .pb-t span { background: var(--accent-btn); }
+.pb.over .pb-t span { background: var(--over); }
 .pb.under .pb-t span { background: var(--accent-btn); opacity: .55; }
 .pb-t i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); border-radius: 1px; opacity: .55; }
 .dot.k { background: var(--text); }
@@ -400,14 +400,14 @@ table.hist tr.click { cursor: pointer; }
 .kpis span { font-size: 12px; color: var(--muted); }
 .chart rect.kb { fill: var(--accent-btn); cursor: pointer; }
 .chart rect.kb.over { fill: var(--over); }
-.chart rect.kb.under { fill: #b9dca0; }
+.chart rect.kb.under { fill: var(--series-3); }
 .chart line.avg { stroke: var(--text); stroke-width: 2; }
 .chart .lbl { font-size: 10.5px; fill: var(--muted); }
 .chart .axis-t { font-size: 11px; fill: var(--muted); }
 .legend i.lg-avg { background: var(--text); }
 .legend i.lg-plan { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); }
 .legend i.lg-ok, .legend i.lg-over, .legend i.lg-under { width: 10px; height: 10px; border-radius: 3px; }
-.legend i.lg-ok { background: var(--accent-btn); } .legend i.lg-over { background: var(--over); } .legend i.lg-under { background: #b9dca0; }
+.legend i.lg-ok { background: var(--accent-btn); } .legend i.lg-over { background: var(--over); } .legend i.lg-under { background: var(--series-3); }
 .stat.over b { color: var(--warn); }
 .free-row { padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .free-row:first-of-type { border-top: 0; }
@@ -474,7 +474,7 @@ table.assess th .linkish { font-weight: 700; color: var(--accent-strong); }
 .evo-chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; margin: 0 -12px; padding-left: 12px; padding-right: 12px; scrollbar-width: none; }
 .evo-chips::-webkit-scrollbar { display: none; }
 .evo-chips .chip { flex: none; border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600; color: var(--muted); }
-.evo-chips .chip.on { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
+.evo-chips .chip.on { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
 .tabs button { font-size: 10px; }
 button.tw { font: inherit; color: inherit; cursor: pointer; width: 100%; }
 .tw.over { background: var(--warn-soft); } .tw.over .tw-m { color: var(--warn); }
@@ -516,7 +516,9 @@ body.welcome #tabs, body.welcome .top { display: none; }
 .gr-h b { color: var(--text); }
 .gr-t { position: relative; height: 6px; border-radius: 4px; background: var(--line); margin-top: 6px; }
 .gr-t span { display: block; height: 100%; border-radius: 4px; background: var(--accent-btn); }
-.gr.under .gr-t span { background: var(--carb); }
+.gr.under .gr-t span { background: var(--accent-btn); opacity: .55; }
+/* só proteína, carbo e gordura levam bolinha colorida */
+.gr .dot.w, .gr .dot.k { display: none; }
 .gr-t i { position: absolute; top: -4px; width: 2px; height: 14px; background: var(--text); border-radius: 1px; transform: translateX(-1px); }
 .gr-s { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 .gr.ok .gr-s { color: var(--good); }
@@ -699,9 +701,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .food.sw-anim .swipe-acts { transition: width .22s cubic-bezier(.2, .8, .2, 1); }
 .sa { width: 74px; flex: none; border: 0; color: #fff; font-size: 17px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .sa small { font-size: 11px; font-weight: 600; }
-.sa-1 { background: var(--prot); } .sa-2 { background: #8a8f8a; } .sa-3 { background: var(--bad); }
+.sa-1 { background: var(--accent-btn); color: var(--on-accent); } .sa-2 { background: var(--series-4); } .sa-3 { background: var(--text); color: var(--card); }
 .est { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
 .est > div:first-child { font-size: 15px; margin-bottom: 4px; }
+.est-warn { margin-top: 6px; font-weight: 600; }
 .gp-meal { margin-bottom: 6px; }
 .gp-meal h3 { margin: 12px 0 4px; color: var(--text); }
 .gp-it { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -799,12 +802,12 @@ input.input[type=time]::-webkit-date-and-time-value, input.input[type=date]::-we
 @media (prefers-reduced-motion: reduce) { .ipoint { animation: none; } }
 /* barra de baixo v82: 5 posições fixas, Hoje grande no meio */
 .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; }
-.tabs button.big .ti { width: 56px; height: 56px; border-radius: 50%; margin-top: -24px; margin-bottom: 1px; background: var(--accent-btn); color: var(--on-accent); box-shadow: 0 0 0 5px var(--card), 0 6px 16px rgba(0,0,0,.16); }
-.tabs button.big .ti svg { width: 27px; height: 27px; stroke-width: 2.1; }
-.tabs button.big.active .ti { background: var(--accent-btn); color: var(--on-accent); }
-.tabs button.big { color: var(--muted); }
-.tabs button.big.active { color: var(--accent-strong); }
-body { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }
+/* Hoje (Gian 22/12, opção 4): bloco na cor principal, do tamanho das outras abas, com ícone e nome dentro */
+.tabs button.big { margin: 0 4px; border-radius: 16px; background: var(--accent-btn); color: var(--on-accent); font-weight: 700; padding-top: 6px; padding-bottom: 7px; align-self: center; }
+.tabs button.big .ti, .tabs button.big.active .ti { background: none; color: inherit; }
+.tabs button.big .ti svg { stroke-width: 2.1; }
+.tabs button.big.active { color: var(--on-accent); }
+body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 /* tela de instalar v82: botão grande em cima, passo a passo recolhido, continuar no navegador em baixo */
 .inst { margin: 6px 0 14px; }
 .btn.big { padding: 16px 18px; font-size: 17px; font-weight: 700; border-radius: 14px; text-align: center; justify-content: center; }

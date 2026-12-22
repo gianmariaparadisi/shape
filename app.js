@@ -468,9 +468,18 @@ function applyTheme() {
   let P = col(th.p), Sc = col(th.s);
   if (dark && th.p === 'grafite') P = '#c9ced3';
   if (dark && th.s === 'grafite') Sc = '#c9ced3';
-  const soft = mixC(card, Sc, dark ? .2 : .13), vars = {
-    '--bg': bg, '--card': card, '--accent-btn': P, '--accent': readable(P, card, dark, 3), '--accent-strong': readable(P, card, dark),
+  const soft = mixC(card, Sc, dark ? .2 : .13), txt = dark ? '#f0f2ef' : '#141414', acc = readable(P, card, dark, 3), vars = {
+    '--bg': bg, '--card': card, '--accent-btn': P, '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': contrastC('#ffffff', P) >= 2.4 ? '#ffffff' : '#141414', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
+    // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
+    // de negrito ou de uma caixinha atrás, nunca de outra cor. Só proteína, carbo e gordura têm cor própria.
+    // na meta = cor principal; fora da meta = texto com caixinha neutra (o sinal + ou − diz o sentido)
+    '--good': readable(P, mixC(card, P, dark ? .2 : .13), dark), '--good-soft': mixC(card, P, dark ? .2 : .13),
+    '--warn': txt, '--warn-soft': mixC(card, txt, dark ? .12 : .07), '--bad': txt, '--bad-soft': mixC(card, txt, dark ? .2 : .12),
+    // passou da meta: tom mais escuro (no escuro, mais claro) da principal
+    '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
+    // gráficos com mais de uma linha: tons da principal
+    '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
   };
   r.dataset.mode = dark ? 'dark' : 'light';
   for (const [k, v] of Object.entries(vars)) r.style.setProperty(k, v);
@@ -1464,8 +1473,13 @@ function genTargets(g) {
 }
 function genEstHtml(g) {
   if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(ageOf(g) > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
-  const T = genTargets(g), m = T.m;
+  const T = genTargets(g), m = T.m, lvl = (S.settings.tgen || {}).level;
+  // avisos com base: avançado ganha músculo devagar (Iraki e cols. 2019: 0,25 a 0,5%/sem para iniciante e
+  // intermediário, menos para avançado); % de gordura de competição medido em casa costuma estar errado e sobe a meta
+  const fast = goalRate(g.goal) > 0.25 && lvl === 'av', lowBf = g.bf > 2 && g.bf < (g.sex === 'f' ? 14 : 6);
   return `<div class="est"><div><b>${fmt0(T.k)} kcal</b> por dia · P ${T.P} · C ${T.C} · G ${T.G} g</div>${T.floored ? `<div class="small muted">No mínimo de ${fmt0(T.floor)} kcal: abaixo disso, só com acompanhamento.</div>` : ''}
+    ${fast ? `<div class="small est-warn">Quem treina há anos ganha músculo devagar. Acima de 0,25% por semana, o que sobra tende a virar gordura.</div>` : ''}
+    ${lowBf ? `<div class="small est-warn">${dec(g.bf)}% de gordura é nível de competição. Se a medida foi feita em casa, confira: um % baixo demais deixa a meta mais alta.</div>` : ''}
     ${m ? `<div class="seg" style="margin-top:8px" role="group"><button class="${T.useReg ? '' : 'on'}" data-action="gen-src" data-v="calc">Pela fórmula</button><button class="${T.useReg ? 'on' : ''}" data-action="gen-src" data-v="reg">Pelo meu registro</button></div>` : ''}</div>`;
 }
 function planGenRead() {
@@ -1590,6 +1604,7 @@ const GEN = {
   fruit: ['Banana prata', 'Maçã', 'Mamão formosa', 'Pera'],
   yog: ['Iogurte natural integral'],
   whey: ['Whey protein concentrado', 'Queijo cottage'],
+  lean: ['Peito de peru fatiado', 'Whey protein concentrado'],
   cottage: ['Queijo cottage', 'Queijo minas frescal', 'Ricota'],
   bread: ['Pão de forma integral', 'Pão francês', 'Goma de tapioca', 'Cuscuz de milho cozido'],
   tapioca: ['Goma de tapioca', 'Pão de forma integral', 'Cuscuz de milho cozido'],
@@ -1630,8 +1645,11 @@ function planGenBuild() {
   let slot = 0;
   const L = list => { const ok = list.filter(n => { const f = F(n); return f && !avoided(f.id); }); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
   const out = {}, built = []; let snackN = 0;
+  // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
+  // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
+  const pw = m => kind[m.id] === 'main' ? 1.1 : 1, psum = meals.reduce((t, m) => t + pw(m), 0);
   for (const m of meals) {
-    const share = wt[kind[m.id]] / wsum, tg = {p: P * share, c: C * wc(m) / wcsum, g: G * share};
+    const share = wt[kind[m.id]] / wsum, tg = {p: P * pw(m) / psum, c: C * wc(m) / wcsum, g: G * share};
     // itens fixos (folhas, legumes, feijão, iogurte, fruta) e variáveis (proteína, carbo, gordura).
     // As variáveis são acertadas juntas, uma de cada vez, até os três macros baterem (cada uma resolve o seu macro).
     const items = [];
@@ -1645,7 +1663,7 @@ function planGenBuild() {
       const n = snackN++, late = (mealTime(m) ?? 0) >= 20 * 60 || /ceia/i.test(m.name);
       if (late) { vary(GEN.egg, 'p', 50, 150); vary(GEN.clara, 'p', 30, 150); vary(GEN.tapioca, 'c', 15, 60); vary(GEN.nut, 'g', 8, 30); }
       else if (n % 2 === 0) { fix(GEN.yog, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); vary(GEN.nut, 'g', 8, 30); }
-      else { vary(GEN.cottage, 'p', 30, 150); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
+      else { vary(GEN.cottage, 'p', 30, 80); vary(GEN.lean, 'p', 15, 90); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
     }
     built.push({m, tg, items});
   }
@@ -1875,11 +1893,11 @@ function proteinBars(start) {
   vals.forEach((v, i) => {
     if (v.v == null) return;
     const x = L + i * bw + 1, h = Math.max(2, sy(0) - sy(v.v)), w = Math.max(2, bw - 2);
-    s += `<rect x="${x}" y="${sy(0) - h}" width="${w}" height="${h}" rx="${Math.min(4, w / 2)}" fill="${v.v >= 100 ? 'var(--good)' : 'var(--prot)'}"><title>${shortDate(v.d)}: ${r0(v.v)}% (${fmt1(v.p)} g)</title></rect>`;
+    s += `<rect x="${x}" y="${sy(0) - h}" width="${w}" height="${h}" rx="${Math.min(4, w / 2)}" fill="${v.v >= 100 ? 'var(--good)' : 'var(--series-3)'}"><title>${shortDate(v.d)}: ${r0(v.v)}% (${fmt1(v.p)} g)</title></rect>`;
   });
   s += `<g class="ref"><line x1="${L}" x2="${W - R}" y1="${sy(100)}" y2="${sy(100)}"/></g>`;
   s += `<g class="axis"><text x="${L}" y="${H - 5}">${shortDate(days[0])}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(days[n - 1])}</text></g></svg>`;
-  return `<div class="chart">${s}</div><div class="legend" style="margin-top:6px"><span><i style="background:var(--good)"></i>meta batida</span><span><i style="background:var(--prot)"></i>abaixo da meta</span></div>`;
+  return `<div class="chart">${s}</div><div class="legend" style="margin-top:6px"><span><i style="background:var(--good)"></i>meta batida</span><span><i style="background:var(--series-3)"></i>abaixo da meta</span></div>`;
 }
 
 function trainingCalendar(weeks = 8) {
@@ -2630,7 +2648,8 @@ function tgenUse() {
   st.splitStart = st.splitStart && st.splitStart <= todayISO() ? st.splitStart : todayISO();
   if (P.cDays) { st.cardioDays = P.cDays; st.cardioMin = P.cMin; }
   (st.mods ||= {}).gym = true; if (P.cDays) st.mods.cardio = true;
-  const g = st.gen || (st.gen = {}); g.train = P.days.length; g.trMin = P.min;
+  // o gerador de dieta passa a contar o aeróbico do treino novo (antes ficava com o número antigo)
+  const g = st.gen || (st.gen = {}); g.train = P.days.length; g.trMin = P.min; if (P.cDays) g.cMin = P.cDays * P.cMin;
   st.u = now(); save(); closeSheet(); render(); toast('Treino salvo: aparece em Treino e na tela Hoje');
 }
 function todayExHtml(date) {
@@ -3198,7 +3217,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 83 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 84 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3901,7 +3920,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.supp != null) { const v = t.value.trim(); if (v) { supps()[+t.dataset.supp] = v; S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.dataset.scaleName) { const sc = scales().find(x => x.id === t.dataset.scaleName), v = t.value.trim(); if (sc && v) { sc.n = v; S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
-  if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); S.settings.u = now(); save(); toast('Salvo'); } return; }
+  if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-carry') { S.settings.carry = t.checked; if (t.checked) S.settings.carryFrom = addDays(todayISO(), -1); S.settings.u = now(); carryMemo = {}; save(); toast(t.checked ? 'Ligado: vale a partir do saldo de ontem' : 'Desligado'); return; }
   if (t.id === 's-water' || t.id === 's-free') { const v = num(t.value); if (v) { S.settings[t.id === 's-water' ? 'water' : 'freeMax'] = r0(v); if (t.id === 's-water') S.settings.waterSet = true; S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-ppk') { const v = num(t.value); if (v) { S.settings.ppk = v; S.settings.u = now(); save(); toast('Meta atualizada'); } return; }
