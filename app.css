@@ -339,7 +339,7 @@ table.hist tr.click { cursor: pointer; }
 .pb.over .pb-t span { background: var(--over); }
 .pb.under .pb-t span { background: var(--accent-btn); opacity: .55; }
 .pb-t i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); border-radius: 1px; opacity: .55; }
-.dot.k { background: var(--text); }
+.dot.k { display: none; }
 .pb.compact .pb-h { font-size: 12.5px; }
 .pb.compact .pb-t { height: 7px; margin-top: 3px; }
 .meal-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 12px 14px; }
