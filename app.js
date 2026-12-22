@@ -80,6 +80,7 @@ function save() {
   carryMemo = {};
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
+  cloudSoon();
 }
 
 const BASE = {};
@@ -323,11 +324,8 @@ function renderWelcome() {
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
   <section class="card">
-    <label class="btn primary wide">Importar meu backup<input type="file" id="import-file" accept="application/json,.json" hidden></label>
-    <div class="small muted" style="margin:6px 0 16px">Já usa o app? Escolha o arquivo exportado em Ajustes › Exportar dados: volta tudo, com plano, balanças, treino e histórico.</div>
-    <button class="linkish small" data-action="paste-import" style="margin:-8px 0 16px">Copiou os dados do app antigo? Toque aqui para colar</button>
-    <button class="btn wide" data-action="owner" data-v="eu">Começar do zero</button>
-    <div class="small muted" style="margin-top:6px">Você monta seu plano em Dieta › Plano (ou gera por perguntas). Balanças e divisão de treino ficam em Configurações, no fim das abas Medidas e Treino. Os dados ficam só neste aparelho.</div>
+    <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
+    <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
   </section>`;
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
@@ -2802,7 +2800,9 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:10px">Os dados ficam salvos neste aparelho. Exporte de vez em quando para não perder nada, e use o mesmo arquivo para passar para outro aparelho.</div>
     <div class="row wrap"><button class="btn primary" data-action="export">Exportar dados</button>
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 68 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
+    ${cloudCard()}
+    <div class="small muted" style="margin-top:10px">Versão 69 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -2833,12 +2833,20 @@ function pasteSheet() {
     <textarea class="input" id="paste-txt" rows="5" placeholder="Cole aqui"></textarea>
     <button class="btn primary wide" data-action="paste-go" style="margin-top:10px">Importar</button>`);
 }
+// aparelho quase sem registro (acabou de começar): no primeiro import, plano e configurações do backup valem
+const isFresh = () => Object.values(S.days).filter(d => dayHasFood(d) || d.gym || (d.cardio || []).length).length < 3;
 function importData(text) {
   let inc;
   try { inc = JSON.parse(text); } catch { toast('Arquivo inválido'); return; }
   if (!inc || !inc.days) { toast('Isso não parece um backup do app'); return; }
-  const blank = !Object.keys(S.days).length && !Object.values(S.plan.meals || {}).some(a => a.length);
-  if (blank) { S.plan.u = 0; S.settings.u = 0; }
+  const n = mergeData(inc, isFresh());
+  save();
+  toast(`Importado: ${n} dias atualizados`);
+  render();
+}
+// junta um backup com o que está no aparelho: vale o mais recente de cada dia, alimento, plano e configuração
+function mergeData(inc, preferIncoming) {
+  if (preferIncoming) { S.plan.u = 0; S.settings.u = 0; }
   let n = 0;
   for (const [d, day] of Object.entries(inc.days)) {
     if (!S.days[d] || (day.u || 0) > (S.days[d].u || 0)) { S.days[d] = day; n++; }
@@ -2851,9 +2859,145 @@ function importData(text) {
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
-  save();
-  toast(`Importado: ${n} dias atualizados`);
-  render();
+  return n;
+}
+
+/* ---------- nuvem: repositório privado no GitHub, um arquivo por pessoa, trancado com a senha dela ----------
+   Quem cria a nuvem manda um convite (código com o repositório e a chave de acesso). Cada pessoa escolhe nome e senha:
+   o arquivo dela (pessoas/<nome>.json) vai cifrado (AES-GCM, chave tirada da senha com PBKDF2), então quem tem o
+   convite vê que o arquivo existe mas não lê o conteúdo. A chave fica só neste aparelho, fora do backup. Cada envio
+   vira um commit: o histórico guarda todas as versões. Ao abrir o app e ao voltar para ele, junta o que veio de outro aparelho. */
+const CLOUD_KEY = 'shape-nuvem', INV_PRE = 'SHAPE1.';
+// declarações que sobem (function/var): save() roda antes desta parte do arquivo
+function cloud() { try { return JSON.parse(localStorage.getItem('shape-nuvem')) || null; } catch { return null; } }
+const setCloud = c => c ? localStorage.setItem(CLOUD_KEY, JSON.stringify(c)) : localStorage.removeItem(CLOUD_KEY);
+const u8b64 = b => { let r = ''; for (let i = 0; i < b.length; i += 0x8000) r += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(r); };
+const b64u8 = x => Uint8Array.from(atob(x.replace(/\s/g, '')), ch => ch.charCodeAt(0));
+const b64e = str => u8b64(new TextEncoder().encode(str));
+const b64d = x => new TextDecoder().decode(b64u8(x));
+async function passKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, true, ['encrypt', 'decrypt']);
+  return u8b64(new Uint8Array(await crypto.subtle.exportKey('raw', k)));
+}
+const aesKey = kb64 => crypto.subtle.importKey('raw', b64u8(kb64), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function seal(c, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await aesKey(c.k), new TextEncoder().encode(text)));
+  return JSON.stringify({shape: 1, salt: c.salt, iv: u8b64(iv), data: u8b64(ct)});
+}
+async function unseal(kb64, box) {
+  const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64u8(box.iv)}, await aesKey(kb64), b64u8(box.data));
+  return new TextDecoder().decode(pt);
+}
+function ghApi(c, path, opt = {}) {
+  return fetch('https://api.github.com' + path, {method: opt.method || 'GET', cache: 'no-store',
+    headers: {Authorization: 'Bearer ' + c.token, Accept: opt.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opt.body ? {'Content-Type': 'application/json'} : {})},
+    body: opt.body ? JSON.stringify(opt.body) : undefined});
+}
+const ghErr = st => st === 401 ? 'chave de acesso inválida ou vencida' : st === 403 ? 'a chave não pode gravar nesse repositório' : st === 404 ? 'repositório não encontrado (ou a chave não tem acesso a ele)' : 'erro ' + st;
+const errTxt = e => e && e.message === 'Failed to fetch' ? 'sem internet' : (e && e.message) || 'erro';
+// lê o arquivo da pessoa: {sha, box} (box = conteúdo cifrado) ou {sha: null} se ainda não existe
+async function cloudGet(c) {
+  const path = `/repos/${c.repo}/contents/${c.path}`, r = await ghApi(c, path);
+  if (r.status === 404) return {sha: null, box: null};
+  if (!r.ok) throw new Error(ghErr(r.status));
+  const j = await r.json();
+  let text = j.content && j.encoding === 'base64' ? b64d(j.content) : null;
+  if (text == null) { const r2 = await ghApi(c, path, {raw: true}); if (!r2.ok) throw new Error(ghErr(r2.status)); text = await r2.text(); }
+  return {sha: j.sha, box: JSON.parse(text)};
+}
+var cloudBusy = null, cloudTimer = null;
+// busca, abre, junta e, se o aparelho tiver algo novo, envia. Tenta de novo uma vez se outro aparelho enviou no meio.
+function cloudSync(opt = {}) {
+  const c = cloud(); if (!c) return Promise.resolve();
+  if (cloudBusy) return cloudBusy.then(() => opt.again ? null : cloudSync({...opt, again: true}));
+  clearTimeout(cloudTimer); cloudTimer = null;
+  cloudBusy = (async () => {
+    for (let tries = 0; tries < 2; tries++) {
+      const {sha, box} = await cloudGet(c);
+      let data = null;
+      if (box) { try { data = JSON.parse(await unseal(c.k, box)); } catch { throw new Error('a senha não abre os dados da nuvem'); } }
+      const before = JSON.stringify(S);
+      if (data && data.days) mergeData(data, !!opt.prefer);
+      const changed = JSON.stringify(S) !== before;
+      if (changed) { save(); if (!document.getElementById('guide')) render(); }
+      const out = JSON.stringify(S);
+      if (data && JSON.stringify(data) === out) return {changed, pushed: false};
+      const r = await ghApi(c, `/repos/${c.repo}/contents/${c.path}`, {method: 'PUT', body: {message: `${c.name}: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, content: b64e(await seal(c, out)), ...(sha ? {sha} : {})}});
+      if (r.status === 409 || r.status === 422) continue;
+      if (!r.ok) throw new Error(ghErr(r.status));
+      return {changed, pushed: true};
+    }
+    throw new Error('outro aparelho está salvando, tente de novo');
+  })().then(res => { const c2 = cloud(); if (c2) { c2.last = Date.now(); c2.err = ''; setCloud(c2); } return res; },
+    e => { const c2 = cloud(); if (c2) { c2.err = errTxt(e); setCloud(c2); } throw e; })
+    .finally(() => { cloudBusy = null; });
+  return cloudBusy;
+}
+// depois de mexer em algo, envia em alguns segundos (junta várias mudanças num envio só)
+function cloudSoon() { if (!cloud()) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = null; cloudSync().catch(() => {}); }, 8000); }
+const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`; };
+const inviteCode = c => INV_PRE + b64e(JSON.stringify({r: c.repo, t: c.token})).replace(/=+$/, '');
+function cloudCard() {
+  const c = cloud();
+  return `<h3>Nuvem</h3>${c ? `<div class="small">Salvando sozinho como <b>${esc(c.name)}</b>, trancado com a sua senha.${c.last ? ' Última vez ' + agoTxt(c.last) + '.' : ''}</div>
+    ${c.err ? `<div class="small" style="color:var(--bad)">Não consegui sincronizar: ${esc(c.err)}.</div>` : ''}
+    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn soft sm" data-action="cloud-sync">Sincronizar agora</button><button class="btn soft sm" data-action="cloud-invite">Convidar alguém</button><button class="btn sm" data-action="cloud-off">Desconectar</button></div>`
+  : `<div class="small muted">Guarde uma cópia na nuvem: sincroniza sozinho entre os seus aparelhos e guarda todas as versões. Cada pessoa tem o próprio espaço, com senha.</div>
+    <button class="btn soft sm" data-action="cloud-setup" style="margin-top:8px">Salvar na nuvem</button>`}`;
+}
+function cloudSetupSheet(mode) {
+  mode = mode || (sheetCtx && sheetCtx.clMode) || 'inv';
+  const keep = id => esc(($('#' + id) || {}).value || '');
+  const desc = encodeURIComponent('Backup do app Shape');
+  const nm = keep('cl-name'), pw = keep('cl-pass');
+  sheetCtx = {clMode: mode};
+  openSheet(`<h2>Salvar na nuvem</h2>
+    <div class="seg" role="group" style="margin-bottom:12px"><button class="${mode === 'inv' ? 'on' : ''}" data-action="cl-mode" data-v="inv">Tenho um convite</button><button class="${mode === 'new' ? 'on' : ''}" data-action="cl-mode" data-v="new">Criar a nuvem</button></div>
+    ${mode === 'inv' ? `<div class="field"><label for="cl-inv">Código do convite</label><input class="input" id="cl-inv" placeholder="SHAPE1.…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="small muted" style="margin-top:4px">Quem já usa a nuvem gera o código em Ajustes › Backup › Convidar alguém.</div>`
+    : `<div class="small muted" style="margin-bottom:8px">Feito uma vez só, por uma pessoa, no GitHub. Depois os outros entram com um convite.</div>
+      <ol class="cloud-steps">
+        <li><a href="https://github.com/new?name=shape-dados&visibility=private&description=${desc}" target="_blank" rel="noopener">Crie um repositório privado</a>. Já abre com o nome <b>shape-dados</b> e marcado como privado: é só tocar em <b>Create repository</b>.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Shape&description=${desc}&expires_in=none&contents=write" target="_blank" rel="noopener">Crie uma chave de acesso</a>. Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>shape-dados</b>. A permissão <b>Contents</b> já vem em Read and write. Toque em <b>Generate token</b> e copie.</li>
+      </ol>
+      <div class="field"><label for="cl-token">Chave de acesso</label><input class="input" id="cl-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="field" style="margin-top:8px"><label for="cl-repo">Repositório</label><input class="input" id="cl-repo" value="shape-dados" autocapitalize="off" spellcheck="false"></div>`}
+    <div class="grid2" style="margin-top:10px">
+      <div class="field"><label for="cl-name">Seu nome</label><input class="input" id="cl-name" value="${nm}" autocomplete="given-name"></div>
+      <div class="field"><label for="cl-pass">Senha da nuvem</label><input class="input" id="cl-pass" type="password" value="${pw}" autocomplete="new-password"></div>
+    </div>
+    <div class="small muted" style="margin-top:6px">Use o mesmo nome e a mesma senha em todos os seus aparelhos. Sem a senha ninguém abre os seus dados, nem quem criou a nuvem. Se esquecer, não tem como recuperar.</div>
+    <button class="btn primary wide" data-action="cloud-connect" style="margin-top:12px">Conectar</button>`);
+}
+async function cloudConnect() {
+  const v = id => (($('#' + id) || {}).value || '').trim();
+  const name = v('cl-name'), pass = ($('#cl-pass') || {}).value || '';
+  let token, repo;
+  if (sheetCtx && sheetCtx.clMode === 'new') { token = v('cl-token'); repo = v('cl-repo').replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, '') || 'shape-dados'; if (!token) return toast('Cole a chave de acesso'); }
+  else { const code = v('cl-inv').replace(/\s/g, ''); try { const j = JSON.parse(b64d(code.replace(INV_PRE, ''))); token = j.t; repo = j.r; } catch { return toast('Código de convite inválido'); } if (!code.startsWith(INV_PRE) || !token || !repo) return toast('Código de convite inválido'); }
+  if (!name) return toast('Escreva seu nome');
+  if (pass.length < 6) return toast('Senha com 6 caracteres ou mais');
+  const btn = $('[data-action=cloud-connect]'); btn.disabled = true; btn.textContent = 'Conectando…';
+  try {
+    const c = {token, repo, name, path: `pessoas/${slug(name) || 'pessoa'}.json`};
+    if (!repo.includes('/')) { const u = await ghApi(c, '/user'); if (!u.ok) throw new Error(ghErr(u.status)); c.repo = (await u.json()).login + '/' + repo; }
+    const r = await ghApi(c, '/repos/' + c.repo); if (!r.ok) throw new Error(ghErr(r.status));
+    if (!(await r.json()).private) throw new Error('esse repositório é público. Use um privado');
+    const {box} = await cloudGet(c);
+    if (box) {
+      c.salt = box.salt; c.k = await passKey(pass, b64u8(box.salt));
+      try { await unseal(c.k, box); } catch { throw new Error('senha errada, ou esse nome já é de outra pessoa'); }
+    } else { c.salt = u8b64(crypto.getRandomValues(new Uint8Array(16))); c.k = await passKey(pass, b64u8(c.salt)); }
+    setCloud(c);
+    const res = await cloudSync({prefer: !!box && isFresh()});
+    closeSheet(); render();
+    toast(res && res.changed ? 'Conectado: trouxe os seus dados da nuvem' : 'Conectado: seus dados estão na nuvem');
+  } catch (e) {
+    setCloud(null); btn.disabled = false; btn.textContent = 'Conectar';
+    toast('Não deu: ' + errTxt(e));
+  }
 }
 
 /* ---------- toast ---------- */
@@ -2949,6 +3093,12 @@ document.addEventListener('click', ev => {
       break;
     case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
     case 'tour': tourSheet(); break;
+    case 'cloud-setup': cloudSetupSheet(); break;
+    case 'cl-mode': cloudSetupSheet(el.dataset.v); break;
+    case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Backup › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
+    case 'cloud-connect': cloudConnect(); break;
+    case 'cloud-sync': cloudSync().then(res => { toast(res && res.changed ? 'Atualizado com a nuvem' : 'Tudo salvo na nuvem'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
+    case 'cloud-off': setCloud(null); render(); toast('Desconectado. Os dados continuam no aparelho e na nuvem.'); break;
     case 'tour-next': { const tr = $('#tour'); if (!tr) break; const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i >= TOUR.length - 1) closeSheet(); else tr.scrollTo({left: (i + 1) * tr.clientWidth, behavior: 'smooth'}); break; }
     case 'guide': guideStart(); break;
     case 'guide-next': guideI++; guideShow(); break;
@@ -3289,7 +3439,9 @@ document.addEventListener('click', ev => {
 $('#sheet-backdrop').addEventListener('click', () => closeSheet());
 {
   const sh = $('#sheet'); let sd = null;
-  sh.addEventListener('touchstart', e => { sd = sh.scrollTop > 0 || e.touches.length > 1 ? null : {y0: e.touches[0].clientY, t0: Date.now(), dy: 0, on: false}; }, {passive: true});
+  // dentro de uma lista que rola (busca de alimentos, restrições), o dedo rola a lista e não arrasta a folha
+  const inScroller = el => { for (; el && el !== sh; el = el.parentElement) { if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true; } return false; };
+  sh.addEventListener('touchstart', e => { sd = sh.scrollTop > 0 || e.touches.length > 1 || inScroller(e.target) ? null : {y0: e.touches[0].clientY, t0: Date.now(), dy: 0, on: false}; }, {passive: true});
   sh.addEventListener('touchmove', e => {
     if (!sd) return;
     const dy = e.touches[0].clientY - sd.y0;
@@ -3348,6 +3500,7 @@ document.addEventListener('change', ev => {
   }
 });
 
+document.addEventListener('visibilitychange', () => { if (!cloud()) return; if (document.visibilityState === 'visible' || cloudTimer) cloudSync().catch(() => {}); });
 // volta para hoje quando o app reabre num outro dia
 let lastToday = todayISO();
 document.addEventListener('visibilitychange', () => {
@@ -3375,4 +3528,5 @@ S.plan.id = S.plan.id || 'p0';
 rotatePlans();
 applyTheme();
 render();
+if (cloud()) cloudSync().catch(() => {});
 })();
