@@ -496,13 +496,21 @@ const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const keepOpen = new Set();
 
 /* ---------- primeira vez: instalar na tela de início ---------- */
-let installEvt = null;
+let installEvt = null, installDone = false;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!S.settings.owner) render(); });
+window.addEventListener('appinstalled', () => { installDone = true; installEvt = null; if (!S.settings.owner) render(); });
+// ?instalar abre a tela de instalar mesmo para quem já usa no navegador (bom para mandar o link)
+const forceInstall = () => /[?&]instalar\b/.test(location.search);
 function deviceInfo() {
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(ua);
-  const inApp = /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|musical_ly|GSA\//.test(ua);
+  // Android: link aberto pelo WhatsApp, Gmail etc. abre numa aba do próprio app (Custom Tab), onde não há instalar;
+  // o sinal é o referrer android-app://pacote
+  const ctab = android && /^android-app:\/\//.test(document.referrer) && !/com\.android\.chrome/.test(document.referrer);
+  const inApp = ctab || /FBAN|FBAV|Instagram|Line\/|WhatsApp|Snapchat|TikTok|musical_ly|GSA\//.test(ua);
+  const ipad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const sv = +((/Version\/(\d+)/.exec(ua) || [])[1] || 0);
   let br = 'outro';
   if (ios) br = /CriOS/.test(ua) ? 'chrome' : /FxiOS/.test(ua) ? 'firefox' : /EdgiOS/.test(ua) ? 'edge' : /OPiOS|OPT\//.test(ua) ? 'opera' : /Safari/.test(ua) ? 'safari' : 'outro';
   else if (android) br = /SamsungBrowser/.test(ua) ? 'samsung' : /MiuiBrowser|XiaoMi\/MiuiBrowser/.test(ua) ? 'xiaomi' : /Firefox/.test(ua) ? 'firefox' : /OPR\/|Opera/.test(ua) ? 'opera' : /EdgA/.test(ua) ? 'edge' : /Chrome/.test(ua) ? 'chrome' : 'outro';
@@ -510,7 +518,7 @@ function deviceInfo() {
   const xiaomi = /Xiaomi|Redmi|POCO|MIUI|HyperOS/i.test(ua);
   const os = ios ? 'iPhone' : android ? (xiaomi ? 'Android (Xiaomi)' : /SM-|Samsung/i.test(ua) ? 'Android (Samsung)' : 'Android') : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'computador';
   const BRN = {safari: 'Safari', chrome: 'Chrome', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', samsung: 'Samsung Internet', xiaomi: 'navegador da Xiaomi', outro: 'navegador'};
-  return {ios, android, inApp, br, xiaomi, os, brName: BRN[br], mobile: ios || android};
+  return {ios, android, inApp, br, xiaomi, os, brName: BRN[br], mobile: ios || android, ipad, sv};
 }
 // desenhos simples de onde tocar (não são prints de verdade: valem para qualquer versão parecida)
 const ILL = (() => {
@@ -553,7 +561,11 @@ function installSteps(d) {
     return `<p style="margin-top:0">Você abriu o link dentro de outro app (Instagram, WhatsApp…). Ali não dá para instalar: abra no ${d.ios ? 'Safari' : 'Chrome'}.</p>${btn}
       <div class="ist">${istep(1, `Se o botão não abrir, toque em <b>${d.ios ? '⋯' : '⋮'}</b> no canto de cima.`, '')}${istep(2, `Escolha <b>${d.ios ? 'Abrir no navegador' : 'Abrir no Chrome'}</b> (ou <b>Abrir no ${d.ios ? 'Safari' : 'navegador'}</b>).`, ILL.inApp(d.android))}${istep(3, 'Lá, siga os passos que vão aparecer.', '')}</div>`;
   }
-  if (d.ios && d.br === 'safari') return `<div class="ist">${istep(1, 'Toque no <b>⋯</b> ao lado do endereço, embaixo. (Em iPhones com iOS mais antigo, o botão <b>Compartilhar</b> já fica na barra de baixo: pule para o passo 3.)', ILL.iBar)}
+  // Safari antes do 26: o Compartilhar já fica na barra de baixo, sem o ⋯
+  if (d.ios && d.br === 'safari' && d.sv && d.sv < 26) return `<div class="ist">${istep(1, 'Toque em <b>Compartilhar</b> (quadrado com seta), na barra de baixo.', ILL.iMenu)}
+    ${istep(2, 'Role a lista e toque em <b>Adicionar à Tela de Início</b>.', ILL.iSheet)}
+    ${istep(3, 'Toque em <b>Adicionar</b>.', ILL.iAdd)}${last(4)}</div>`;
+  if (d.ios && d.br === 'safari') return `<div class="ist">${istep(1, 'Toque no <b>⋯</b> ao lado do endereço, embaixo, à direita. (Se o seu Safari mostra o botão <b>Compartilhar</b> na barra de baixo, toque nele e pule para o passo 3.)', ILL.iBar)}
     ${istep(2, 'Toque em <b>Compartilhar</b>.', ILL.iMenu)}
     ${istep(3, 'Role a lista (ou toque em <b>Ver mais</b>) e toque em <b>Adicionar à Tela de Início</b>.', ILL.iSheet)}
     ${istep(4, 'Deixe ligado <b>Abrir como app</b> e toque em <b>Adicionar</b>.', ILL.iAdd)}${last(5)}</div>`;
@@ -568,17 +580,29 @@ function installSteps(d) {
 }
 function renderInstall() {
   document.body.classList.add('welcome');
-  const d = deviceInfo();
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
+  const d = deviceInfo(), one = installEvt && !d.inApp;
+  const head = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>`;
+  const stay = `<button class="linkish small" data-action="browser-ok" style="margin:4px 8px 24px">Continuar no navegador mesmo assim</button>`;
+  if (installDone) {
+    view.innerHTML = `${head}<section class="card"><h2 style="margin-top:0">Pronto, instalado ✓</h2>
+      <p style="margin:0">O <b>Shape</b> está na sua tela de início. Abra por lá.</p></section>${stay}`;
+    return;
+  }
+  // iPhone no Safari: a Apple não deixa um site se instalar sozinho; o máximo é apontar o botão na tela
+  const point = d.ios && d.br === 'safari' && !d.inApp && !d.ipad;
+  const card = one
+    ? `<section class="card"><h2 style="margin-top:0">Instale com um toque</h2>
+        <button class="btn primary wide big" data-action="install-now">Instalar o Shape</button>
+        <div class="small muted" style="margin-top:8px">Depois é só confirmar em <b>Instalar</b>. O ícone aparece na tela de início.</div>
+        <details class="more-d"><summary>Não funcionou?</summary>${installSteps(d)}</details></section>`
+    : `<section class="card"><h2 style="margin-top:0">Instale no celular</h2>
+        <div class="small muted" style="margin-bottom:8px">${esc(d.os)} · ${esc(d.brName)} · fica com ícone na tela de início, em tela cheia</div>
+        ${installSteps(d)}
+        <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="copy-link">Copiar link</button></div></section>`;
+  view.innerHTML = `${head}${card}
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
-  <section class="card"><h2 style="margin-top:0">Instale no celular</h2>
-    <div class="small muted" style="margin-bottom:8px">${esc(d.os)} · ${esc(d.brName)} · fica com ícone na tela de início, em tela cheia</div>
-    ${installEvt && !d.inApp ? '<button class="btn primary wide" data-action="install-now">Instalar o Shape</button><p class="small muted" style="margin:8px 0 4px">Se o botão não funcionar, pelo menu:</p>' : ''}
-    ${installSteps(d)}
-    <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="copy-link">Copiar link</button></div>
-  </section>
-  <section class="card"><div class="small"><b>Importante:</b> o que você registrar aqui no navegador fica separado do app da tela de início${d.ios ? ' (no iPhone eles não dividem os dados)' : ''}. Numa aba anônima, tudo some ao fechar. Comece já pelo app.</div></section>
-  <button class="linkish small" data-action="browser-ok" style="margin:4px 8px 24px">Continuar no navegador mesmo assim</button>`;
+  <section class="card"><div class="small"><b>Importante:</b> ${d.android ? 'comece já pelo app instalado.' : `o que você registrar aqui no navegador fica separado do app da tela de início${d.ios ? ' (no iPhone eles não dividem os dados)' : ''}. Comece já pelo app.`}</div></section>
+  ${stay}${point ? `<div class="ipoint ${d.sv >= 26 ? 'r' : 'c'}" aria-hidden="true"><span>${d.sv >= 26 ? 'Comece tocando no ⋯' : 'Comece tocando em Compartilhar'}</span><i></i></div><div style="height:80px"></div>` : ''}`;
 }
 
 /* ---------- primeira vez: passo a passo ---------- */
@@ -660,6 +684,7 @@ function afterRender() {
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
+  if (forceInstall() && !isStandalone()) return renderInstall();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
@@ -3114,7 +3139,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 80 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 81 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3397,8 +3422,8 @@ document.addEventListener('click', ev => {
     }
     case 'theme': { const th = S.settings.theme = {...themeOf()}; th[el.dataset.k] = el.dataset.v; S.settings.u = now(); save(); applyTheme(); render(); break; }
     case 'theme-pre': S.settings.theme = {...themeOf(), p: el.dataset.p, s: el.dataset.s, b: el.dataset.b}; S.settings.u = now(); save(); applyTheme(); render(); toast('Tema aplicado'); break;
-    case 'browser-ok': localStorage.setItem('diario-browser-ok', '1'); render(); break;
-    case 'install-now': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
+    case 'browser-ok': localStorage.setItem('diario-browser-ok', '1'); if (forceInstall()) history.replaceState(null, '', location.pathname); render(); break;
+    case 'install-now': if (installEvt) { installEvt.prompt(); installEvt.userChoice.then(c => { if (c.outcome === 'accepted') installDone = true; }).finally(() => { installEvt = null; render(); }); } break;
     case 'paste-import':
       if (navigator.clipboard?.readText) navigator.clipboard.readText().then(t => /^\s*\{/.test(t || '') ? importData(t) : pasteSheet(), pasteSheet);
       else pasteSheet();
