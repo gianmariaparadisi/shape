@@ -237,6 +237,36 @@ function swapQ(f, ref) {
   if (q > 500) return null;
   return rateSwap(r, macrosOf(f, q)).cls === 'bad' ? null : q;
 }
+// principais trocas de uma opção do plano: as que chegam mais perto na quantidade certa. Primeiro o que ele já
+// usa (plano, diário, alimentos dele), depois a base comum do app; sem lanches nem variações de preparo
+function topSwaps(ref, it) {
+  if (!ref || !it) return [];
+  const known = new Set(Object.keys(S.foods));
+  for (const its of Object.values(S.plan.meals || {})) for (const x of its) for (const o of x.opts) known.add(o.f);
+  for (const d of Object.values(S.days)) for (const arr of Object.values(d.meals || {})) for (const e of arr) known.add(e.f);
+  const pool = new Set([...known, ...window.BASE_FOODS.map(f => 'b:' + slug(f.n))]);
+  const prof = x => { const e = [x.p * 4, x.c * 4, x.g * 9], t = e[0] + e[1] + e[2] || 1; return e.map(v => v / t); };
+  const pr = prof(ref.m), have = new Set(it.opts.map(o => o.f)), main = food(it.opts[0].f), out = [];
+  const sweet = x => x.c > 60 && x.p < 4 && x.g < 3 && !/arroz|mandioca|tapioca|macarr|aveia|farinha|pão|biscoito|bolacha|cuscuz|milho/i.test(x.n);
+  const rq = ref.q || 100, dens = ref.m.k / rq * 100; // kcal por 100 g da opção do plano
+  for (const id of pool) {
+    const f = food(id);
+    // o que já está nas trocas do item fica de fora (aparece com ✓ se buscar)
+    if (!f || f.fam || avoided(f.id) || have.has(f.id) || [...have].some(h => food(h) && food(h).n === f.n)) continue;
+    // sem doce (chocolate), sem açúcar/mel no lugar de comida (só se a opção já for doce) e sem alimento cru
+    if ((f.c > 40 && f.g > 15) || (sweet(f) && !(main && sweet(main))) || (/\bcru[as]?\b/i.test(f.n) && !(main && /\bcru[as]?\b/i.test(main.n)))) continue;
+    const q = swapQ(f, ref); if (!q) continue;
+    // porção que alguém comeria no lugar: nada de 385 g de cenoura no lugar de 100 g de arroz
+    if (ref.m.k >= 40 && (q > rq * 3 || q < rq / 4)) continue;
+    const pf = prof(f), dist = Math.abs(pf[0] - pr[0]) + Math.abs(pf[1] - pr[1]) + Math.abs(pf[2] - pr[2]);
+    if (ref.m.k >= 40 && dist > 0.6) continue;
+    const rt = rateSwap(ref.m, macrosOf(f, q));
+    // parecido no perfil de macros e na densidade (arroz ↔ batata, mandioca, macarrão; não fruta ou legume)
+    const dd = ref.m.k >= 40 && f.k > 0 ? Math.abs(Math.log(f.k / dens)) * 0.35 : 0;
+    out.push({f, s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
+  }
+  return out.sort((a, b) => a.s - b.s).slice(0, 10).map(x => x.f);
+}
 function deltaText(ref, cand) {
   const part = (lab, a, b, unit = 'g') => {
     const d = b - a;
@@ -910,12 +940,14 @@ function openSheet(html) {
   // busca: a folha ocupa a altura toda que sobra acima do teclado, com o campo fixo no topo e a lista rolando
   // embaixo dele (senão a folha encolhe enquanto a lista muda e o campo desce para trás do teclado)
   $('#sheet').classList.toggle('find', html.includes('class="search-list"'));
+  $('#sheet').classList.remove('typing');
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
   lockBody(true);
 }
 function closeSheet(now) {
-  sheetCtx = null;
+  const was = sheetCtx; sheetCtx = null;
+  if (was && was.dirty) setTimeout(render, 0);
   if ($('#sheet').hidden) return;
   if (now === true) { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet-body').innerHTML = ''; lockBody(false); return; }
   const done = () => { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing'); $('#sheet-body').innerHTML = ''; lockBody(false); };
@@ -962,18 +994,18 @@ const fillQ = (f, gap) => f && f[gap.main] > 2 ? Math.min(round5(gap[gap.main] /
 let famOpen = {}, famDraw = null;
 function pickFood(title, onPick, opts = {}) {
   famOpen = {};
-  sheetCtx = {onPick, ref: opts.ref || null, gap: opts.gap || null};
+  sheetCtx = {onPick, ref: opts.ref || null, gap: opts.gap || null, sub: opts.sub || null};
   const gap = opts.gap;
   const gapHtml = gap && ['p', 'c', 'g'].some(k => gap[k] >= 1) ? `<div class="gap-n">${['p', 'c', 'g'].map(k => `<span><i class="dot ${k}"></i>${k.toUpperCase()} ${gap[k] >= 1 ? '−' + fmt0(gap[k]) : '0'} g</span>`).join('')}</div>` : '';
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
-    <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off">
+    <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
-    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}</div>`);
+    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
   const q = $('#food-q');
   const draw = () => {
     const t = norm(q.value.trim());
     let list;
-    if (!t) list = recentFoods().length ? recentFoods() : allFoods();
+    if (!t) list = sheetCtx.sub ? topSwaps(sheetCtx.ref, sheetCtx.sub) : recentFoods().length ? recentFoods() : allFoods();
     else {
       const words = t.split(/\s+/);
       list = allFoods().filter(f => words.every(w => norm(f.n).includes(w)))
@@ -985,7 +1017,8 @@ function pickFood(title, onPick, opts = {}) {
     }
     if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
     const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
-    const row = (f, sub) => `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -998,8 +1031,8 @@ function pickFood(title, onPick, opts = {}) {
       out.push(`<li data-action="fam-toggle" data-fam="${esc(f.fam)}" class="fam"><span class="nm"><b>${esc(f.fam)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`);
       if (open) out.push(...vs.map(v => row(v, true)));
     }
-    $('#food-results').innerHTML = (!t && recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') +
-      (out.length ? out.join('') : `<li class="muted" style="cursor:default">Nada encontrado aqui.</li>`) +
+    $('#food-results').innerHTML = (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') +
+      (out.length ? out.join('') : t || !sheetCtx.sub ? `<li class="muted" style="cursor:default">Nada encontrado aqui.</li>` : '') +
       (t ? `<li class="muted small tbca" style="cursor:default">Não achou a preparação? <a href="https://www.tbca.net.br/base-dados/composicao_alimentos.php" target="_blank" rel="noopener">Ver na TBCA ↗</a> e crie o alimento abaixo com os valores de 100 g.</li>` : '');
   };
   famDraw = draw;
@@ -1126,13 +1159,14 @@ function avoidPicker(back) {
   sheetCtx = {avKind: kind, back};
   openSheet(`<h2>Restrições e não gosto</h2>
     <div class="seg" role="group" style="margin-bottom:10px"><button class="${kind === 'r' ? 'on' : ''}" data-action="avoid-kind" data-k="r">Restrição</button><button class="${kind === 'd' ? 'on' : ''}" data-action="avoid-kind" data-k="d">Não gosto</button></div>
-    <input class="input" id="av-q" placeholder="Buscar alimento… (ex.: abacaxi)" autocomplete="off">
+    <input class="input" id="av-q" placeholder="Buscar alimento… (ex.: abacaxi)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="av-res"></ul>
     <div class="small muted av-lab">Escolhidos</div><div id="av-cur">${avoidChips(true)}</div>
-    <div class="small muted" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Configurações.</div>
-    <div class="row" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" data-action="avoid-done">Pronto</button></div>`);
+    <div class="small muted av-help" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Configurações.</div>
+    <div class="row av-foot" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" data-action="avoid-done">Pronto</button></div>`);
   const draw = () => {
     const t = norm($('#av-q').value.trim());
+    $('#sheet').classList.toggle('typing', !!t);
     const res = t.length < 2 ? [] : allFoods().filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w))).slice(0, 30);
     $('#av-res').innerHTML = res.map(f => `<li data-action="avoid-pick" data-f="${esc(f.id)}"><span class="nm">${avoided(f.id) ? '✓ ' : ''}${esc(f.n)}</span></li>`).join('');
   };
@@ -1780,13 +1814,13 @@ function carryDelta(date) {
       if (i <= n) out[m] -= Math.max(-cap, Math.min(cap, v[m] / n));
     }
   }
-  for (const m of ['p', 'c', 'g']) { const cap = plan[m] * CARRY_CAP; out[m] = Math.max(-cap, Math.min(cap, Math.round(out[m]))); }
+  for (const m of ['p', 'c', 'g']) { const cap = plan[m] * CARRY_CAP; out[m] = Math.round(Math.max(-cap, Math.min(cap, out[m]))); }
   out.k = out.p * 4 + out.c * 4 + out.g * 9;
   return (carryMemo[date] = out);
 }
 // meta do dia = plano + ajuste dos dias anteriores
 const dayGoal = date => { const p = planDayTotal(date), a = carryDelta(date); return {k: p.k + a.k, p: p.p + a.p, c: p.c + a.c, g: p.g + a.g}; };
-const carryTxt = a => ['p', 'c', 'g'].filter(m => a[m]).map(m => `${({p: 'proteína', c: 'carbo', g: 'gordura'})[m]} ${a[m] > 0 ? '+' : '−'}${Math.abs(a[m])} g`).join(' · ');
+const carryTxt = a => ['p', 'c', 'g'].filter(m => a[m]).map(m => `${({p: 'proteína', c: 'carbo', g: 'gordura'})[m]} ${a[m] > 0 ? '+' : '−'}${fmt0(Math.abs(a[m]))} g`).join(' · ');
 const lastSelfWeigh = (f) => Object.keys(S.days).filter(d => (f ? S.days[d][f] != null : myScales().some(sc => S.days[d][sc.f] != null)) && d <= todayISO()).sort().pop() || null;
 
 // barras de kcal por dia, com linha da média e do plano
@@ -1865,11 +1899,11 @@ function dayOpts(date, cs) {
   const big = {}; for (const k of ['p', 'c', 'g']) big[k] = [...cs.remaining].sort((a, b) => (planMealTotal(b.id)[k] || 0) - (planMealTotal(a.id)[k] || 0))[0];
   const addMeal = f => { const e = {p: 4 * f.p, c: 4 * f.c, g: 9 * f.g}; return big[Object.keys(e).sort((a, b) => e[b] - e[a])[0]] || cs.next; };
   addMeal.meals = cs.remaining;
-  const o = compOptions(cs.def, pend, date, cs.next.id, false, addMeal);
-  return o.length ? o : compOptions(cs.def, pend, date, cs.next.id, true, addMeal);
+  // sem modo "relaxado": se nada resolve de verdade, para (o resto vai para amanhã) em vez de soltar migalhas
+  return compOptions(cs.def, pend, date, cs.next.id, false, addMeal);
 }
 // perto o bastante (dentro da tolerância do ✓ da refeição): não vale ficar sugerindo migalha
-const nearOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < TOL[m]) && Math.abs(d.kx || 0) < 60;
+const nearOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < TOL[m]) && Math.abs(kcalLeft(d)) < 60;
 function compState(date) {
   if (date !== todayISO()) return null;
   const day = getDay(date);
@@ -1980,8 +2014,10 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   // as sugestões da refeição, em vez de puxar outra sugestão atrás da outra.
   // (arredondado como aparece na tela: "P −3" sem ✓ não conta como fechado)
   const fam = n => norm(n).split(/[ ,(]/)[0].replace(/e?s$/, ''); // tipo de alimento: "Noz, crua" = "Nozes"
-  const okLeft = r => Math.abs(Math.round(r[0])) < STOL.p && Math.abs(Math.round(r[1])) < STOL.c && Math.abs(Math.round(r[2])) < STOL.g;
-  const full = [], near = [];
+  // o que fica na tela depois da opção: P, C, G e kcal da proteína a mais, cada um com ✓ ou não
+  const marks = r => { const d = floorP({p: r[0], c: r[1], g: r[2]}, kx); return [Math.abs(Math.round(d.p)) < STOL.p, Math.abs(Math.round(d.c)) < STOL.c, Math.abs(Math.round(d.g)) < STOL.g, Math.abs(kcalLeft(d)) < 30]; };
+  const okLeft = r => marks(r).every(Boolean);
+  const full = [], near = [], mfull = []; // mfull: P, C e G no ✓, só as kcal da proteína a mais não fecham
   // quantidade que mais aproxima com um item só (o erro é quadrático: dá para achar direto) e os passos perto dela
   const Wv = [W.p, W.c, W.g];
   const nearSteps = (C, r) => {
@@ -2021,7 +2057,7 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
     }
     if (x.some(v => !v)) return null;
     const its = sub.map((C, i) => ({c: C, x: x[i]})), r = rest(its);
-    if (!okLeft(r)) { near.push({items: its, e: err(...r) + 0.1 * shape(its) + 60 * its.length}); return null; }
+    if (!okLeft(r)) { const mk = marks(r); (mk[0] && mk[1] && mk[2] ? mfull : near).push({items: its, e: err(...r) + 0.1 * shape(its) + 60 * its.length}); return null; }
     return {items: its, full: true, cost: its.length + its.reduce((t, o) => t + (o.c.kind === 'add' ? 2.5 * o.c.pen : 3 * (o.x / o.c.q) ** 2), 0) + err(...r) / 400};
   };
   const subsets = (arr, k, st = 0, acc = [], o = []) => { if (acc.length === k) { o.push(acc.slice()); return o; } for (let i = st; i < arr.length; i++) { acc.push(arr[i]); subsets(arr, k, i + 1, acc, o); acc.pop(); } return o; };
@@ -2067,13 +2103,14 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
     if (fullOut.some(o => core(o) === core(r))) continue;
     if (fullOut.filter(o => adjKey(o) === adjKey(r)).length >= 2 && adjKey(r)) continue;
     r.m = r.items.reduce((t, it) => { for (const m of ['k', 'p', 'c', 'g']) t[m] += contrib(it.c, it.x, m); return t; }, {k: 0, p: 0, c: 0, g: 0});
-    r.left = {p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g};
+    r.left = floorP({p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g}, kx);
     fullOut.push(r); if (fullOut.length === 5) break;
   }
   if (!fullOut.length) {
-    near.sort((a, b) => a.e - b.e);
+    const pool = mfull.length ? mfull : near;
+    pool.sort((a, b) => a.e - b.e);
     const nOut = [];
-    for (const r of near) { if (nOut.some(o => core(o) === core(r))) continue; nOut.push(r); if (nOut.length === 3) break; }
+    for (const r of pool) { if (nOut.some(o => core(o) === core(r))) continue; nOut.push(r); if (nOut.length === 3) break; }
     for (const r of nOut) res.push({e: r.e * 0.5, items: r.items});
   }
   for (let i = 0; i < cands.length; i++) {
@@ -2130,10 +2167,13 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
     const lead = fam(r.items[0].c.f.n);
     if (seen.has(k) || (r.items.length < 3 && seen.has(lead))) continue;
     const lf = rest(r.items); if (['p', 'c', 'g'].some((m, i) => Math.abs(def[m]) < STOL[m] && Math.abs(Math.round(lf[i])) >= STOL[m])) continue; // estraga o que já estava ✓
+    // no dia: ou deixa algo que estava fora no ✓ (sem estragar outro), ou resolve a maior parte do saldo.
+    // Cortar um pouquinho aqui e ali sem fechar nada só gera vai e volta: aí para e o resto fica para amanhã
+    if (addMeal) { const a = marks(d0), b = marks(lf); if (b.some((v, i) => !v && a[i]) || (!b.some((v, i) => v && !a[i]) && err(...lf) > 0.6 * base)) continue; }
     if (out.some(o => o.items.every(a => r.items.some(b => b.c.f.id === a.c.f.id)))) continue; // só acrescenta um ajuste pequeno a uma opção já mostrada
     seen.add(k); seen.add(lead);
     r.m = r.items.reduce((t, it) => { for (const m of ['k', 'p', 'c', 'g']) t[m] += contrib(it.c, it.x, m); return t; }, {k: 0, p: 0, c: 0, g: 0});
-    r.left = {p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g};
+    r.left = floorP({p: def.p - r.m.p, c: def.c - r.m.c, g: def.g - r.m.g}, kx);
     out.push(r);
     if (out.length === 6) break;
   }
@@ -2203,7 +2243,12 @@ function protFloor(d) {
   if (d.p < 0) { d.kx = (d.kx || 0) + d.p * 4; d.p = 0; }
   return d;
 }
-const shareOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < STOL[m]) && Math.abs(d.kx || 0) < 30;
+// kcal da proteína a mais que carbo e gordura ainda não compensaram (comendo menos deles). 0 se não passou proteína.
+// O que passou de carbo ou gordura já aparece no C e no G, então não conta de novo aqui
+const kcalLeft = d => (d.kx || 0) < 0 ? Math.max(0, -d.kx - 4 * Math.max(0, d.c) - 9 * Math.max(0, d.g)) : 0;
+// depois de mexer na proteína com ela já passando: tirar proteína primeiro diminui o que passou
+const floorP = (d, kx) => { const raw = d.p + (kx || 0) / 4; return raw < 0 ? {...d, p: 0, kx: raw * 4} : {...d, p: raw, kx: 0}; };
+const shareOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < STOL[m]) && Math.abs(kcalLeft(d)) < 30;
 // central de sugestões do dia (topo do Diário e do Hoje)
 function hubHtml(date) {
   if (date !== todayISO() || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
@@ -2216,7 +2261,9 @@ function hubHtml(date) {
   if (dd.hubOff && cs.next && dd.hubOff === cs.next.id) return `<div class="daystat warn">Sugestões pausadas até ${short(cs.next)} · ${balTxt(cs.def)} <button class="linkish small" data-action="comp-unskip">Mostrar</button></div>`;
   const opts = dayOpts(date, cs);
   compCache.day = opts;
-  if (!opts.length) return nearOk(cs.def) ? okBadge : `<div class="daystat bad">O dia não fecha: ${balTxt(cs.def)}${nAdj ? ` <span class="small">${undoAdj}</span>` : ''}</div>`;
+  // nada mais resolve hoje (já comeu a mais e não sobra de onde tirar): para de sugerir. Com "Equilibrar entre dias"
+  // ligado, o resto entra na meta de amanhã
+  if (!opts.length) return nearOk(cs.def) ? okBadge : `<div class="daystat done">Hoje já está ajustado o que dava · ${balTxt(cs.def)}<br><span class="small">${S.settings.carry ? 'O resto entra na meta de amanhã.' : 'O resto fica no saldo de hoje. Com “Equilibrar entre dias” (Plano › Configurações), entraria na meta de amanhã.'}${nAdj ? ` ${undoAdj}` : ''}</span></div>`;
   const open = compOpen.day ?? true, more = compMore.day;
   const itemTxt = it => it.c.kind === 'add' ? `+ ${esc(it.c.f.n)} <b>${fmt0(it.x)} g</b>` : `${it.x > 0 ? '↑' : '↓'} ${esc(it.c.f.n)} <b>${it.c.q + it.x ? fmt0(it.c.q + it.x) + ' g' : 'pular'}</b> <s class="muted">${fmt0(it.c.q)} g</s>`;
   // itens agrupados pela refeição onde entram
@@ -2234,7 +2281,7 @@ function hubHtml(date) {
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
 // saldo dos 3 macros com sinal de quem comeu (def>0 = faltou → negativo)
 function balTxt(def) {
-  return ['p', 'c', 'g'].map(m => { const d = -Math.round(def[m]), ok = Math.abs(d) < STOL[m]; return `${m.toUpperCase()} ${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}${ok ? ' ✓' : ''}`; }).join(' · ') + ' g' + (Math.abs(def.kx || 0) >= 30 ? ` · +${fmt0(-def.kx)} kcal (proteína a mais)` : '');
+  return ['p', 'c', 'g'].map(m => { const d = -Math.round(def[m]), ok = Math.abs(d) < STOL[m]; return `${m.toUpperCase()} ${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}${ok ? ' ✓' : ''}`; }).join(' · ') + ' g' + (kcalLeft(def) >= 30 ? ` · +${fmt0(kcalLeft(def))} kcal (proteína a mais)` : '');
 }
 // divide x gramas em n partes de 5 em 5 g (a primeira refeição leva a sobra)
 function splitQ(x, n) {
@@ -3008,7 +3055,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 75 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 76 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3406,6 +3453,13 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'pick-food': quantityStep(el.dataset.id); break;
+    case 'sub-toggle': { // troca: um toque adiciona já com os gramas, outro tira; a folha fica aberta
+      const c = sheetCtx, it = c && c.sub, fid = el.dataset.id; if (!it) break;
+      const i = it.opts.findIndex((o, k) => k && o.f === fid);
+      if (i > 0) it.opts.splice(i, 1); else it.opts.push({f: fid, q: swapQ(food(fid), c.ref) || 100});
+      el.classList.toggle('on', i < 0); c.dirty = true; S.plan.u = now(); save();
+      break;
+    }
     case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (famDraw) famDraw(); break;
     case 'gap-add': sheetCtx.onPick(el.dataset.id, +el.dataset.q); break;
     case 'set-qty': $('#qty').value = r1(+el.dataset.q); $('#qty').dispatchEvent(new Event('input')); break;
@@ -3616,7 +3670,7 @@ document.addEventListener('click', ev => {
       pickFood('Substituição', (fid, q) => {
         it.opts.push({f: fid, q});
         S.plan.u = now(); save(); closeSheet(); render();
-      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null});
+      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null, sub: f0 ? it : null});
       sheetCtx.confirmLabel = 'Adicionar substituição';
       break;
     }
@@ -3648,7 +3702,7 @@ $('#sheet-backdrop').addEventListener('touchmove', e => e.preventDefault(), {pas
 // acima do teclado (--kb) e nunca é mais alta que a área visível (--vvh)
 if (window.visualViewport) {
   const vv = window.visualViewport, rs = document.documentElement.style;
-  const fit = () => { rs.setProperty('--kb', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px'); rs.setProperty('--vvh', Math.round(vv.height) + 'px'); };
+  const fit = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); rs.setProperty('--kb', kb + 'px'); rs.setProperty('--vvh', Math.round(vv.height) + 'px'); document.documentElement.classList.toggle('kb', kb > 80); };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 }
 {
@@ -3657,6 +3711,9 @@ if (window.visualViewport) {
   const inScroller = el => { for (; el && el !== sh; el = el.parentElement) { if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true; } return false; };
   sh.addEventListener('touchstart', e => { sd = sh.scrollTop > 0 || e.touches.length > 1 || inScroller(e.target) ? null : {y0: e.touches[0].clientY, t0: Date.now(), dy: 0, on: false}; }, {passive: true});
   sh.addEventListener('touchmove', e => {
+    // rolar a lista da busca baixa o teclado (aí aparece a lista inteira)
+    const a = document.activeElement;
+    if (sh.classList.contains('find') && a && a.matches('input:not([type=checkbox]), textarea') && sh.contains(a) && !e.target.closest('input, textarea')) a.blur();
     if (!sd) return;
     const dy = e.touches[0].clientY - sd.y0;
     if (!sd.on) { if (dy < -4) { sd = null; return; } if (dy > 10) { sd.on = true; sh.style.transition = 'none'; } else return; }
@@ -3672,6 +3729,7 @@ if (window.visualViewport) {
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
+  if (e.key === 'Enter' && (e.target.id === 'food-q' || e.target.id === 'av-q')) e.target.blur();
   if (e.key === 'Enter' && e.target.id === 'qty') $('[data-action="confirm-qty"], [data-action="save-entry"]')?.click();
   if (e.key === 'Enter' && (e.target.id === 'c-min' || e.target.id === 'c-type')) $('[data-action="add-cardio"]')?.click();
 });

@@ -551,6 +551,8 @@ body.welcome #tabs, body.welcome .top { display: none; }
 .daystat.warn { background: var(--warn-soft); color: var(--warn); }
 .daystat.bad { background: var(--bad-soft); color: var(--bad); }
 .daystat .muted { font-weight: 400; }
+.daystat.done { background: var(--card); color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+.daystat.done .small { display: block; margin-top: 4px; font-weight: 400; }
 
 /* sem zoom: nem pinça nem toque duplo */
 html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
@@ -672,6 +674,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .av { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 4px 4px 10px; font-size: 13.5px; background: var(--bg); border: 1px solid var(--line); }
 /* na busca de restrições, os escolhidos ficam numa caixa que rola (e a folha inteira também rola, se precisar) */
 .av-lab { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; }
+/* digitando com o teclado aberto: os resultados ficam com o espaço todo (rolar ou Enter baixa o teclado) */
+.kb .sheet.find.typing .av-lab, .kb .sheet.find.typing #av-cur, .kb .sheet.find.typing .av-help, .kb .sheet.find.typing .av-foot, .kb .sheet.find.typing #sheet-body > h2 { display: none; }
+.search-list li.sub-r .sub-ck { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--accent); flex: none; position: relative; }
+.search-list li.sub-r .sub-ck::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent-strong); font-weight: 700; font-style: normal; font-size: 17px; line-height: 1; }
+.search-list li.sub-r.on .sub-ck { background: var(--accent-btn); border-color: var(--accent-btn); }
+.search-list li.sub-r.on .sub-ck::after { content: '✓'; color: var(--on-accent); font-size: 14px; }
+.search-list li.sub-r.on .nm { font-weight: 600; }
 .sheet.find #av-cur { max-height: 30%; overflow-y: auto; overscroll-behavior: contain; flex-shrink: 1; min-height: 44px; }
 .av small { color: var(--muted); font-size: 11.5px; }
 .av.r { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
