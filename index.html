@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Shape · dieta e treino</title>
+<meta name="theme-color" content="#f4f5f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Shape">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="datebar">
+    <button class="icon-btn" data-action="prev-day" aria-label="Dia anterior">‹</button>
+    <button class="date-label" data-action="open-cal" aria-label="Abrir calendário"><span id="date-text"></span> <span class="caret">▾</span></button>
+    <button class="icon-btn" data-action="next-day" aria-label="Próximo dia">›</button>
+    <button class="today-btn" data-action="today" id="today-btn">Hoje</button>
+  </div>
+  <div class="filter" id="subtabs" role="group" aria-label="Seção"></div>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs" aria-label="Áreas"></nav>
+
+<div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
+  <div class="sheet-handle"></div>
+  <div id="sheet-body"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="foods.js"></script>
+<script src="taco.js"></script>
+<script src="lanches.js"></script>
+<script src="ibge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
