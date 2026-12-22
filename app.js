@@ -717,7 +717,10 @@ function drawCalendar() {
 
 /* ---------- aba Dia ---------- */
 // versões do plano: S.plan é a que vale hoje (é a que o Diário usa); S.planVers guarda as outras (antigas e futuras)
-const allPlans = () => [S.plan, ...(S.planVers || [])].sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+// duas versões com a mesma data de início: vale a mais nova (a que recebeu essa data por último).
+// A ordem não pode depender de qual está em S.plan, senão cada abertura trocava o plano de lugar.
+const vAt = v => { if (v.at) return v.at; const t = /^p([0-9a-z]{8})/.exec(v.id || ''); const n = t ? parseInt(t[1], 36) : 0; return n > 1e12 ? n : 0; };
+const allPlans = () => [S.plan, ...(S.planVers || [])].sort((a, b) => (a.from || '').localeCompare(b.from || '') || vAt(a) - vAt(b) || String(a.id || '').localeCompare(String(b.id || '')));
 function planFor(date) { let r = null; for (const v of allPlans()) if (!date || (v.from || '') <= date) r = v; return r || allPlans()[0]; }
 // troca a versão de hoje quando chega a data de uma versão nova
 function rotatePlans() {
@@ -3111,7 +3114,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 79 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 80 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3810,7 +3813,7 @@ document.addEventListener('change', ev => {
   if (t.id === 's-water' || t.id === 's-free') { const v = num(t.value); if (v) { S.settings[t.id === 's-water' ? 'water' : 'freeMax'] = r0(v); if (t.id === 's-water') S.settings.waterSet = true; S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-ppk') { const v = num(t.value); if (v) { S.settings.ppk = v; S.settings.u = now(); save(); toast('Meta atualizada'); } return; }
   if (t.id === 'pv-from' || t.id === 'pv-name') {
-    const P = editPlan(); if (t.id === 'pv-from') P.from = t.value || ''; else P.name = t.value.trim();
+    const P = editPlan(); if (t.id === 'pv-from') { P.from = t.value || ''; P.at = now(); } else P.name = t.value.trim();
     S.plan.u = now(); rotatePlans(); cur.planV = P.id; save(); render(); toast('Salvo'); return;
   }
   if (t.dataset.mod) { (S.settings.mods ||= {})[t.dataset.mod] = t.checked; S.settings.u = now(); save(); render(); if (S.settings.wiz == null) toast(t.checked ? 'Ligado' : 'Desligado: some das telas'); return; }
