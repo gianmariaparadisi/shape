@@ -1949,6 +1949,10 @@ function dayOpts(date, cs) {
   const big = {}; for (const k of ['p', 'c', 'g']) big[k] = [...cs.remaining].sort((a, b) => (planMealTotal(b.id)[k] || 0) - (planMealTotal(a.id)[k] || 0))[0];
   const addMeal = f => { const e = {p: 4 * f.p, c: 4 * f.c, g: 9 * f.g}; return big[Object.keys(e).sort((a, b) => e[b] - e[a])[0]] || cs.next; };
   addMeal.meals = cs.remaining;
+  // trava de bom senso: carbo ou gordura que já foi comido até a meta do dia não recebe mais nada
+  // (nem alimento novo rico nele, nem aumento de item do plano rico nele)
+  const eat = dayTotal(getDay(date)), goal = dayGoal(date);
+  addMeal.full = ['c', 'g'].filter(m => eat[m] >= goal[m] - STOL[m]);
   // sem modo "relaxado": se nada resolve de verdade, para (o resto vai para amanhã) em vez de soltar migalhas
   return compOptions(cs.def, pend, date, cs.next.id, false, addMeal);
 }
@@ -2015,7 +2019,8 @@ function recentSet(date) {
 function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   const recent = recentSet(date);
   const kx = def.kx || 0;
-  const key = (relax ? 'r' : '') + (addMeal ? 'd' : '') + JSON.stringify([def.p, def.c, def.g, kx].map(r0)) + pend.map(x => x.it.id + x.q + x.oi + (x.sw ? 's' : '') + (x.lock || '')).join();
+  const fullM = (addMeal && addMeal.full) || [], rich = f => fullM.some(m => profOf(f)[{c: 1, g: 2}[m]] >= 0.3);
+  const key = (relax ? 'r' : '') + (addMeal ? 'd' + fullM.join('') : '') + JSON.stringify([def.p, def.c, def.g, kx].map(r0)) + pend.map(x => x.it.id + x.q + x.oi + (x.sw ? 's' : '') + (x.lock || '')).join();
   if (compMemo[key]) return compMemo[key];
   // erro em kcal de cada macro + o total de kcal (inclui as kcal da proteína que passou, que saem de carbo ou gordura)
   const err = (rp, rc, rg) => (W.p * rp) ** 2 + (W.c * rc) ** 2 + (W.g * rg) ** 2 + 0.6 * (W.p * rp + W.c * rc + W.g * rg + kx) ** 2;
@@ -2047,13 +2052,14 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   const addC = [];
   for (const c of adjC) if (avoided(c.f.id)) c.steps = c.steps.filter(x => x < 0);
   for (const c of adjC) if (c.lock) c.steps = c.steps.filter(x => Math.sign(x) === c.lock);
+  for (const c of adjC) if (rich(c.f)) c.steps = c.steps.filter(x => x < 0);
   // não sugere adicionar o que já está nas próximas refeições (aí é melhor aumentar o item) nem ovo
   const seenF = new Set(pend.flatMap(x => x.it.opts.map(o => o.f)));
   // nem doce/lanche (Nutella, pizza…) como compensação, mesmo que tenha comido esta semana
   const treat = f => (f.fam && !f.ibge) || (f.c > 40 && f.g > 15);
   // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
   const kcalCap = f => (9 * f.g > 4 * Math.max(f.p, f.c) || (f.c > 70 && f.p < 3)) ? 200 : 350;
-  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
+  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
   for (const id of recent) { const f = food(id); if (f) pushAdd(f, 1.5, COMP_MAX[f.n] || 200); }
   for (const n of [...COMP_PROT, ...COMP_CARB, ...COMP_FAT]) pushAdd(food('b:' + slug(n)), 1.8, COMP_MAX[n] || 200);
   const cands = [...adjC, ...addC];
@@ -3105,7 +3111,7 @@ function renderSettings() {
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 78 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 79 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
