@@ -3756,23 +3756,46 @@ function microSwap(date, k, used, need, known) {
   }
   return best;
 }
-// boas fontes, para quando não há troca no plano de hoje
-function microSources(k) {
-  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 20 && !avoided(f.id) && !/whey|proteina isolada|suplement/i.test(norm(f.n)))
-    .map(f => ({f, v: ((microOf(f) || {})[k] || 0) * (f.u || 100) / 100})).sort((a, b) => b.v - a.v).slice(0, 4).map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, ''));
+// boas fontes, para quando não há troca no plano de hoje. Gian 23/12 ("chocolate fibra?"): ordena pelo nutriente por
+// caloria (não por 100 g), com uma porção normal dando pelo menos 8% da meta, sem doces nem frituras;
+// os alimentos do dia a dia (os que o gerador usa) vêm na frente
+const MI_SRC_NO = /chocolate|cacau|doce|bolo|biscoito|bolacha|sorvete|acucar|\bmel\b|geleia|refrigerante|pudim|brigadeiro|achocolatado|frit|whey|proteina isolada|suplement|farinha lactea/;
+function microSources(k, n = 4) {
+  const g = microGoals()[k] || 1;
+  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !MI_SRC_NO.test(norm(f.n)))
+    .map(f => { const v = (microOf(f) || {})[k] || 0; return {f, por: v * (f.u || 100) / 100, sc: v / f.k * (GEN_ALL.has(f.n) ? 1.5 : 1)}; })
+    .filter(x => x.por >= g * 0.08).sort((a, b) => b.sc - a.sc)
+    .map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, '')).filter((x, i, A) => A.indexOf(x) === i).slice(0, n);
+}
+// sem troca possível (Gian 23/12: "escreveu isso e não deu sugestão nenhuma"): acrescentar uma porção leve
+// (verdura, fruta, leguminosa) numa refeição que ainda vai acontecer; o sugestor de macros ajusta o resto
+function microAdd(date, k, need, known, used) {
+  const open = microOpenMeals(date); if (!open.length) return null;
+  const m = open.find(x => /almo|jant/i.test(x.name)) || open[0];
+  const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []);
+  // o que já está no dia (comido ou sugestão aceita) não aparece de novo
+  for (const arr of [...Object.values(day.meals || {}), ...Object.values(day.extra || {})]) for (const e of arr) no.add(e.f);
+  const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
+    .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
+      return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
+    .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc).slice(0, 3);
+  return opts.length ? {m, opts} : null;
 }
 function microHubHtml(date) {
   if (date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
   const dd = S.days[date] || {}; if (dd.microOff) return '';
   const needs = microNeeds(date).slice(0, 2); if (!needs.length) return '';
-  const used = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); return {...n, sw}; });
+  const used = new Set(), usedF = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); const add = sw ? null : microAdd(date, n.k, n.need, known, usedF); if (add) add.opts.forEach(o => usedF.add(o.f.id)); return {...n, sw, add}; });
   compCache.micro = list;
   const G = microGoals(), short = m => esc(m.name.replace(/^.*·\s*/, ''));
   return `<div class="comp hub mi-hub" data-anim="comp:mi"><div class="comp-h"><span class="hub-t">Micronutrientes</span></div>
     ${list.map((x, i) => { const u = MINFO[x.k][1], nl = miLow(x.k), art = x.k === 'fib' ? 'as' : /^(vitamina|folato)/.test(nl) && x.k !== 'fol' ? 'a' : 'o';
       const head = `${x.n >= x.N - 1 ? `Nos últimos ${x.N} dias` : `Nos ${x.n} dias registrados dos últimos ${x.N}`}, ${art} ${nl} ${x.k === 'fib' ? 'ficaram' : 'ficou'} em ${fmt0(x.pct * 100)}% da meta.`;
       const vegB12 = x.k === 'b12' && restrOn().includes('vegano') ? ' No vegano, a B12 só vem de suplemento ou alimento fortificado: vale falar com o nutricionista.' : '';
-      if (!x.sw) return `<div class="mi-s"><div class="small">${head}${vegB12}</div><div class="small muted">Boas fontes: ${esc(microSources(x.k).join(', ').toLowerCase())}.</div></div>`;
+      if (!x.sw && x.add) return `<div class="mi-s"><div class="small">${head}${vegB12} Acrescente no ${short(x.add.m)}${x.add.opts.length > 1 ? ' um destes' : ''}:</div>
+        ${x.add.opts.map((o, j) => `<button class="comp-o" data-action="micro-add" data-i="${i}" data-j="${j}"><span><b>+ ${esc(o.f.n)} ${fmt0(o.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl} · ${fmt0(o.kc)} kcal</small></button>`).join('')}
+        <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${x.add.opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`;
+      if (!x.sw) return `<div class="mi-s"><div class="small">${head}${vegB12}</div><div class="small muted">Para os próximos dias, boas fontes: ${esc(microSources(x.k).join(', ').toLowerCase())}.</div></div>`;
       const {p, m, opts} = x.sw;
       return `<div class="mi-s"><div class="small">${head}${vegB12} Troque <s>${esc(p.f.n)} ${fmt0(p.q)} g</s> no ${short(m)} por${opts.length > 1 ? ' um destes' : ''}:</div>
         ${opts.map((o, j) => `<button class="comp-o" data-action="micro-swap" data-i="${i}" data-j="${j}"><span><b>${esc(o.c.f.n)} ${fmt0(o.c.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl} · mesmos macros${subNear(p.f, o.c.f) ? '' : ' · outro tipo de alimento'}</small></button>`).join('')}
@@ -4612,7 +4635,7 @@ function renderSettings() {
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 105 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 106 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5602,9 +5625,16 @@ document.addEventListener('click', ev => {
       render(); toast(`Trocado: ${c.f.n}`, () => { S.days[date] = JSON.parse(before); save(); render(); });
       break;
     }
+    case 'micro-add': {
+      const x = (compCache.micro || [])[+el.dataset.i], o = x && x.add && x.add.opts[+el.dataset.j || 0]; if (!o) break;
+      const mid = x.add.m.id, xid = uid();
+      editDay(date, d => { ((d.extra ||= {})[mid] ||= []).push({id: xid, f: o.f.id, q: o.q}); });
+      render(); toast(`${o.f.n} no ${x.add.m.name.replace(/^.*·\s*/, '')}`, () => { editDay(date, d => { d.extra[mid] = (d.extra[mid] || []).filter(y => y.id !== xid); if (!d.extra[mid].length) delete d.extra[mid]; }); render(); });
+      break;
+    }
     case 'micro-no': {
-      const x = (compCache.micro || [])[+el.dataset.i]; if (!x || !x.sw) break;
-      const ids = x.sw.opts.map(o => o.c.f.id);
+      const x = (compCache.micro || [])[+el.dataset.i]; if (!x || !(x.sw || x.add)) break;
+      const ids = x.sw ? x.sw.opts.map(o => o.c.f.id) : x.add.opts.map(o => o.f.id);
       editDay(date, d => { d.miNo = [...new Set([...(d.miNo || []), ...ids])]; });
       render(); toast('Ok, mostro outras opções', () => { editDay(date, d => { d.miNo = (d.miNo || []).filter(id => !ids.includes(id)); }); render(); });
       break;
