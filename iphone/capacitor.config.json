@@ -1,0 +1,15 @@
+{
+  "appId": "app.shape.dieta",
+  "appName": "Shape",
+  "webDir": "www",
+  "backgroundColor": "#f4f5f4",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f4f5f4"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["banner", "sound"]
+    }
+  }
+}

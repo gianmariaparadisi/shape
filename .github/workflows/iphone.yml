@@ -1,0 +1,29 @@
+name: iPhone
+on:
+  pull_request:
+    paths: ['iphone/**', 'app.js', 'app.css', 'index.html', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulador:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 24}
+      - run: npm ci
+        working-directory: iphone
+      - run: brew install xcodegen
+      - run: xcodebuild -version && iphone/teste/rodar.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulador
+          path: |
+            iphone/teste/saida
+            !iphone/teste/saida/*.xcresult

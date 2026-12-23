@@ -1,0 +1,7 @@
+node_modules/
+www/
+build/
+teste/saida/
+teste/*.xcodeproj/
+teste/Vizinho/Info.plist
+teste/Vizinho/Vizinho.entitlements

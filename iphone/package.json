@@ -1,0 +1,19 @@
+{
+  "name": "shape-iphone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shape como aplicativo de iPhone (Capacitor)",
+  "scripts": {
+    "telas": "node scripts/telas.js",
+    "preparar": "node scripts/telas.js && cap sync ios",
+    "abrir": "npm run preparar && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/local-notifications": "9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}
