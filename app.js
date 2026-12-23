@@ -403,28 +403,45 @@ const mealTotal = (day, mid) => addM((day.meals[mid] || []).reduce((t, e) => add
 const dayTotal = day => Object.values(day.free || {}).reduce((t, f) => addM(t, freeM(f)), Object.values(day.meals || {}).flat().reduce((t, e) => addM(t, entryMacros(e)), ZERO));
 const dayHasFood = day => Object.values(day.meals || {}).some(a => a.length) || Object.keys(day.free || {}).length > 0;
 
-// balanças: cada uma tem seu campo no dia (nutri = wN, a primeira minha = w, as outras = w_<id>).
-// Peso só se compara dentro da mesma balança.
-const MAX_SCALES = 4;
+// Medidas (Gian 23/12, v105): peso, % de gordura, circunferências e dobras ficam juntos, e cada medida tem a fonte
+// que a pessoa cria e nomeia ("Eu", "Nutri Ana", "Nutri 2"...). Começa sem nenhuma.
+// Cada fonte tem seu campo de peso e de % no dia (só se comparam dentro da mesma fonte: cada balança e cada método
+// têm seu erro); circunferências, dobras e o resto ficam em S.assess {data, src, v}.
+// Antes (até a v104): balanças (w, wN, w_<id>) e métodos de % (bfS, bfN, bf_<id>) separados, e avaliações do
+// nutricionista sem fonte. Quem já tinha dados vê as fontes montadas a partir deles (nada é apagado).
+const MAX_SRC = 4;
 const SCALE_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
-// a do nutricionista (wN) era fixa: agora só aparece se tiver pesagem nela (dados antigos ou da aba Avaliações)
 const hasField = f => fieldMemo[f] ??= Object.values(S.days).some(d => d[f] != null);
-function scaleList() {
-  if (!S.settings.scales) S.settings.scales = [{id: 'nutri', n: 'Nutricionista', f: 'wN'}, {id: 'eu', n: 'Minha balança', f: 'w'}];
-  return S.settings.scales;
+const srcOf = a => a.src || 'nutri';
+function srcList() {
+  if (S.settings.src) return S.settings.src;
+  const out = [], by = {};
+  const add = (id, n) => by[id] || (out.push(by[id] = {id, n}), by[id]);
+  const sc = S.settings.scales || [{id: 'nutri', n: 'Nutricionista', f: 'wN'}, {id: 'eu', n: 'Minha balança', f: 'w'}];
+  const bm = S.settings.bfm || [{id: 'eu', n: 'Meu método', f: 'bfS'}, {id: 'nutri', n: 'Nutricionista', f: 'bfN'}];
+  for (const x of sc) if (hasField(x.f)) add(x.id, x.id === 'eu' && x.n === 'Minha balança' ? 'Eu' : x.n).w = x.f;
+  for (const x of bm) if (hasField(x.f)) (by[x.id] || add(x.id, x.id === 'eu' && x.n === 'Meu método' ? 'Eu' : x.n)).bf = x.f;
+  if ((S.assess || []).some(a => srcOf(a) === 'nutri')) add('nutri', 'Nutricionista');
+  for (const x of out) { x.w ||= x.id === 'eu' ? 'w' : x.id === 'nutri' ? 'wN' : 'w_' + x.id; x.bf ||= x.id === 'eu' ? 'bfS' : x.id === 'nutri' ? 'bfN' : 'bf_' + x.id; }
+  return out;
 }
-const scales = () => scaleList().filter(x => x.id !== 'nutri' || hasField(x.f));
-const myScales = () => scales().filter(x => x.id !== 'nutri');
-// % de gordura: cada método (bioimpedância, uma fórmula de dobras, o nutricionista...) tem seu campo no dia,
-// igual às balanças, e só se compara com ele mesmo. O primeiro usa bfS e o do nutricionista bfN (dados antigos).
-const MAX_BFM = 4;
-function bfmList() {
-  if (!S.settings.bfm) S.settings.bfm = [{id: 'eu', n: 'Meu método', f: 'bfS'}, {id: 'nutri', n: 'Nutricionista', f: 'bfN'}];
-  return S.settings.bfm;
+// muda a lista: a partir daí ela fica salva como está
+function srcEdit(fn) { S.settings.src = srcList().map(x => ({...x})); fn(S.settings.src); S.settings.u = now(); save(); }
+function srcNew(n) {
+  const L = srcList(), taken = new Set(L.flatMap(x => [x.w, x.bf]));
+  let id = 'eu';
+  if (L.some(x => x.id === id) || taken.has('w') || taken.has('bfS') || hasField('w') || hasField('bfS')) id = uid().slice(0, 6);
+  const x = {id, n, w: id === 'eu' ? 'w' : 'w_' + id, bf: id === 'eu' ? 'bfS' : 'bf_' + id};
+  srcEdit(l => l.push(x));
+  return x;
 }
-const bfMethods = () => bfmList().filter(x => x.id !== 'nutri' || hasField(x.f));
-const bfmColor = m => SCALE_COLORS[bfMethods().indexOf(m)] || 'var(--muted)';
-const scaleColor = sc => SCALE_COLORS[scales().indexOf(sc)] || 'var(--muted)';
+const srcColor = id => SCALE_COLORS[srcList().findIndex(x => x.id === id)] || 'var(--muted)';
+// fontes que têm peso (ou % de gordura) registrado: as que aparecem nos gráficos e na conta do peso
+const scales = () => srcList().filter(x => hasField(x.w)).map(x => ({id: x.id, n: x.n, f: x.w}));
+const myScales = scales;
+const bfMethods = () => srcList().filter(x => hasField(x.bf)).map(x => ({id: x.id, n: x.n, f: x.bf}));
+const bfmColor = m => srcColor(m.id);
+const scaleColor = sc => srcColor(sc.id);
 const dayWeight = x => { if (!x) return null; for (const sc of scales()) if (x[sc.f] != null) return {w: x[sc.f], sc}; return null; };
 // peso mais recente até a data; no mesmo dia, o do nutricionista vale mais
 function weightFor(date) {
@@ -452,8 +469,8 @@ function scaleOffsets() {
 }
 function offsetsHtml() {
   const o = scaleOffsets();
-  if (!o.length) return myScales().length + 1 > 1 ? '<div class="small muted" style="margin-top:6px">Quando houver pesagens em balanças diferentes com até 3 dias de distância, aparece aqui quanto uma marca a mais que a outra.</div>' : '';
-  return `<div class="small muted" style="margin-top:6px">${o.map(x => `A balança “${esc(x.b.n)}” marca em média <b>${fmt1(Math.abs(x.avg))} kg a ${x.avg >= 0 ? 'mais' : 'menos'}</b> que a balança “${esc(x.a.n)}” (${x.n} ${x.n === 1 ? 'par' : 'pares'} de pesagens)`).join('<br>')}</div>`;
+  if (!o.length) return '';
+  return `<div class="small muted" style="margin-top:6px">${o.map(x => `“${esc(x.b.n)}” marca em média <b>${fmt1(Math.abs(x.avg))} kg a ${x.avg >= 0 ? 'mais' : 'menos'}</b> que “${esc(x.a.n)}” (${x.n} ${x.n === 1 ? 'par' : 'pares'} de pesagens com até 3 dias de distância).`).join('<br>')}</div>`;
 }
 // meta de proteína = proteína do plano do nutricionista
 const proteinGoal = () => { const p = S.settings.meals.reduce((t, m) => t + planMealTotal(m.id).p, 0); return p ? {goal: p} : null; };
@@ -589,13 +606,13 @@ const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
   alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['alimentos', 'Alimentos']]},
   treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário'], ['plano', 'Plano']]},
-  corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas'], ['avaliacoes', 'Avaliações']]},
+  corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
   ajustes: {label: 'Ajustes', icon: '⚙', subs: [['aparencia', 'Aparência'], ['acomp', 'Acompanhar'], ['ajuda', 'Ajuda'], ['dados', 'Dados']]},
 };
 // barra de baixo (pedido do Gian 22/12): Dieta e Treino à esquerda, Hoje grande no meio, Evolução (com Medidas dentro) e Ajustes à direita
 const tabOf = a => a === 'corpo' ? 'evo' : a;
-const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : []), ...(mod('body') && mod('nutri') ? [['corpo', 'avaliacoes', 'Avaliações']] : [])];
+const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : [])];
 function tabBar() {
   const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
   const left = ['alim', 'treino'].filter(areaOn);
@@ -691,8 +708,8 @@ function renderWelcome() {
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
 const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Água', 'meta diária'], ['supps', 'Suplementos', 'tarefas do dia'],
-  ['gym', 'Musculação', 'divisão, músculos e sugestão de treino'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Peso e medidas', 'balanças e % de gordura'], ['nutri', 'Avaliação com nutricionista', 'peso e dobras dele']];
-const mod = k => (S.settings.mods || {})[k] !== false && (k !== 'nutri' || mod('body'));
+  ['gym', 'Musculação', 'divisão, músculos e sugestão de treino'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
+const mod = k => (S.settings.mods || {})[k] !== false;
 const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || mod('cardio') : k === 'corpo' ? mod('body') : true;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
@@ -910,7 +927,6 @@ function wizSteps() {
   if (mod('gym') || mod('cardio')) st.push('train');
   if (mod('diet')) st.push('restr', 'diet', 'carry', 'price');
   if (mod('water')) st.push('water');
-  if (mod('body')) st.push('body');
   if (mod('supps')) st.push('supps');
   return [...st, 'done'];
 }
@@ -976,9 +992,6 @@ function renderWizard() {
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
   else if (k === 'water') { const w = g.w; body = `<h2>Água</h2><div class="field"><label for="s-water">Meta por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || (w ? Math.round(w * 35 / 250) * 250 : 2500)}"></div><div class="small muted" style="margin-top:6px">${w ? `35 ml por kg dá ${fmt0(Math.round(w * 35 / 250) * 250)} ml. ` : ''}Mais nos dias de calor e de treino.</div>${nav()}`; }
-  else if (k === 'body') body = `<h2>Peso</h2><div class="small muted" style="margin-bottom:8px">Cada balança tem seu erro, então o peso de cada uma fica separado. Dê um nome para a sua (ex.: Casa, Academia).</div>
-    ${myScales().map(sc => `<div class="row" style="margin-bottom:6px"><input class="input" data-scale-name="${sc.id}" value="${esc(sc.n)}"></div>`).join('')}
-    ${scales().length < MAX_SCALES ? '<button class="linkish" data-action="add-scale">+ Balança</button>' : ''}${nav()}`;
   else if (k === 'supps') body = `<h2>Suplementos</h2><div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
     ${supps().map((sp, j) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${j}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${j}" aria-label="Remover">×</button></div>`).join('')}
     <button class="linkish" data-action="add-supp">+ Suplemento</button>${nav()}`;
@@ -1015,9 +1028,9 @@ function render0() {
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
   $('#tabs').innerHTML = tabBar();
-  if (cur.area === 'corpo' && cur.tab === 'avaliacoes' && !mod('nutri')) cur.tab = 'dia';
+  if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
-  const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs.filter(([k]) => k !== 'avaliacoes' || mod('nutri'));
+  const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
   const onSub = ([k, , a]) => a ? a === cur.area && (a === 'evo' || k === cur.tab) : k === cur.tab;
   $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}</button>`).join('');
   $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
@@ -1030,7 +1043,7 @@ function render0() {
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
   if (cur.area === 'treino' && cur.tab === 'plano') return renderTrainPlan();
-  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, avaliacoes: renderAssess})[cur.tab]();
+  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods})[cur.tab]();
 }
 
 const hasDiet = d => !!d && dayHasFood(d);
@@ -1273,13 +1286,7 @@ function renderDay() {
   if (showD) { html += hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
 
   // Corpo
-  if (showC) html += `<section class="card">
-    <h2>Medidas</h2>
-    <div class="grid2">
-      ${scales().map(sc => `<div class="field"><label for="f-${sc.f}">Peso · ${esc(sc.n)} (kg)</label><input class="input" id="f-${sc.f}" inputmode="decimal" data-field="${sc.f}" value="${dec(day[sc.f])}" placeholder="—"></div>`).join('')}
-      ${bfMethods().map(m => `<div class="field"><label for="f-${m.f}">% gordura · ${esc(m.n)}</label><input class="input" id="f-${m.f}" inputmode="decimal" data-field="${m.f}" value="${dec(day[m.f])}" placeholder="—"></div>`).join('')}
-    </div>
-</section>`;
+  if (showC) html += bodyHtml(date);
 
   // Treino
   const pt = plannedTraining(date);
@@ -1308,7 +1315,6 @@ function renderDay() {
     <datalist id="cardio-types">${cardioTypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
   </section>
   ${mod('gym') ? muscleCardHtml(date) : ''}`;
-  if (showC) html += cfgBody();
 
   view.innerHTML = html;
 }
@@ -3208,7 +3214,7 @@ function kcalBars(n) {
 
 function bfChart(id, start, empty) {
   return lineChart(id, bfMethods().map(m => ({name: m.n, color: bfmColor(m), pts: seriesOf(m.f, start)})), {unit: '%', label: 'Percentual de gordura', empty, minPad: 0.5})
-    + (bfMethods().length > 1 ? '<div class="small muted" style="margin-top:6px">Cada linha é um método. Compare cada uma com ela mesma.</div>' : '');
+    + (bfMethods().length > 1 ? '<div class="small muted" style="margin-top:6px">Cada linha é uma fonte: compare cada uma com ela mesma.</div>' : '');
 }
 function weightChart(id, start, empty) {
   return lineChart(id, scales().map(sc => ({name: sc.n, color: scaleColor(sc), pts: seriesOf(sc.f, start)})), {unit: '', label: 'Peso ao longo do tempo', empty}) + offsetsHtml();
@@ -4326,7 +4332,7 @@ function evoTiles(start) {
   const t = todayISO(), food = d => d && dayHasFood(d);
   const fmtD = (v, u, f = fmt1) => v == null || Math.abs(v) < 0.05 ? '' : `${v > 0 ? '+' : '−'}${f(Math.abs(v))}${u} em 30 dias`;
   const tiles = [];
-  const TM = {peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'};
+  const TM = {peso: 'body', gordura: 'body', medidas: 'body', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'};
   const tile = (k, title, big, sub, pts) => mod(TM[k]) && tiles.push(`<button class="evo-tile" data-action="evo" data-k="${k}"><span class="et-t">${title}</span><b class="et-v">${big}</b><span class="et-s">${sub || '&nbsp;'}</span>${sparkSvg(pts || [])}</button>`);
   // peso: a balança com mais pesagens no período
   const sc = scales().map(x => ({x, pts: seriesOf(x.f, start)})).sort((a, b) => b.pts.length - a.pts.length)[0];
@@ -4347,14 +4353,15 @@ function evoTiles(start) {
   tile('agua', 'Água', wv.length ? fmt1(wv.reduce((a, b) => a + b, 0) / wv.length) + ' L' : '—', `por dia · meta ${fmt1((S.settings.water || 3000) / 1000)} L`, wa.pts);
   const nf = freeCount(start, t);
   tile('livre', 'Refeições livres', String(nf), `em 30 dias · limite ${S.settings.freeMax || 2}/semana`);
-  const as = [...(S.assess || [])].filter(a => a.data >= start && a.v.cCintura != null).sort((a, b) => a.data.localeCompare(b.data));
-  tile('medidas', 'Medidas', as.length ? fmt1(as[as.length - 1].v.cCintura) + ' cm' : '—', as.length ? 'cintura · ' + shortDate(as[as.length - 1].data) : 'sem avaliações', as.map(a => ({x: a.data, y: a.v.cCintura})));
+  // medidas: a cintura da fonte com mais medidas no período
+  const ci = srcList().map(x => (S.assess || []).filter(a => srcOf(a) === x.id && a.data >= start && a.v.cCintura != null).sort((a, b) => a.data.localeCompare(b.data))).sort((a, b) => b.length - a.length)[0] || [];
+  tile('medidas', 'Medidas', ci.length ? fmt1(ci[ci.length - 1].v.cCintura) + ' cm' : '—', ci.length ? 'cintura · ' + shortDate(ci[ci.length - 1].data) : 'sem medidas', ci.map(a => ({x: a.data, y: a.v.cCintura})));
   return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias.</div>`;
 }
 function renderEvo() {
   const start = rangeStart();
   const sel = evoSel, all = sel === 'tudo', want = k => all || sel === k;
-  const evoOn = k => ({peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k] ? mod(({peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k]) : true;
+  const evoOn = k => ({peso: 'body', gordura: 'body', medidas: 'body', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k] ? mod(({peso: 'body', gordura: 'body', medidas: 'body', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k]) : true;
   if (!evoOn(evoSel)) evoSel = 'tudo';
   const rangeBtns = [[30, '30 dias'], [90, '90 dias'], [365, '1 ano'], [0, 'Tudo']].map(([v, l]) => `<button class="${cur.range === v ? 'on' : ''}" data-action="range" data-v="${v}">${l}</button>`).join('');
   const food = d => d && dayHasFood(d);
@@ -4391,11 +4398,13 @@ function renderEvo() {
     html += card('Refeições livres', 'por semana', lineChart('e-l', [{name: 'livres', color: 'var(--over)', pts: s.pts}], {label: 'Refeições livres por semana', empty: 'Nenhuma refeição livre no período.', minPad: 1}) + `<div class="small muted">Limite combinado: ${S.settings.freeMax || 2} por semana.</div>`);
   }
   if (want('medidas')) {
+    // um gráfico por medida, uma linha por fonte (cada uma comparada com ela mesma)
     const as = [...(S.assess || [])].filter(a => a.data >= start).sort((a, b) => a.data.localeCompare(b.data));
-    const ser = (k, name, color) => ({name, color, pts: as.filter(a => a.v[k] != null).map(a => ({x: a.data, y: a.v[k]}))});
-    html += card('Circunferências', 'cm · avaliações do nutricionista', lineChart('e-ci', [ser('cCintura', 'Cintura', 'var(--series-1)'), ser('cAbdomen', 'Abdômen', 'var(--series-2)')], {unit: '', label: 'Circunferências', empty: 'Sem avaliações no período.'}))
-      + card('Massa livre de gordura', 'kg · nutricionista', lineChart('e-mlg', [ser('mlg', 'MLG', 'var(--series-1)')], {unit: '', label: 'Massa livre de gordura', empty: 'Sem avaliações no período.'}))
-      + card('Soma das dobras', 'mm · nutricionista', lineChart('e-sd', [ser('somaDobras', 'Dobras', 'var(--series-2)')], {unit: '', label: 'Soma das dobras', empty: 'Sem avaliações no período.'}));
+    const ch = (id, k, title, u) => { const ser = srcList().map(x => ({name: x.n, color: srcColor(x.id), pts: as.filter(a => srcOf(a) === x.id && a.v[k] != null).map(a => ({x: a.data, y: a.v[k]}))})).filter(z => z.pts.length);
+      return ser.length ? card(title, u, lineChart(id, ser, {unit: '', label: title, empty: ''})) : ''; };
+    const mh = ch('e-ci', 'cCintura', 'Cintura', 'cm') + ch('e-ab', 'cAbdomen', 'Abdômen', 'cm') + ch('e-qd', 'cQuadril', 'Quadril', 'cm') + ch('e-cx', 'cCoxa', 'Coxa', 'cm')
+      + ch('e-mlg', 'mlg', 'Massa livre de gordura', 'kg') + ch('e-sd', 'somaDobras', 'Soma das dobras', 'mm');
+    html += mh || card('Medidas', '', '<div class="empty">Sem medidas no período.</div>');
   }
   if (!all) {
     const area = {peso: 'corpo', gordura: 'corpo', medidas: 'corpo', kcal: 'alim', macros: 'alim', agua: 'alim', livre: 'alim', aerobico: 'treino', musc: 'treino'}[sel];
@@ -4464,50 +4473,60 @@ function historyTable(start) {
 }
 const t0y = String(new Date().getFullYear());
 
-/* ---------- Avaliações do nutricionista ---------- */
+/* ---------- Medidas: campos das circunferências, dobras e análises ---------- */
 const ASSESS_FIELDS = [
   ['Análises básicas', [['peso', 'Peso', 'kg'], ['altura', 'Altura', 'cm'], ['imc', 'IMC', ''], ['rcq', 'Relação cintura/quadril', ''], ['gordura', '% gordura', '%'], ['massaGorda', 'Massa gorda', 'kg'], ['massaResidual', 'Massa residual', 'kg'], ['mlg', 'Massa livre de gordura', 'kg'], ['somaDobras', 'Soma das dobras', 'mm'], ['densidade', 'Densidade corporal', '']]],
   ['Dobras cutâneas (mm)', [['dTricipital', 'Tricipital', ''], ['dAbdominal', 'Abdominal', ''], ['dSubescapular', 'Subescapular', ''], ['dAxilar', 'Axilar média', ''], ['dCoxa', 'Coxa', ''], ['dToracica', 'Torácica', ''], ['dSupra', 'Supra-ilíaca', '']]],
   ['Circunferências (cm)', [['cCintura', 'Cintura', ''], ['cQuadril', 'Quadril', ''], ['cAbdomen', 'Abdômen', ''], ['cCoxa', 'Coxa', '']]],
 ];
 const fmtA = (k, v) => v == null ? '—' : (k === 'densidade' || k === 'rcq') ? String(v).replace('.', ',') : fmt1(v);
-function renderAssess() {
-  const list = [...(S.assess || [])].sort((a, b) => b.data.localeCompare(a.data));
-  const cols = list.slice(0, 4);
-  let html = `<section class="card"><div class="row"><h2 style="margin:0">Avaliações do nutricionista</h2><div class="spacer"></div><button class="btn primary sm" data-action="new-assess">+ Nova</button></div>
-    <div class="small muted" style="margin-top:6px">Toque na data para editar. Peso e % de gordura também vão para a evolução da fonte “Nutricionista”.</div></section>`;
-  if (!cols.length) { view.innerHTML = html + '<div class="empty">Nenhuma avaliação ainda.</div>'; return; }
-  html += `<section class="card"><div class="hist-wrap"><table class="hist assess"><thead><tr><th></th>${cols.map(a => `<th><button class="linkish" data-action="edit-assess" data-d="${a.data}">${shortDateFull(a.data)}</button></th>`).join('')}${cols.length > 1 ? '<th>Δ</th>' : ''}</tr></thead><tbody>`;
-  for (const [g, fs] of ASSESS_FIELDS) {
-    html += `<tr class="grp"><td colspan="${cols.length + 2}">${g}</td></tr>`;
-    for (const [k, lab, u] of fs) {
-      if (!cols.some(a => a.v[k] != null)) continue;
-      const a0 = cols[0].v[k], a1 = cols[1]?.v[k];
-      const dlt = a0 != null && a1 != null ? a0 - a1 : null;
-      html += `<tr><td>${lab}${u ? ` <span class="muted">${u}</span>` : ''}</td>${cols.map(a => `<td>${fmtA(k, a.v[k])}</td>`).join('')}${cols.length > 1 ? `<td class="muted">${dlt == null ? '' : (dlt > 0 ? '+' : dlt < 0 ? '−' : '') + ((k === 'densidade' || k === 'rcq') ? String(Math.round(Math.abs(dlt) * 1000) / 1000).replace('.', ',') : fmt1(Math.abs(dlt)))}</td>` : ''}</tr>`;
+const assessAt = (date, id) => (S.assess || []).find(a => a.data === date && srcOf(a) === id);
+const M_CIRC = ASSESS_FIELDS[2][1], M_DOBRA = ASSESS_FIELDS[1][1], M_OUTRAS = ASSESS_FIELDS[0][1].filter(([k]) => k !== 'peso' && k !== 'gordura');
+let srcSel = null;
+const curSrc = () => { const L = srcList(); return L.find(x => x.id === srcSel) || L[0] || null; };
+function bodyHtml(date) {
+  const L = srcList(), day = getDay(date);
+  if (!L.length) return `<section class="card"><h2>Medidas</h2>
+    <div class="field"><label for="src-n">Quem mede</label><input class="input" id="src-n" placeholder="ex.: Eu, Nutri Ana"></div>
+    <div class="row"><div class="spacer"></div><button class="btn primary" data-action="src-add">Começar</button></div></section>`;
+  const s = curSrc(), a = assessAt(date, s.id), v = a ? a.v : {};
+  const fld = ([k, lab, u]) => `<div class="field"><label for="mv-${k}">${lab}${u ? ` (${u})` : ''}</label><input class="input" id="mv-${k}" inputmode="decimal" data-mv="${k}" value="${v[k] != null ? dec(v[k]) : ''}" placeholder="—"></div>`;
+  const grp = (key, title, fs) => { const n = fs.filter(([k]) => v[k] != null).length; return `<details class="more-d mv-g" data-keep="mv-${key}" ${keepOpen.has('mv-' + key) ? 'open' : ''}><summary>${title}${n ? ` · ${n}` : ''}</summary><div class="grid2" style="margin-top:8px">${fs.map(fld).join('')}</div></details>`; };
+  return `<section class="card"><h2>Medidas</h2>
+    <div class="chips src-chips">${L.map(x => `<button class="chip ${x === s ? 'on' : ''}" data-action="src-pick" data-id="${x.id}"><i class="dot" style="background:${srcColor(x.id)}"></i>${esc(x.n)}</button>`).join('')}${L.length < MAX_SRC ? '<button class="chip" data-action="src-new">+ Fonte</button>' : ''}</div>
+    <div class="grid2">
+      <div class="field"><label for="f-${s.w}">Peso (kg)</label><input class="input" id="f-${s.w}" inputmode="decimal" data-field="${s.w}" value="${dec(day[s.w])}" placeholder="—"></div>
+      <div class="field"><label for="f-${s.bf}">% gordura</label><input class="input" id="f-${s.bf}" inputmode="decimal" data-field="${s.bf}" value="${dec(day[s.bf])}" placeholder="—"></div>
+    </div>
+    ${grp('c', 'Circunferências (cm)', M_CIRC)}${grp('d', 'Dobras cutâneas (mm)', M_DOBRA)}${grp('o', 'Outras análises', M_OUTRAS)}
+  </section>${srcHistHtml(s)}${srcCfgHtml()}`;
+}
+// as últimas 4 datas com alguma medida dessa fonte; toque na data para abrir o dia
+function srcHistHtml(s) {
+  const dates = new Set();
+  for (const [d, x] of Object.entries(S.days)) if (x[s.w] != null || x[s.bf] != null) dates.add(d);
+  for (const a of S.assess || []) if (srcOf(a) === s.id && Object.keys(a.v || {}).length) dates.add(a.data);
+  const cols = [...dates].sort().reverse().slice(0, 4);
+  if (!cols.length) return '';
+  const val = (d, k) => { const x = S.days[d] || {}, a = assessAt(d, s.id); return k === 'peso' ? x[s.w] ?? a?.v.peso : k === 'gordura' ? x[s.bf] ?? a?.v.gordura : a?.v[k]; };
+  const groups = [['', [['peso', 'Peso', 'kg'], ['gordura', '% gordura', '%']]], ['Circunferências (cm)', M_CIRC], ['Dobras cutâneas (mm)', M_DOBRA], ['Outras análises', M_OUTRAS]];
+  let html = `<section class="card"><h2>Histórico <span class="sub">${esc(s.n)}</span></h2><div class="hist-wrap"><table class="hist assess"><thead><tr><th></th>${cols.map(d => `<th><button class="linkish small" data-action="goto-day" data-d="${d}">${shortDateFull(d)}</button></th>`).join('')}${cols.length > 1 ? '<th>Δ</th>' : ''}</tr></thead><tbody>`;
+  for (const [g, fs] of groups) {
+    const rows = fs.filter(([k]) => cols.some(d => val(d, k) != null));
+    if (!rows.length) continue;
+    if (g) html += `<tr class="grp"><td colspan="${cols.length + 2}">${g}</td></tr>`;
+    for (const [k, lab, u] of rows) {
+      const a0 = val(cols[0], k), a1 = cols[1] ? val(cols[1], k) : null, dl = a0 != null && a1 != null ? a0 - a1 : null;
+      html += `<tr><td>${lab}${u && g === '' ? ` <span class="muted">${u}</span>` : ''}</td>${cols.map(d => `<td>${fmtA(k, val(d, k))}</td>`).join('')}${cols.length > 1 ? `<td class="muted">${dl == null || Math.abs(dl) < 1e-9 ? '' : (dl > 0 ? '+' : '−') + fmtA(k, Math.abs(dl))}</td>` : ''}</tr>`;
     }
   }
-  html += '</tbody></table></div></section>';
-  view.innerHTML = html;
+  return html + '</tbody></table></div></section>';
 }
-function assessSheet(date) {
-  const a = date ? (S.assess || []).find(x => x.data === date) : null;
-  sheetCtx = {assessDate: date};
-  openSheet(`<h2>${a ? 'Editar avaliação' : 'Nova avaliação'}</h2>
-    <div class="field"><label for="as-date">Data</label><input class="input" type="date" id="as-date" value="${a ? a.data : todayISO()}"></div>
-    ${ASSESS_FIELDS.map(([g, fs]) => `<h3>${g}</h3><div class="grid2">${fs.map(([k, lab, u]) => `<div class="field"><label for="as-${k}">${lab}${u ? ` (${u})` : ''}</label><input class="input" id="as-${k}" data-as="${k}" inputmode="decimal" value="${a && a.v[k] != null ? dec(a.v[k]) : ''}"></div>`).join('')}</div>`).join('')}
-    <div class="row" style="margin-top:14px">${a ? '<button class="btn danger" data-action="del-assess">Remover</button>' : ''}<div class="spacer"></div><button class="btn" data-action="close-sheet">Cancelar</button><button class="btn primary" data-action="save-assess">Salvar</button></div>`);
-}
-function saveAssess() {
-  const data = $('#as-date').value;
-  if (!data) { toast('Informe a data'); return; }
-  const v = {};
-  document.querySelectorAll('[data-as]').forEach(i => { const n = num(i.value); if (n != null) v[i.dataset.as] = n; });
-  if (!Object.keys(v).length) { toast('Preencha pelo menos um valor'); return; }
-  S.assess = (S.assess || []).filter(x => x.data !== data && x.data !== sheetCtx.assessDate);
-  S.assess.push({data, v});
-  editDay(data, d => { if (v.peso != null) d.wN = v.peso; if (v.gordura != null) d.bfN = v.gordura; });
-  closeSheet(); render(); toast('Avaliação salva');
+function srcNewSheet() {
+  openSheet(`<h2>Nova fonte</h2>
+    <div class="field"><label for="src-n">Quem mede</label><input class="input" id="src-n" placeholder="ex.: Eu, Nutri Ana, Academia"></div>
+    <div class="row" style="margin-top:14px"><div class="spacer"></div><button class="btn" data-action="close-sheet">Cancelar</button><button class="btn primary" data-action="src-add">Criar</button></div>`);
+  setTimeout(() => $('#src-n')?.focus(), 50);
 }
 
 /* ---------- aba Alimentos ---------- */
@@ -4550,16 +4569,13 @@ function cfgDiet() { return `<button class="btn primary wide prefs-btn" data-act
     ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}">${pricesOn() ? `<input class="input supp-r" data-supp-r="${i}" inputmode="decimal" value="${suppR()[sp] ? dec(suppR()[sp]) : ''}" placeholder="R$/mês" aria-label="Quanto gasta por mês com ${esc(sp)}">` : ''}<button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
     ${pricesOn() && supps().length ? '<div class="small muted" style="margin-bottom:6px">R$/mês: quanto você gasta por mês com cada um. Entra no custo do mês do plano.</div>' : ''}
     <button class="linkish" data-action="add-supp">+ Suplemento</button></section>`; }
-function cfgBody() { const st = S.settings; return cfgBox('body', `
-  <div class="cfg-sec"><h3>Balanças</h3>
-    <div class="small muted" style="margin-bottom:8px">O peso de cada balança fica separado, porque cada uma tem seu erro.</div>
-    ${scales().map(sc => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${scaleColor(sc)}"></i><input class="input" data-scale-name="${sc.id}" value="${esc(sc.n)}">${scales().length < 2 ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-scale" data-id="${sc.id}" aria-label="Remover balança">×</button>`}</div>`).join('')}
-    ${scales().length < MAX_SCALES ? '<button class="linkish" data-action="add-scale">+ Balança</button>' : ''}</div>
-  <div class="cfg-sec"><h3>% de gordura</h3>
-    <div class="small muted" style="margin-bottom:8px">Cada método fica separado, igual às balanças: bioimpedância, uma fórmula de dobras (Pollock, Jackson-Pollock...), o nutricionista. Dê o nome que quiser.</div>
-    ${bfMethods().map(m => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${bfmColor(m)}"></i><input class="input" data-bfm-name="${m.id}" value="${esc(m.n)}">${bfMethods().length < 2 ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-bfm" data-id="${m.id}" aria-label="Remover método">×</button>`}</div>`).join('')}
-    ${bfMethods().length < MAX_BFM ? '<button class="linkish" data-action="add-bfm">+ Método</button>' : ''}</div>
-`); }
+// fontes: renomear e tirar (só a que ainda não tem nenhuma medida)
+function srcHasData(x) { return hasField(x.w) || hasField(x.bf) || (S.assess || []).some(a => srcOf(a) === x.id); }
+function srcCfgHtml() {
+  const L = srcList(); if (!L.length) return '';
+  return `<details class="card cfg" data-cfg="body" ${cfgOpen.has('body') ? 'open' : ''}><summary>Fontes</summary><div class="cfg-sec">
+    ${L.map(x => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${srcColor(x.id)}"></i><input class="input" data-src-name="${x.id}" value="${esc(x.n)}" aria-label="Nome da fonte">${srcHasData(x) ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="src-del" data-id="${x.id}" aria-label="Remover">×</button>`}</div>`).join('')}</div></details>`;
+}
 function renderTrainPlan() {
   view.innerHTML = `<section class="card"><h2>Plano de treino</h2>${cfgTrainInner()}</section>`;
 }
@@ -4596,7 +4612,7 @@ function renderSettings() {
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 104 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 105 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -4650,7 +4666,7 @@ function mergeData(inc, preferIncoming) {
     if (!S.foods[id] || (f.u_ || 0) > (S.foods[id].u_ || 0)) S.foods[id] = f;
   }
   if (inc.plan && (inc.plan.u || 0) > (S.plan.u || 0)) { S.plan = inc.plan; S.planVers = inc.planVers || []; S.plan.id = S.plan.id || 'p0'; rotatePlans(); }
-  for (const x of inc.assess || []) if (!(S.assess ||= []).some(y => y.data === x.data)) S.assess.push(x);
+  for (const x of inc.assess || []) if (!(S.assess ||= []).some(y => y.data === x.data && srcOf(y) === srcOf(x))) S.assess.push(x);
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
@@ -5037,6 +5053,7 @@ async function commPush(a) {
 
 /* ---------- toast ---------- */
 let toastTimer;
+function renderIdle() { setTimeout(() => { const a = document.activeElement; if (!a || !a.matches('input, select, textarea')) render(); }, 250); }
 function toast(msg, undo) {
   const t = $('#toast');
   t.innerHTML = esc(msg) + (undo ? '<button id="undo-btn">Desfazer</button>' : '');
@@ -5085,10 +5102,21 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'del-free': { const mid = sheetCtx.mealId; editDay(date, d => { if (d.free) delete d.free[mid]; }); closeSheet(); render(); break; }
-    case 'new-assess': assessSheet(null); break;
-    case 'edit-assess': assessSheet(el.dataset.d); break;
-    case 'save-assess': saveAssess(); break;
-    case 'del-assess': { const d = sheetCtx.assessDate; S.assess = S.assess.filter(a => a.data !== d); save(); closeSheet(); render(); toast('Avaliação removida'); break; }
+    case 'src-new': srcNewSheet(); break;
+    case 'src-pick': srcSel = el.dataset.id; render(); break;
+    case 'src-add': {
+      const n = ($('#src-n')?.value || '').trim();
+      if (!n) { toast('Escreva quem mede'); break; }
+      if (srcList().some(x => normW(x.n) === normW(n))) { toast('Já existe uma fonte com esse nome'); break; }
+      if (srcList().length >= MAX_SRC) { toast(`Dá para ter até ${MAX_SRC} fontes`); break; }
+      srcSel = srcNew(n).id; if (!$('#sheet').hidden) closeSheet(); render(); toast('Criada');
+      break;
+    }
+    case 'src-del': {
+      const x = srcList().find(y => y.id === el.dataset.id); if (!x) break;
+      if (srcHasData(x)) { toast('Essa fonte já tem medidas. Renomeie em vez de tirar.'); break; }
+      srcEdit(l => l.splice(l.findIndex(y => y.id === x.id), 1)); if (srcSel === x.id) srcSel = null; render(); break;
+    }
     case 'comp-add': {
       const o = (compCache.day || [])[+el.dataset.i], cs0 = compState(date);
       if (!o || !cs0) break;
@@ -5110,8 +5138,9 @@ document.addEventListener('click', ev => {
       const g = planGenRead();
       if (!aboutDone(g)) { toast('Preencha peso, altura e idade'); break; }
       // o peso digitado vira a primeira pesagem de hoje
-      const sc = myScales()[0]; if (sc && g.w && getDay(todayISO())[sc.f] == null) editDay(todayISO(), d => { d[sc.f] = g.w; });
-      if (g.bf && getDay(todayISO()).bfS == null) editDay(todayISO(), d => { d.bfS = g.bf; });
+      // o peso digitado vira a primeira medida de hoje, na fonte "Eu" (criada aqui se ainda não tem nenhuma)
+      const sc = srcList()[0] || (g.w || g.bf ? srcNew('Eu') : null), d0 = getDay(todayISO());
+      if (sc && ((g.w && d0[sc.w] == null) || (g.bf && d0[sc.bf] == null))) editDay(todayISO(), d => { if (g.w && d[sc.w] == null) d[sc.w] = g.w; if (g.bf && d[sc.bf] == null) d[sc.bf] = g.bf; });
       if (!S.settings.waterSet) S.settings.water = Math.round(g.w * 35 / 250) * 250;
       S.settings.wiz++; S.settings.u = now(); save(); render(); scrollTo(0, 0); break;
     }
@@ -5198,25 +5227,6 @@ document.addEventListener('click', ev => {
     }
     case 'add-supp': supps().push('Novo suplemento'); S.settings.u = now(); save(); render(); break;
     case 'del-supp': supps().splice(+el.dataset.i, 1); S.settings.u = now(); save(); render(); break;
-    case 'home-scale': localStorage.setItem('diario-scale', el.dataset.id); render(); break;
-    case 'add-scale': {
-      const id = 's' + uid().slice(0, 6);
-      scaleList().push({id, n: `Balança ${scales().length + 1}`, f: 'w_' + id}); S.settings.u = now(); save(); render(); break;
-    }
-    case 'del-scale': {
-      const sc = scaleList().find(x => x.id === el.dataset.id); if (!sc) break;
-      if (hasField(sc.f)) { toast('Essa balança já tem pesagens. Renomeie em vez de remover.'); break; }
-      S.settings.scales = scaleList().filter(x => x !== sc); S.settings.u = now(); save(); render(); break;
-    }
-    case 'add-bfm': {
-      const id = 'm' + uid().slice(0, 6);
-      bfmList().push({id, n: `Método ${bfMethods().length + 1}`, f: 'bf_' + id}); S.settings.u = now(); save(); render(); break;
-    }
-    case 'del-bfm': {
-      const m = bfmList().find(x => x.id === el.dataset.id); if (!m) break;
-      if (hasField(m.f)) { toast('Esse método já tem medidas. Renomeie em vez de remover.'); break; }
-      S.settings.bfm = bfmList().filter(x => x !== m); S.settings.u = now(); save(); render(); break;
-    }
     case 'comp-more': compMore.day = !compMore.day; render(); break;
     case 'comp-toggle': compOpen.day = !(compOpen.day ?? true); if (compOpen.day) animKey = 'comp:day'; render(); break;
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
@@ -5715,14 +5725,24 @@ document.addEventListener('change', ev => {
     if (f === 'gymT') { editDay(cur.date, d => { d.gymT = t.value; delete d.gymM; }); render(); return; }
     const v = num(t.value);
     editDay(cur.date, d => { if (v == null) delete d[f]; else d[f] = v; });
-    if (scales().some(sc => sc.f === f) || bfMethods().some(m => m.f === f)) render();
+    if (srcList().some(x => x.w === f || x.bf === f)) renderIdle();
     toast(v == null ? 'Removido' : 'Salvo');
     return;
   }
   if (t.dataset.supp != null) { const v = t.value.trim(), old = supps()[+t.dataset.supp]; if (v) { supps()[+t.dataset.supp] = v; if (old !== v && suppR()[old] != null) { suppR()[v] = suppR()[old]; delete suppR()[old]; } S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.dataset.suppR != null) { const n = supps()[+t.dataset.suppR], v = num(t.value); if (n) { if (v) suppR()[n] = v; else delete suppR()[n]; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
-  if (t.dataset.scaleName) { const sc = scaleList().find(x => x.id === t.dataset.scaleName), v = t.value.trim(); if (sc && v && sc.n !== v) { sc.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
-  if (t.dataset.bfmName) { const m = bfmList().find(x => x.id === t.dataset.bfmName), v = t.value.trim(); if (m && v && m.n !== v) { m.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
+  if (t.dataset.srcName) { const v = t.value.trim(), x = srcList().find(y => y.id === t.dataset.srcName); if (x && v && x.n !== v) { srcEdit(l => { l.find(y => y.id === x.id).n = v; }); renderIdle(); toast('Salvo'); } return; }
+  if (t.dataset.mv) {
+    const k = t.dataset.mv, v = num(t.value), sx = curSrc(); if (!sx) return;
+    let a = assessAt(cur.date, sx.id);
+    if (!a && v == null) return;
+    if (!a) (S.assess ||= []).push(a = {data: cur.date, src: sx.id, v: {}});
+    a.src = sx.id;
+    if (v == null) delete a.v[k]; else a.v[k] = v;
+    if (!Object.keys(a.v).length) S.assess = S.assess.filter(x => x !== a);
+    save(); renderIdle(); toast(v == null ? 'Removido' : 'Salvo');
+    return;
+  }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-fodmap') { fixMark(); S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) { render(); fixSoon(); } toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }

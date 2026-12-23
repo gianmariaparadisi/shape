@@ -967,3 +967,8 @@ button.adj { padding: 2px 7px; }
 .chip-s.ok, .chip-s.under { background: var(--bg); color: var(--muted); }
 .mp.ok { background: var(--bg); border-color: transparent; }
 .mp.ok .mp-v { color: var(--text); font-weight: 700; }
+
+/* Medidas por fonte (v105) */
+.src-chips { margin-bottom: 12px; }
+.chip .dot { margin-right: 6px; vertical-align: 0; }
+.mv-g { margin-top: 10px; }
