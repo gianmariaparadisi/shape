@@ -1018,3 +1018,22 @@ body.demo #view { padding-bottom: 200px; }
 .gen-note { margin: 8px 0 10px; line-height: 1.4; }
 /* alérgenos (v113): aviso geral junto dos ingredientes a evitar */
 .alg-note { background: var(--bg); color: var(--muted); border-radius: 8px; padding: 8px 10px; line-height: 1.4; }
+/* montar meu dia */
+.md-rep { display: grid; gap: 8px; margin-top: 6px; }
+.md-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
+.md-opt span { font-size: 13px; color: var(--muted); }
+.md-opt.on { border-color: var(--accent-btn); background: var(--accent-soft); }
+.md-sum { margin: 2px 0 10px; font-size: 17px; }
+.md-sum .small { font-size: 13px; margin-top: 2px; }
+.md-meal { margin-top: 12px; }
+.md-mh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.md-mh h3 { margin: 6px 0 2px; }
+.md-slot { border-top: 1px solid var(--line); padding: 8px 0 6px; }
+.md-sh { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.md-sh b { flex: 1; font-weight: 600; }
+.md-why { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.md-ch { margin-top: 6px; gap: 6px; }
+.md-ch .chip { font-size: 13.5px; padding: 6px 11px; }
+.md-add { margin-top: 8px; gap: 6px; }
+.md-add .chip { font-size: 13px; padding: 5px 10px; color: var(--sec-strong); background: var(--accent-soft); border-color: transparent; }
+.comp-falta { margin: -2px 0 8px; font-weight: 600; }

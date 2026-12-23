@@ -3047,7 +3047,7 @@ function tgenGo() {
 function planGenSheet0() {
   const g = S.settings.gen || {};
   const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${ageOf(g) ? ageOf(g) + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
-  openSheet(`<h2>Gerar plano alimentar</h2>
+  openSheet(`<h2>Sua meta</h2>
     <details class="more-d" ${me ? '' : 'open'}><summary>${me ? 'Seus dados: ' + esc(me) : 'Seus dados'}</summary>${aboutFields(g)}</details>
     <div class="grid2" style="margin-top:8px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
@@ -3117,7 +3117,7 @@ function planGenNext(keep) {
     <div class="small muted" style="margin-bottom:10px">Proposta para quem acorda às ${esc(g.wake)} e dorme às ${esc(g.sleep)}${trm != null ? ` e treina às ${esc(g.tr)}` : ''}. Esses horários funcionam? Mude o que precisar e desmarque a refeição que você não consegue fazer: o plano redistribui nas outras.</div>
     ${ms.map((m, i) => `<div class="row pg-meal" style="margin-bottom:6px;gap:8px"><input type="checkbox" id="pgm-on-${i}" ${m.off ? '' : 'checked'}><input class="input" type="time" id="pgm-t-${i}" value="${hm(m.t)}" style="width:128px;flex:none"><input class="input" id="pgm-n-${i}" value="${esc(m.name)}"></div>`).join('')}
     <button class="linkish small" data-action="plan-gen-addmeal">+ refeição</button>
-    <div class="row" style="margin-top:14px"><button class="btn" data-action="plan-gen">Voltar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-ok">Ver o plano</button></div>`);
+    <div class="row" style="margin-top:14px"><button class="btn" data-action="plan-gen">Voltar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-ok">Próximo</button></div>`);
   sheetCtx = {gen: g, from: g.from || todayISO(), n: ms.length, seed};
 }
 // prioridade do gerador (Gian 22/12): escolhe o principal de cada item pelo preço, pela nutrição ou um meio termo
@@ -3166,7 +3166,7 @@ function planGenerate() {
   for (let i = 0; i < sheetCtx.n; i++) { const t = toMin($('#pgm-t-' + i).value); if (t == null) continue; all.push({t, name: $('#pgm-n-' + i).value.trim() || mealNameAt(t), off: !$('#pgm-on-' + i).checked}); }
   if (all.filter(m => !m.off).length < 2) { toast('Deixe pelo menos 2 refeições'); return; }
   sheetCtx.chosen = all.sort((a, b) => a.t - b.t);
-  planGenBuild(); planGenPreview();
+  mdLikes();
 }
 function planGenBuild() {
   const g = sheetCtx.gen, from = sheetCtx.from, seed = sheetCtx.seed || 0;
@@ -3327,6 +3327,213 @@ function planGenUse() {
   (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id; save(); closeSheet(); render();
   toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
 }
+/* ---------- montar meu dia (Gian 23/12) ----------
+   Depois da meta e dos horários: do que a pessoa gosta e quanto quer repetir. Ela escolhe a comida de cada grupo,
+   com os gostos dela primeiro; as gramas aparecem depois da escolha e o motor reacerta o resto para bater os macros.
+   "Sugerir meu dia": o app propõe os grupos de cada refeição (e pode escolher por ela). "Refeição por refeição":
+   uma refeição de cada vez. Vale para o dia; usar todo dia é escolha dela. Comida de prazer cabe dentro da meta. */
+const LIKES = [
+  ['Proteínas', [['frango', 'Frango', ['Peito de frango grelhado']], ['carne', 'Carne', ['Patinho grelhado', 'Patinho moído refogado']], ['peixe', 'Peixe', ['Filé de tilápia cozido']], ['atum', 'Atum', ['Atum em conserva (água)']], ['ovo', 'Ovo', ['Ovo inteiro cozido', 'Ovo mexido', 'Ovo frito']], ['whey', 'Whey', ['Whey protein concentrado']], ['soja', 'Tofu e soja', ['Tofu', 'Proteína texturizada de soja (seca)']]]],
+  ['Carboidratos', [['arroz', 'Arroz', ['Arroz branco cozido', 'Arroz integral cozido']], ['batata', 'Batata', ['Batata inglesa cozida', 'Batata doce cozida']], ['mandioca', 'Mandioca', ['Mandioca cozida']], ['macarrao', 'Macarrão', ['Macarrão cozido']], ['cuscuz', 'Cuscuz', ['Cuscuz de milho cozido']], ['aveia', 'Aveia', ['Aveia em flocos']], ['pao', 'Pão', ['Pão francês', 'Pão de forma integral']], ['tapioca', 'Tapioca', ['Goma de tapioca']]]],
+  ['Feijão e afins', [['feijao', 'Feijão', ['Feijão carioca cozido', 'Feijão preto cozido']], ['lentilha', 'Lentilha', ['Lentilha cozida']], ['grao', 'Grão-de-bico', ['Grão-de-bico cozido']]]],
+  ['Frutas', [['banana', 'Banana', ['Banana prata']], ['maca', 'Maçã', ['Maçã']], ['mamao', 'Mamão', ['Mamão formosa']], ['pera', 'Pera', ['Pera']], ['laranja', 'Laranja', ['Laranja pera']], ['tangerina', 'Tangerina', ['Tangerina poncã']], ['morango', 'Morango', ['Morango']], ['uva', 'Uva', ['Uva']], ['manga', 'Manga', ['Manga']], ['abacaxi', 'Abacaxi', ['Abacaxi']]]],
+  ['Legumes e verduras', [['folhas', 'Salada de folhas', ['Salada de folhas']], ['brocolis', 'Brócolis', ['Brócolis cozido']], ['abobrinha', 'Abobrinha', ['Abobrinha cozida']], ['cenoura', 'Cenoura', ['Cenoura cozida']], ['tomate', 'Tomate', ['Tomate']]]],
+  ['Leite e derivados', [['iogurte', 'Iogurte', ['Iogurte natural integral']], ['cottage', 'Cottage', ['Queijo cottage']], ['minas', 'Queijo minas', ['Queijo minas frescal']], ['ricota', 'Ricota', ['Ricota']], ['leite', 'Leite', ['Leite integral']]]],
+  ['Gorduras', [['azeite', 'Azeite', ['Azeite de oliva']], ['castanhas', 'Castanhas', ['Castanha de caju', 'Mix de castanhas']], ['amendoim', 'Amendoim', ['Amendoim cru', 'Pasta de amendoim integral']], ['abacate', 'Abacate', ['Abacate']]]],
+  ['Para dar prazer', [['choco', 'Chocolate', ['Chocolate 70% cacau', 'Chocolate, ao leite']], ['acai', 'Açaí', ['Açaí (polpa, sem açúcar)']], ['paoq', 'Pão de queijo', ['Pão, de queijo, assado']], ['doce', 'Doce de leite', ['Doce, de leite, cremoso']]]],
+];
+const LIKE_MAP = Object.fromEntries(LIKES.flatMap(([, l]) => l.map(([k, , ns]) => [k, ns])));
+const MD_NICE = {'Chocolate, ao leite': 'Chocolate ao leite', 'Pão, de queijo, assado': 'Pão de queijo', 'Doce, de leite, cremoso': 'Doce de leite'};
+const mdName = f => MD_NICE[f.n] || f.n;
+// papéis de cada grupo numa refeição: de onde vêm as opções, qual macro resolve e os limites de porção
+const MD_ROLE = {
+  veg: {lab: 'Legumes e verduras', chips: ['folhas', 'brocolis', 'abobrinha', 'cenoura', 'tomate'], key: 'k', fix: 120},
+  bean: {lab: 'Feijão e afins', chips: ['feijao', 'lentilha', 'grao'], key: 'c', fix: 80},
+  protM: {lab: 'Proteína', chips: ['frango', 'carne', 'peixe', 'atum', 'ovo', 'soja'], key: 'p', min: 80, max: 250, keep: true},
+  carbM: {lab: 'Carboidrato', chips: ['arroz', 'batata', 'mandioca', 'macarrao', 'cuscuz'], key: 'c', min: 30, max: 350},
+  fatM: {lab: 'Gordura', chips: ['azeite', 'abacate'], key: 'g', min: 2, max: 15},
+  fruit: {lab: 'Fruta', chips: ['banana', 'maca', 'mamao', 'pera', 'laranja', 'tangerina', 'morango', 'uva', 'manga', 'abacaxi'], key: 'c', fix: 80},
+  protB: {lab: 'Proteína', chips: ['ovo', 'iogurte', 'whey', 'cottage', 'minas', 'ricota'], key: 'p', min: 50, max: 170, keep: true},
+  carbB: {lab: 'Carboidrato', chips: ['aveia', 'pao', 'tapioca', 'cuscuz'], key: 'c', min: 15, max: 100},
+  fatB: {lab: 'Gordura', chips: ['castanhas', 'amendoim', 'abacate'], key: 'g', min: 8, max: 30},
+  protS: {lab: 'Proteína', chips: ['iogurte', 'cottage', 'whey', 'minas', 'ricota', 'ovo'], key: 'p', min: 15, max: 200, keep: true},
+  carbS: {lab: 'Fruta ou carboidrato', chips: ['banana', 'maca', 'mamao', 'pera', 'laranja', 'tangerina', 'morango', 'uva', 'manga', 'abacaxi', 'pao', 'tapioca', 'aveia'], key: 'c', min: 20, max: 200},
+  treat: {lab: 'Para dar prazer', chips: ['choco', 'acai', 'paoq', 'doce'], key: 'k', fixK: 120},
+};
+// grupos que a pessoa pode pôr em cada tipo de refeição (refeição por refeição)
+const MD_ADD = {main: ['protM', 'carbM', 'bean', 'veg', 'fatM', 'fruit', 'treat'], bf: ['protB', 'carbB', 'fruit', 'fatB', 'treat'], snack: ['protS', 'carbS', 'fatB', 'treat']};
+const MD_SUG = {main: ['veg', 'bean', 'protM', 'carbM', 'fatM'], bf: ['fruit', 'protB', 'carbB', 'fatB'], snack: ['protS', 'carbS', 'fatB']};
+const MD_REP = [['igual', 'Quase sempre igual', 'Um dia que se repete', 1], ['pouco', 'Varia um pouco', 'Duas ou três opções por item', 3], ['bastante', 'Varia bastante', 'Escolhe na hora, entre as que você gosta', 5]];
+const mdLikes0 = () => new Set((S.settings.gen || {}).likes || []);
+const mdF = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
+// opções de um grupo: o que ela gosta primeiro (na ordem da prioridade), depois o resto; sem restrição nem prato pronto para alérgico
+function mdList(role, prio) {
+  const R = MD_ROLE[role], likes = mdLikes0(), ok = n => { const f = mdF(n); return f && !avoided(f.id) && !(allergyOn() && isDish(f)); };
+  const liked = [], rest = [];
+  for (const k of R.chips) for (const n of LIKE_MAP[k] || []) if (ok(n) && !liked.includes(n) && !rest.includes(n)) (likes.has(k) ? liked : rest).push(n);
+  const srt = l => prioSort(l, R.key === 'k' ? 'k' : R.key, prio, mdF).map(n => mdF(n).id);
+  return {ids: [...srt(liked), ...srt(rest)], nLiked: liked.length};
+}
+function mdLikes() {
+  const on = mdLikes0();
+  openSheet(`<h2>Do que você gosta?</h2>
+    <div class="small muted" style="margin-bottom:6px">O que você marcar aparece primeiro.</div>
+    ${LIKES.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:10px">${lab}</div><div class="chips">${list.filter(([, , ns]) => ns.some(n => { const f = mdF(n); return f && !avoided(f.id); })).map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="md-like" data-k="${k}">${l}</button>`).join('')}</div>`).join('')}
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="plan-gen-times">Voltar</button><div class="spacer"></div><button class="btn primary" data-action="md-likes-ok">Próximo</button></div>`);
+}
+function mdRep() {
+  const g = S.settings.gen || {}, r = g.rep || 'pouco';
+  openSheet(`<h2>Quanto você quer repetir?</h2>
+    <div class="md-rep">${MD_REP.map(([k, l, d]) => `<button class="md-opt ${k === r ? 'on' : ''}" data-action="md-rep" data-v="${k}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>
+    <button class="btn primary wide" style="margin-top:14px" data-action="md-go" data-mode="dia">Sugerir meu dia</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="md-go" data-mode="ref">Montar refeição por refeição</button>
+    <div class="row" style="margin-top:10px"><button class="btn" data-action="md-back-likes">Voltar</button></div>`);
+}
+// monta o esqueleto: refeições, metas de cada uma (igual ao gerador) e os grupos sugeridos
+function mdStart(mode) {
+  const g = sheetCtx.gen, from = sheetCtx.from, chosen = sheetCtx.chosen.filter(m => !m.off), prio = g.prio || 'meio';
+  const oldIds = pmeals(planFor(from)).map(m => m.id);
+  const meals = chosen.map((m, i) => ({id: oldIds[i] || 'm' + uid(), name: `${hm(m.t)} · ${m.name}`}));
+  const T = genTargets(g), kind = {};
+  meals.forEach((m, i) => kind[m.id] = i === 0 ? 'bf' : 'snack');
+  const named = meals.filter((m, i) => i && /almo|jant/i.test(m.name)).map(m => m.id);
+  const mains = named.length ? named.slice(0, 2) : [];
+  if (!named.length) for (const h of [750, 1170]) { let b = null, bd = 1e9; meals.forEach((m, i) => { if (!i || mains.includes(m.id)) return; const d = Math.abs((mealTime(m) ?? 0) - h); if (d < bd) { bd = d; b = m.id; } }); if (b && meals.length > 2) mains.push(b); }
+  mains.forEach(id => kind[id] = 'main');
+  const wt = {bf: 1, main: 1.4, snack: 0.7}, wsum = meals.reduce((t, m) => t + wt[kind[m.id]], 0);
+  const trm = toMin(g.tr), nearTr = m => { const t = mealTime(m); if (trm == null || t == null) return false; const d = t - trm; return (d >= -210 && d <= -60) || (d >= 0 && d <= 150); };
+  const wc = m => wt[kind[m.id]] * (nearTr(m) ? 1.5 : 1), wcsum = meals.reduce((t, m) => t + wc(m), 0);
+  const pw = m => kind[m.id] === 'main' ? 1.1 : 1, psum = meals.reduce((t, m) => t + pw(m), 0);
+  const likes = mdLikes0(), treat = MD_ROLE.treat.chips.some(k => likes.has(k));
+  const lastSnack = [...meals].reverse().find(m => kind[m.id] === 'snack') || meals[meals.length - 1];
+  const md = {g, T, from, prio, mode, rep: g.rep || 'pouco', idx: 0, meals: meals.map(m => {
+    const share = wt[kind[m.id]] / wsum, tg = {p: T.P * pw(m) / psum, c: T.C * wc(m) / wcsum, g: T.G * share};
+    const roles = [...MD_SUG[kind[m.id]], ...(treat && m === lastSnack ? ['treat'] : [])];
+    return {m, kind: kind[m.id], tg, slots: roles.map(r => mdSlot(r, prio))};
+  })};
+  sheetCtx.md = md; mdFit(md); mdSheet();
+}
+function mdSlot(role, prio) { const l = mdList(role, prio); return {role, ids: l.ids, nLiked: l.nLiked, pick: [], q: 0, more: false}; }
+// gramas: só os grupos já escolhidos entram; os fixos (legumes, feijão, fruta, prazer) têm porção fixa e os outros
+// vão para a quantidade que mais aproxima os três macros da refeição (mínimos quadrados, como no gerador)
+function mdFit(md) {
+  for (const ml of md.meals) ml.tgw = {...ml.tg};
+  mdFit1(md);
+  if (md.meals.some(ml => ml.slots.some(s => !s.pick.length))) return;
+  const Tm = {p: md.T.P, c: md.T.C, g: md.T.G}, its = ml => ml.slots.filter(s => s.pick.length && !MD_ROLE[s.role].fix && !MD_ROLE[s.role].fixK);
+  for (let pass = 0; pass < 3; pass++) {
+    const tot = md.meals.reduce((t, ml) => addM(t, mdMealTot(ml)), ZERO), short = {p: Tm.p - tot.p, c: Tm.c - tot.c, g: Tm.g - tot.g};
+    let moved = false;
+    for (const mm of ['p', 'c', 'g']) {
+      if (short[mm] <= Tm[mm] * 0.03) continue;
+      const room = ml => its(ml).reduce((t, s) => { const R = MD_ROLE[s.role], f = food(s.pick[0]); return t + (R.key === mm ? Math.max(0, R.max - s.q) * (f[mm] || 0) / 100 : 0); }, 0);
+      const all = md.meals.reduce((t, ml) => t + room(ml), 0); if (!all) continue;
+      for (const ml of md.meals) ml.tgw[mm] += short[mm] * room(ml) / all; moved = true;
+    }
+    if (!moved) break;
+    mdFit1(md);
+  }
+}
+function mdFit1(md) {
+  const WM = {p: 8, c: 4, g: 9};
+  for (const ml of md.meals) {
+    const its = ml.slots.filter(s => s.pick.length).map(s => ({s, f: food(s.pick[0]), R: MD_ROLE[s.role]}));
+    for (const x of its) x.q = x.R.fixK ? Math.round(x.R.fixK / Math.max(1, x.f.k) * 100 / 5) * 5 : x.R.fix || 0;
+    const sum = mm => its.reduce((t, x) => t + x.f[mm] * x.q / 100, 0);
+    for (let n = 0; n < 60; n++) for (const x of its) {
+      if (x.R.fix || x.R.fixK) continue;
+      let num = 0, den = 0;
+      for (const mm of ['p', 'c', 'g']) { const a = x.f[mm] / 100, r = ml.tgw[mm] - (sum(mm) - a * x.q); num += WM[mm] ** 2 * a * r; den += WM[mm] ** 2 * a * a; }
+      const q = den ? num / den : 0; x.q = !x.R.keep && q < x.R.min * 0.6 ? 0 : Math.min(x.R.max, Math.max(x.R.min, q));
+    }
+    for (const x of its) x.s.q = x.q >= 20 ? Math.round(x.q / 5) * 5 : Math.round(x.q);
+    for (const s of ml.slots) if (!s.pick.length) s.q = 0;
+  }
+}
+const mdMealTot = ml => ml.slots.reduce((t, s) => s.pick.length && s.q ? addM(t, macrosOf(food(s.pick[0]), s.q)) : t, ZERO);
+// por que este grupo: o que falta na refeição (pouco texto)
+function mdWhy(ml, s) {
+  const R = MD_ROLE[s.role];
+  if (s.role === 'treat') return 'cabe na meta';
+  if (s.role === 'veg' || s.role === 'fruit') return 'fibra e vitaminas';
+  if (s.role === 'bean') return 'fibra';
+  const t = mdMealTot(ml), left = Math.round(ml.tg[R.key] - t[R.key]);
+  return left >= 4 ? `faltam ${left} g de ${({p: 'proteína', c: 'carbo', g: 'gordura'})[R.key]}` : '';
+}
+// quantidade equivalente de outra opção do mesmo grupo (mesmo tanto do macro que ele resolve)
+function mdEq(id, s) { const f0 = food(s.pick[0]), f = food(id), k = MD_ROLE[s.role].key; if (!f || !f0 || !s.q) return 0; const q = k === 'k' ? s.q * f0.k / Math.max(1, f.k) : f[k] > 0 ? s.q * f0[k] / f[k] : 0; const r = Math.min(q, s.q * 3); return r >= 20 ? Math.round(r / 5) * 5 : Math.round(r); }
+function mdSlotHtml(ml, mi, s, si) {
+  const max = (MD_REP.find(x => x[0] === sheetCtx.md.rep) || MD_REP[1])[3], why = s.pick.length ? '' : mdWhy(ml, s);
+  const show = s.more ? s.ids : [...new Set([...s.pick, ...s.ids])].slice(0, Math.max(4, s.pick.length));
+  return `<div class="md-slot"><div class="md-sh"><b>${s.pick.length ? esc(mdName(food(s.pick[0]))) + (s.q ? ` · ${fmt0(s.q)} g` : '') : 'Escolha: ' + esc(MD_ROLE[s.role].lab.toLowerCase())}</b>${why ? `<span class="md-why">${esc(why)}</span>` : s.pick.length && !s.q ? '<span class="md-why">não precisa nesta refeição</span>' : ''}<button class="x-btn" data-action="md-del" data-mi="${mi}" data-si="${si}" aria-label="Tirar">×</button></div>
+    <div class="chips md-ch">${show.map(id => { const f = food(id); const i = s.pick.indexOf(id); return f ? `<button class="chip ${i >= 0 ? 'on' : ''}" data-action="md-pick" data-mi="${mi}" data-si="${si}" data-f="${esc(id)}">${esc(mdName(f))}${i > 0 && s.q ? ` · ${fmt0(mdEq(id, s))} g` : ''}</button>` : ''; }).join('')}${!s.more && s.ids.length > show.length ? `<button class="linkish small" data-action="md-more" data-mi="${mi}" data-si="${si}">mais</button>` : ''}</div>
+</div>`;
+}
+function mdMealHtml(ml, mi, one) {
+  const t = mdMealTot(ml), tk = ml.tg.p * 4 + ml.tg.c * 4 + ml.tg.g * 9, left = MD_ADD[ml.kind].filter(r => !ml.slots.some(s => s.role === r));
+  return `<div class="md-meal"><div class="md-mh"><h3>${one ? esc(ml.m.name.replace(/\s*·.*$/, '')) : esc(ml.m.name)}</h3><span class="small muted">${fmt0(t.k)} / <b>${fmt0(tk)}</b> kcal</span></div>
+    ${ml.slots.map((s, si) => mdSlotHtml(ml, mi, s, si)).join('')}
+    ${left.length ? `<div class="chips md-add">${left.map(r => `<button class="chip" data-action="md-add" data-mi="${mi}" data-r="${r}">+ ${esc(MD_ROLE[r].lab)}</button>`).join('')}</div>` : ''}</div>`;
+}
+function mdSheet() {
+  const md = sheetCtx.md, top = $('#sheet').hidden ? 0 : $('#sheet-body').scrollTop;
+  const tot = md.meals.reduce((t, ml) => addM(t, mdMealTot(ml)), ZERO), T = md.T, open = md.meals.some(ml => ml.slots.some(s => !s.pick.length));
+  const one = md.mode === 'ref', ml = md.meals[md.idx];
+  openSheet(`<h2>${one ? esc(ml.m.name.replace(/^.*·\s*/, '')) : 'Meu dia'}</h2>
+    <div class="md-sum"><div>${fmt0(tot.k)} / <b>${fmt0(T.k)}</b> kcal</div><div class="small muted">P ${fmt0(tot.p)} / <b>${T.P}</b> · C ${fmt0(tot.c)} / <b>${T.C}</b> · G ${fmt0(tot.g)} / <b>${T.G}</b> g</div></div>
+    ${md.rep !== 'igual' ? `<div class="small muted" style="margin-bottom:8px">Marque até ${md.rep === 'pouco' ? 3 : 5} opções por item para variar.</div>` : ''}
+    ${!one && open ? `<button class="btn soft wide" data-action="md-auto">Escolher o resto por mim</button>` : ''}
+    ${one ? mdMealHtml(ml, md.idx, true) : md.meals.map((x, i) => mdMealHtml(x, i)).join('')}
+    ${one ? `<div class="row" style="margin-top:14px">${md.idx ? '<button class="btn" data-action="md-prev">Anterior</button>' : '<button class="btn" data-action="md-back-rep">Voltar</button>'}<div class="spacer"></div>${md.idx < md.meals.length - 1 ? '<button class="btn primary" data-action="md-next">Próxima refeição</button>' : '<button class="btn primary" data-action="md-review">Ver o dia</button>'}</div>` : `
+    <div class="small muted gen-note">${esc(GEN_NOTE.replace('Este plano é uma sugestão', 'É uma sugestão'))}</div>
+    <button class="btn primary wide" data-action="md-use" data-v="dia">Usar hoje</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="md-use" data-v="sempre">Usar todo dia</button>
+    <div class="row" style="margin-top:10px"><button class="btn" data-action="md-back-rep">Voltar</button></div>`}`);
+  sheetCtx.mdOpen = true;
+  if (top) $('#sheet-body').scrollTop = top;
+}
+// escolhe por ela o que falta: o que ela gosta primeiro, sem repetir a mesma proteína e o mesmo carbo no almoço e no jantar
+function mdAuto(md) {
+  const auto = [], used = {}, grp = s => MD_ROLE[s.role].fix || MD_ROLE[s.role].fixK ? s.role : MD_ROLE[s.role].key;
+  for (const ml of md.meals) for (const s of ml.slots) if (s.pick.length) (used[grp(s)] ||= new Set()).add(s.pick[0]);
+  for (const ml of md.meals) for (const s of ml.slots) {
+    if (s.pick.length || !s.ids.length) continue;
+    const u = used[grp(s)] ||= new Set(), pool = s.ids.slice(0, Math.max(1, s.nLiked || 3));
+    const id = pool.find(x => !u.has(x)) || pool[0]; s.pick = [id]; u.add(id); auto.push(s);
+  }
+  // depois troca, entre as que ela gosta, a opção que deixa o dia mais perto da meta (ovo no lanche e no café
+  // passava da gordura; iogurte resolvia), com um custo pequeno por repetir o mesmo alimento
+  const score = () => {
+    const t = md.meals.reduce((a, ml) => addM(a, mdMealTot(ml)), ZERO), seen = {};
+    let rp = 0; for (const ml of md.meals) for (const x of ml.slots) if (x.pick.length && x.q && !MD_ROLE[x.role].fix) { const k = x.pick[0]; if (seen[k]) rp += 12; seen[k] = 1; }
+    return Math.abs(t.p - md.T.P) * 8 + Math.abs(t.c - md.T.C) * 4 + Math.abs(t.g - md.T.G) * 9 + rp;
+  };
+  mdFit(md);
+  for (let pass = 0; pass < 2; pass++) for (const s of auto) {
+    const pool = s.ids.slice(0, s.nLiked || 3).slice(0, 6); let best = s.pick[0], be = score();
+    for (const id of pool) { if (id === best) continue; s.pick = [id]; mdFit(md); const e = score(); if (e < be - 1) { be = e; best = id; } }
+    s.pick = [best]; mdFit(md);
+  }
+}
+function mdUse(v) {
+  const md = sheetCtx.md; if (!md) return;
+  const out = {}, cfg = md.meals.map(ml => ml.m);
+  for (const ml of md.meals) out[ml.m.id] = ml.slots.filter(s => s.pick.length && s.q > 0).map((s, i) => ({id: `${ml.m.id}-g${i}`, opts: s.pick.map((id, j) => ({f: id, q: j ? mdEq(id, s) : s.q})).filter(o => o.q > 0)}));
+  if (!Object.values(out).some(a => a.length)) { toast('Escolha pelo menos um alimento'); return; }
+  const t0 = todayISO(), day = v === 'dia', from = day ? t0 : md.from || t0;
+  const nv = {id: 'p' + uid(), from, name: (day ? 'Meu dia ' : 'Minhas refeições ') + shortDate(from), u: now(), meals: out, mealsCfg: cfg, gen: {k: md.T.k, p: md.T.P, c: md.T.C, g: md.T.G, tdee: Math.round(md.T.tdee), prio: md.prio, rep: md.rep}, ...(day ? {day: 1} : {})};
+  // só hoje: amanhã volta o que valia antes (se não houver outra versão marcada para depois)
+  if (day) {
+    const prev = planFor(t0), t1 = addDays(t0, 1);
+    if (prev && !allPlans().some(x => (x.from || '') > t0)) {
+      const back = JSON.parse(JSON.stringify(prev)); back.id = 'p' + uid(); back.from = t1; back.u = now();
+      if (prev === S.plan) back.mealsCfg = JSON.parse(JSON.stringify(S.settings.meals));
+      (S.planVers ||= []).push(back);
+    }
+  }
+  (S.planVers ||= []).push(nv); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = nv.id; save(); closeSheet(); render();
+  toast(day ? 'Seu dia está em Dieta › Diário. Amanhã volta o de antes.' : 'Suas refeições valem todo dia (Dieta › Plano)');
+}
 const planEdit = {};
 // custo do plano: dia, mês e suplementos (só com preços ligados)
 const costTxt = (id, q) => { const c = pricesOn() ? costOf(id, q) : null; return c != null ? ' · ' + fmtR(c) : ''; };
@@ -3354,9 +3561,9 @@ function renderPlan() {
       ${isGenPlan(P) ? '<div class="small muted gen-note">Sugestão calculada pelo app, sem avaliação de nutricionista ou médico. Não trata doença nem substitui consulta.</div>' : ''}
       ${planMicroHtml(P)}
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
-      <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
-    : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
-      <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Gerar meu plano</button></div>`}
+      <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Montar meu dia</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
+    : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Monte seu dia com o que você gosta, ou cadastre a dieta que você já segue.</div>
+      <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Montar meu dia</button></div>`}
     <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:8px"><summary>Data e nome desta versão</summary>
       <div class="grid2" style="margin-top:6px">
         <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
@@ -3818,6 +4025,8 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
   const kcalCap = f => (9 * f.g > 4 * Math.max(f.p, f.c) || (f.c > 70 && f.p < 3)) ? 200 : 350;
   const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || (allergyOn() && isDish(f)) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
+  // o que ela marcou que gosta vem primeiro (Gian 23/12: as opções do gosto dela)
+  for (const k of (S.settings.gen || {}).likes || []) for (const n of LIKE_MAP[k] || []) { const f = mdF(n); if (f) pushAdd(f, 1.2, COMP_MAX[n] || 200); }
   for (const id of recent) { const f = food(id); if (f) pushAdd(f, 1.5, COMP_MAX[f.n] || 200); }
   for (const n of [...COMP_PROT, ...COMP_CARB, ...COMP_FAT]) pushAdd(food('b:' + slug(n)), 1.8, COMP_MAX[n] || 200);
   const cands = [...adjC, ...addC];
@@ -4237,12 +4446,17 @@ function hubMacroHtml(date) {
   const nFull = opts.filter(o => o.full).length, nVis = cur.area === 'hoje' ? 1 : Math.min(3, nFull || opts.length);
   return `<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
     <button class="comp-h comp-tg" data-action="comp-toggle"><span class="hub-t">Sugestões do dia</span><b>${balTxt(cs.def)}</b> <span class="caret">${open ? '▴' : '▾'}</span></button>
-    ${open ? `
+    ${open ? `${faltaTxt(cs.def) ? `<div class="small comp-falta">${faltaTxt(cs.def)}</div>` : ''}
     ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span><small>${o.full ? '<b>✓ fecha o dia</b>' : 'fica ' + balTxt(o.left)} · ${signed(o.m.k)} kcal</small></button>`).join('')}
     <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
     <button class="linkish small" data-action="comp-skip">Agora não</button>${undoAdj}</div>` : ''}</div>`;
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
+// Gian 23/12: em palavras, o que falta para bater a meta ("Faltam 25 g de proteína e 30 g de carbo")
+function faltaTxt(def) {
+  const l = [['p', 'proteína'], ['c', 'carbo'], ['g', 'gordura']].filter(([m]) => def[m] >= STOL[m]).map(([m, n]) => `${fmt0(def[m])} g de ${n}`);
+  return l.length ? `Faltam ${l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0]}` : '';
+}
 // saldo dos 3 macros com sinal de quem comeu (def>0 = faltou → negativo)
 function balTxt(def) {
   return ['p', 'c', 'g'].map(m => { const d = -Math.round(def[m]), ok = Math.abs(d) < STOL[m]; return `${m.toUpperCase()} ${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}${ok ? ' ✓' : ''}`; }).join(' · ') + ' g' + (kcalLeft(def) >= 30 ? ` · +${fmt0(kcalLeft(def))} kcal (proteína a mais)` : '');
@@ -6165,6 +6379,24 @@ document.addEventListener('click', ev => {
     case 'plan-gen-no': setAvoid(el.dataset.f, 'd'); planGenBuild(); planGenPreview(); toast(`${food(el.dataset.f)?.n}: anotado que você não come`); break;
     case 'plan-gen-avoid': { const keep = {...sheetCtx}; avoidPicker('prev'); sheetCtx.keep = keep; break; }
     case 'plan-gen-use': planGenUse(); break;
+    case 'md-like': { const g = (S.settings.gen ||= {}), l = new Set(g.likes || []), k = el.dataset.k; l.has(k) ? l.delete(k) : l.add(k); g.likes = [...l]; S.settings.u = now(); save(); el.classList.toggle('on', l.has(k)); break; }
+    case 'md-likes-ok': case 'md-back-rep': mdRep(); break;
+    case 'md-back-likes': mdLikes(); break;
+    case 'md-rep': { const g = (S.settings.gen ||= {}); g.rep = el.dataset.v; S.settings.u = now(); save(); el.parentElement.querySelectorAll('.md-opt').forEach(b => b.classList.toggle('on', b === el)); break; }
+    case 'md-go': mdStart(el.dataset.mode); break;
+    case 'md-pick': {
+      const md = sheetCtx.md, s = md.meals[+el.dataset.mi].slots[+el.dataset.si], id = el.dataset.f, max = (MD_REP.find(x => x[0] === md.rep) || MD_REP[1])[3];
+      const i = s.pick.indexOf(id);
+      if (i >= 0) s.pick.splice(i, 1); else if (max === 1) s.pick = [id]; else if (s.pick.length < max) s.pick.push(id); else { toast(`Até ${max} opções`); break; }
+      mdFit(md); mdSheet(); break;
+    }
+    case 'md-more': { const s = sheetCtx.md.meals[+el.dataset.mi].slots[+el.dataset.si]; s.more = true; mdSheet(); break; }
+    case 'md-del': { const md = sheetCtx.md; md.meals[+el.dataset.mi].slots.splice(+el.dataset.si, 1); mdFit(md); mdSheet(); break; }
+    case 'md-add': { const md = sheetCtx.md; md.meals[+el.dataset.mi].slots.push(mdSlot(el.dataset.r, md.prio)); mdFit(md); mdSheet(); break; }
+    case 'md-auto': { const md = sheetCtx.md; mdAuto(md); mdFit(md); mdSheet(); break; }
+    case 'md-next': case 'md-prev': { const md = sheetCtx.md; md.idx = Math.max(0, Math.min(md.meals.length - 1, md.idx + (a === 'md-next' ? 1 : -1))); mdSheet(); $('#sheet-body').scrollTop = 0; break; }
+    case 'md-review': { const md = sheetCtx.md; md.mode = 'dia'; mdSheet(); $('#sheet-body').scrollTop = 0; break; }
+    case 'md-use': mdUse(el.dataset.v); break;
     case 'fix-ok': delete S.settings.fodGone; if (sheetCtx && sheetCtx.fix) { sheetCtx.onClose = sheetCtx.after || null; planFixApply(sheetCtx.fix); } break;
     case 'meta-ok': if (sheetCtx && sheetCtx.meta) { const sc = sheetCtx.meta, T = sheetCtx.T; sheetCtx.onClose = sheetCtx.after || null;
       planVersionEdit(`Ajustado em ${shortDate(todayISO())} (meta ${fmt0(T.k)} kcal)`, P => { const ids = new Set(); for (const x of sc.items) { const it = (P.meals[x.m.id] || []).find(y => y.id === x.it.id); if (!it) continue; const r = x.q / it.opts[0].q; it.opts = it.opts.map((o, j) => ({...o, q: j ? (o.q * r >= 20 ? Math.round(o.q * r / 5) * 5 : Math.round(o.q * r)) : x.q})); ids.add(it.id); } if (P.gen) Object.assign(P.gen, {k: T.k, p: T.P, c: T.C, g: T.G, tdee: Math.round(T.tdee)}); return ids; }); }
