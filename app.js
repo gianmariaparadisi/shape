@@ -112,7 +112,8 @@ for (const [n, grp, k, p, c, g] of (window.TACO_FOODS || [])) {
 }
 const food = id => (S.foods[id] && !S.foods[id].del ? S.foods[id] : null) || BASE[id] || null;
 const allFoods = () => {
-  const out = {...BASE};
+  const out = {};
+  for (const id in BASE) if (!BASE[id].hide) out[id] = BASE[id];
   for (const [id, f] of Object.entries(S.foods)) { if (f.del) delete out[id]; else out[id] = f; }
   return Object.values(out).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
 };
@@ -1150,7 +1151,7 @@ function pickFood(title, onPick, opts = {}) {
     if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
     const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1224,6 +1225,8 @@ function newFoodForm(prefill = {}, onSaved) {
       <div class="field"><label for="nf-u">1 porção tem (g) <span class="muted">opcional</span></label><input class="input" id="nf-u" inputmode="decimal" value="${v('u')}"></div>
       <div class="field"><label for="nf-un">Nome da porção</label><input class="input" id="nf-un" value="${esc(v('un'))}" placeholder="unidade, fatia…"></div>
     </div>
+    ${prefill.id && !String(prefill.id).startsWith('c:') ? '' : acct() && !acct().out ? `<label class="row share-row"><input type="checkbox" id="nf-share" ${!prefill.id || prefill.share || prefill.pub ? 'checked' : ''}><span>Compartilhar com todos que usam o Shape<br><span class="small muted">Aparece na busca de todo mundo. As calorias precisam bater com proteína, carbo e gordura.</span></span></label>`
+      : `<div class="small muted" style="margin-top:12px">Para compartilhar este alimento com todos que usam o Shape, <button class="linkish small" data-action="acct-open">entre na sua conta</button>.</div>`}
     <div class="row" style="margin-top:14px">
       ${prefill.id ? `<button class="btn danger" data-action="delete-food" data-id="${esc(prefill.id)}">${BASE[prefill.id] ? 'Restaurar original' : 'Excluir'}</button>` : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
       <div class="spacer"></div><button class="btn primary" data-action="save-food">Salvar</button></div>`);
@@ -1466,11 +1469,13 @@ function saveFoodFromForm() {
   let k = num($('#nf-k').value);
   if (!n) { toast('Dê um nome ao alimento'); return; }
   if (k == null) k = p * 4 + c * 4 + g * 9;
-  const id = sheetCtx.editingId || 'c:' + uid();
-  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now()};
+  const id = sheetCtx.editingId || 'c:' + uid(), old = S.foods[id] || {}, sh = $('#nf-share');
+  const share = sh ? +sh.checked : old.share || 0;
+  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
   save();
-  const cb = sheetCtx.onFoodSaved;
-  toast('Alimento salvo');
+  const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k)});
+  if (share && (acct() || {}).uid) acctSync().catch(() => {});
+  toast(share && !fits ? 'Salvo só para você: as calorias não batem com proteína, carbo e gordura' : share ? 'Alimento salvo e compartilhado' : 'Alimento salvo');
   if (cb) cb(id); else { closeSheet(); render(); }
 }
 
@@ -3410,7 +3415,7 @@ function renderFoods() {
     const t = norm(foodFilter.trim());
     const all = allFoods(), list = t.length < 2 ? all.filter(f => !f.base) : all.filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w)));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
-    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li data-action="edit-food" data-id="${esc(f.id)}"><span class="nm">${esc(f.n)}${f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
+    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li data-action="edit-food" data-id="${esc(f.id)}"><span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
   };
   $('#foods-q').addEventListener('input', e => { foodFilter = e.target.value; draw(); });
   draw();
@@ -3479,7 +3484,7 @@ function renderSettings() {
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 87 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 88 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3756,6 +3761,7 @@ function acctSync(opt = {}) {
       if (changed) { save(); clearTimeout(acctTimer); acctTimer = null; if (!document.getElementById('guide')) render(); }
       // aparelho ainda na tela de boas-vindas: só traz da conta, não grava nada
       if (!S.settings.owner) return {changed, had, pushed: 0};
+      if (tries === 0) await commPush(a).catch(() => {});
       const loc = acctParts(), writes = [];
       if (loc.base.length > 1000000) throw new Error('dados grandes demais para a conta');
       for (const [k, json] of Object.entries(loc)) {
@@ -3849,6 +3855,70 @@ const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Dat
 const acctAskCard = () => !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
   <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar com Google ou e-mail, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
+
+/* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
+   Firestore alimentos/<id>: {n, p, c, g, k, u, un, by (uid de quem criou), at (hora do servidor), del}. Qualquer
+   pessoa lê; só quem está logado cria; só o autor (ou quem está em config/admins) muda ou tira (regras no console).
+   Aqui fica uma cópia (localStorage 'shape-comunidade') e só vem o que mudou desde a última vez. Na busca entram
+   como alimentos da base (id 'm:<id>'): quem corrige um deles fica com a própria versão, como nos da TACO. */
+const COMM_KEY = 'shape-comunidade';
+function commCache() { try { return JSON.parse(localStorage.getItem(COMM_KEY)) || {t: '', f: {}}; } catch { return {t: '', f: {}}; } }
+// põe na base os da comunidade; os que eu mesmo publiquei já aparecem como meus
+function commApply(cc = commCache()) {
+  const mine = new Set(Object.values(S.foods).map(f => f.pub).filter(Boolean));
+  for (const [id, d] of Object.entries(cc.f || {})) {
+    if (!d || !d.n) continue;
+    BASE['m:' + id] = {id: 'm:' + id, n: d.n, k: +d.k || 0, p: +d.p || 0, c: +d.c || 0, g: +d.g || 0, u: +d.u || null, un: d.un || '', base: true, comm: true, by: d.by, hide: !!d.del || mine.has(id)};
+  }
+}
+// as contas batem o bastante para mostrar para todo mundo?
+const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && Math.abs(d.k - 4 * d.p - 4 * d.c - 9 * d.g) <= Math.max(18, d.k * 0.15);
+const fsVal = x => !x ? null : 'stringValue' in x ? x.stringValue : 'integerValue' in x ? +x.integerValue : 'doubleValue' in x ? x.doubleValue : 'booleanValue' in x ? x.booleanValue : 'timestampValue' in x ? x.timestampValue : null;
+var commBusy = null;
+// busca o que mudou desde a última vez (não precisa de conta)
+function commPull() {
+  if (commBusy) return commBusy;
+  commBusy = (async () => {
+    const cc = commCache();
+    const q = {structuredQuery: {from: [{collectionId: 'alimentos'}], orderBy: [{field: {fieldPath: 'at'}, direction: 'ASCENDING'}], limit: 1000,
+      ...(cc.t ? {where: {fieldFilter: {field: {fieldPath: 'at'}, op: 'GREATER_THAN_OR_EQUAL', value: {timestampValue: cc.t}}}} : {})}};
+    const r = await fetch(`https://firestore.googleapis.com/v1/${FS_DOCS}:runQuery?key=${FB.key}`, {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(q)});
+    if (!r.ok) throw new Error('erro ' + r.status);
+    let n = 0, t = cc.t ? Date.parse(cc.t) : 0;
+    for (const x of await r.json()) {
+      const d = x.document; if (!d) continue;
+      const o = {}; for (const [k, v] of Object.entries(d.fields || {})) o[k] = fsVal(v);
+      cc.f[d.name.split('/').pop()] = o; n++;
+      const at = Date.parse(o.at); if (at > t) t = at;
+    }
+    if (t) cc.t = new Date(t).toISOString();
+    cc.last = Date.now();
+    localStorage.setItem(COMM_KEY, JSON.stringify(cc));
+    commApply(cc);
+    return n;
+  })().finally(() => { commBusy = null; });
+  return commBusy;
+}
+const commStale = () => Date.now() - (commCache().last || 0) > 3600e3;
+const commId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('');
+// publica (ou atualiza, ou tira) os meus alimentos marcados para compartilhar. Roda dentro da sincronização da conta.
+async function commPush(a) {
+  let changed = false;
+  for (const f of Object.values(S.foods)) {
+    if (!f.pub && (!f.share || f.del)) continue;
+    if (f.pub && (f.pubU || 0) >= (f.u_ || 0)) continue;
+    const on = !!f.share && !f.del, d = {n: String(f.n || '').trim().slice(0, 80), p: +f.p || 0, c: +f.c || 0, g: +f.g || 0, k: +f.k || 0, u: +f.u || 0, un: String(f.un || '').slice(0, 30)};
+    if (on && !commOk(d)) { if (!f.pub) { f.share = 0; changed = true; continue; } }
+    const id = f.pub || commId(), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !commOk(d)}};
+    if (on && commOk(d)) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
+    const w = {update: {name: `${FS_DOCS}/alimentos/${id}`, fields}, updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}],
+      ...(f.pub ? {updateMask: {fieldPaths: Object.keys(fields)}, currentDocument: {exists: true}} : {currentDocument: {exists: false}})};
+    try { await fsReq(':commit', {method: 'POST', body: {writes: [w]}}); }
+    catch (e) { if (e.status === 403 || e.status === 400) { f.share = 0; changed = true; } continue; }
+    f.pub = id; f.u_ = now(); f.pubU = f.u_; changed = true;
+  }
+  if (changed) { carryMemo = {}; try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} commApply(); }
+}
 
 /* ---------- toast ---------- */
 let toastTimer;
@@ -4101,7 +4171,8 @@ document.addEventListener('click', ev => {
     case 'scan-back': { const s = scan, pre = s ? s.prefill : {}, cb = s && s.onSaved; stopScan(); newFoodForm(pre || {}, cb); break; }
     case 'delete-food': {
       const id = el.dataset.id;
-      if (BASE[id]) delete S.foods[id]; else S.foods[id] = {id, del: true, u_: now()};
+      if (BASE[id]) delete S.foods[id]; else S.foods[id] = {id, del: true, u_: now(), ...(S.foods[id]?.pub ? {pub: S.foods[id].pub, pubU: S.foods[id].pubU} : {})};
+      if (S.foods[id]?.pub && (acct() || {}).uid) acctSync().catch(() => {});
       save(); closeSheet(); render(); toast(BASE[id] ? 'Valores originais restaurados' : 'Alimento excluído');
       break;
     }
@@ -4427,9 +4498,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 S.plan.id = S.plan.id || 'p0';
+commApply();
 rotatePlans();
 applyTheme();
 render();
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acct()) acctSync().catch(() => {});
+if (commStale()) commPull().catch(() => {});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && commStale()) commPull().catch(() => {}); });
 })();
