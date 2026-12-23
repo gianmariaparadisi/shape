@@ -2556,6 +2556,8 @@ function carryDelta(date) {
   const plan = planDayTotal(date), out = {p: 0, c: 0, g: 0};
   for (let i = 1; i <= CARRY_DAYS; i++) {
     const d = addDays(date, -i); if (d < from) break;
+    // hoje (ou um dia adiante já planejado) ainda não acabou: conta como se fosse seguir o plano
+    if (d >= todayISO()) continue;
     const v = dayDev(d);
     if (v.p > 0) { v.c += v.p / 2; v.g += v.p * 4 / 9 / 2; v.p = 0; } // proteína a mais não baixa a meta de P: as kcal saem metade do carbo, metade da gordura
     for (const m of ['p', 'c', 'g']) {
@@ -2666,10 +2668,12 @@ function startCut(date) {
 }
 const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day.meals[m.id] || []).length && !freeOf(day, m.id);
 function compState(date) {
-  if (date !== todayISO()) return null;
-  const day = getDay(date);
-  const nm = nowMinutes();
-  const meals = S.settings.meals, cut = startCut(date);
+  const t = todayISO();
+  if (date < t) return null;
+  // dia adiante (planejando): nenhuma refeição passou ainda
+  const day = getDay(date), fut = date > t;
+  const nm = fut ? -1 : nowMinutes();
+  const meals = S.settings.meals, cut = fut ? -1 : startCut(date);
   const past = meals.filter(m => mealTime(m) != null && nm > mealTime(m) + 60);
   const ca = carryDelta(date);
   if (past.some(m => freePending(freeOf(day, m.id)))) return null;
@@ -2703,7 +2707,8 @@ function compState(date) {
   for (const m of meals) if (!past.includes(m) && !remaining.includes(m)) for (const k of ['k', 'p', 'c', 'g']) ext[k] += own[m.id][k];
   const def = {...ext}; for (const m of remaining) for (const k of ['k', 'p', 'c', 'g']) def[k] += own[m.id][k];
   const cs = {def: protFloor(def), raw: def, ext, own, next: remaining[0] || null, remaining, open};
-  if (!remaining.length || shareOk(cs.def)) return null;
+  // sem refeição em aberto: não tem o que sugerir, mas o saldo aparece (antes dizia "fechando" mesmo fora)
+  if (shareOk(cs.def)) return null;
   return cs;
 }
 // Procura 1 ou 2 ajustes (adicionar alimento e/ou comer menos de um item do plano da próxima refeição)
@@ -3019,19 +3024,22 @@ const floorP = (d, kx) => { const raw = d.p + (kx || 0) / 4; return raw < 0 ? {.
 const shareOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < STOL[m]) && Math.abs(kcalLeft(d)) < 30;
 // central de sugestões do dia (topo do Diário e do Hoje)
 function hubHtml(date) {
-  if (date !== todayISO() || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
+  if (date < todayISO() || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
+  const fut = date > todayISO(), esteDia = fut ? 'Esse dia' : 'Hoje', prox = fut ? 'do dia seguinte' : 'de amanhã';
   const dd = S.days[date] || {}, cs = compState(date);
   const lv = liveAdj(date), nAdj = lv.adj.length + lv.extra.length;
   const undoAdj = nAdj ? `<button class="linkish small" data-action="unadj-all">Desfazer ${nAdj === 1 ? 'sugestão aceita' : `sugestões aceitas (${nAdj})`}</button>` : '';
   const okBadge = `<div class="daystat ok">✓ Plano do dia fechando${nAdj ? ` <span class="small">${undoAdj}</span>` : ''}</div>`;
   if (!cs) return okBadge;
   const short = m => esc(m.name.replace(/^.*·\s*/, ''));
+  const restTxt = S.settings.carry ? `O resto entra na meta ${prox}.` : `O resto fica no saldo ${fut ? 'desse dia' : 'de hoje'}. Com “Equilibrar entre dias” (Plano › Configurações), entraria na meta ${prox}.`;
+  if (!cs.next) return !dayHasFood(dd) ? '' : nearOk(cs.def) ? okBadge : `<div class="daystat done">${fut ? 'Todas as refeições desse dia já estão lançadas' : 'Não sobrou refeição para ajustar hoje'} · ${balTxt(cs.def)}<br><span class="small">${restTxt}${nAdj ? ` ${undoAdj}` : ''}</span></div>`;
   if (dd.hubOff && cs.next && dd.hubOff === cs.next.id) return `<div class="daystat warn">Sugestões pausadas até ${short(cs.next)} · ${balTxt(cs.def)} <button class="linkish small" data-action="comp-unskip">Mostrar</button></div>`;
   const opts = dayOpts(date, cs);
   compCache.day = opts;
   // nada mais resolve hoje (já comeu a mais e não sobra de onde tirar): para de sugerir. Com "Equilibrar entre dias"
   // ligado, o resto entra na meta de amanhã
-  if (!opts.length) return nearOk(cs.def) ? okBadge : `<div class="daystat done">Hoje já está ajustado o que dava · ${balTxt(cs.def)}<br><span class="small">${S.settings.carry ? 'O resto entra na meta de amanhã.' : 'O resto fica no saldo de hoje. Com “Equilibrar entre dias” (Plano › Configurações), entraria na meta de amanhã.'}${nAdj ? ` ${undoAdj}` : ''}</span></div>`;
+  if (!opts.length) return nearOk(cs.def) ? okBadge : `<div class="daystat done">${esteDia} já está ajustado o que dava · ${balTxt(cs.def)}<br><span class="small">${restTxt}${nAdj ? ` ${undoAdj}` : ''}</span></div>`;
   const open = compOpen.day ?? true, more = compMore.day;
   const itemTxt = it => it.c.kind === 'add' ? `+ ${esc(it.c.f.n)} <b>${fmt0(it.x)} g</b>` : `${it.x > 0 ? '↑' : '↓'} ${esc(it.c.f.n)} <b>${it.c.q + it.x ? fmt0(it.c.q + it.x) + ' g' : 'pular'}</b> <s class="muted">${fmt0(it.c.q)} g</s>`;
   // itens agrupados pela refeição onde entram
@@ -3836,7 +3844,7 @@ function renderSettings() {
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 92 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 93 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
@@ -4890,7 +4898,7 @@ let lastToday = todayISO();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && todayISO() !== lastToday) {
     if (cur.date === lastToday) cur.date = todayISO();
-    lastToday = todayISO();
+    lastToday = todayISO(); carryMemo = {}; compMemo = {};
     render();
   }
 });
