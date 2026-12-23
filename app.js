@@ -3778,7 +3778,9 @@ function microAdd(date, k, need, known, used) {
   const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
       return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
-    .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc).slice(0, 3);
+    .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc)
+    // um de cada (cenoura crua, cozida e baby contam como uma só)
+    .filter((x, i, A) => A.findIndex(y => norm(y.f.n).split(' ')[0] === norm(x.f.n).split(' ')[0]) === i).slice(0, 3);
   return opts.length ? {m, opts} : null;
 }
 function microHubHtml(date) {
