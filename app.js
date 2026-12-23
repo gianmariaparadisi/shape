@@ -79,6 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
+let ageFix = false, wiped = false; // idade: corrigir a data; dados apagados (nada mais é salvo)
 // primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
 try { S = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultState(); } catch { S = defaultState(); }
@@ -91,7 +92,7 @@ if (S.settings.gen && S.settings.gen.goal === 'r-1.2') S.settings.gen.goal = 'r-
 
 function save() {
   carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {};
-  if (S.demo) return; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
+  if (S.demo || wiped) return; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
   cloudSoon(); acctSoon(); natSoon();
@@ -105,7 +106,7 @@ for (const f of window.BASE_FOODS) {
 // Lanches e cheat meals (valores por porção → por 100 g), agrupados por família
 for (const f of (window.SNACK_FOODS || [])) {
   const id = 'b:' + slug(f.n), m = 100 / f.u, r = v => Math.round(v * m * 10) / 10;
-  if (!BASE[id]) BASE[id] = {id, n: f.n, k: r(f.k), p: r(f.p), c: r(f.c), g: r(f.g), u: f.u, un: f.un, base: true, fam: f.fam};
+  if (!BASE[id]) BASE[id] = {id, n: f.n, k: r(f.k), p: r(f.p), c: r(f.c), g: r(f.g), u: f.u, un: f.un, base: true, fam: f.fam, lan: true};
 }
 // IBGE (POF 2008-2009): preparações (cozido, frito, molho…) agrupadas por alimento
 for (const [n, fam, k, p, c, g] of (window.IBGE_FOODS || [])) {
@@ -1030,12 +1031,49 @@ function renderInstall() {
   ${stay}<div style="height:${point ? 90 : 24}px"></div>`;
 }
 
+/* ---------- idade (Gian 23/12): só maiores de 18 ----------
+   Quem começa responde a data de nascimento antes de tudo. Quem já usa e não tem a data salva vê só essa pergunta
+   (nada muda no que já registrou). Menor de 18 vê o app fechado, com exportar e apagar os dados. */
+function renderBorn() {
+  document.body.classList.add('welcome');
+  const g = S.settings.gen || {}, old = S.settings.wiz == null;
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">${old ? 'Falta uma coisa' : 'Antes de começar'}</div><h1>Sua data de nascimento</h1><div class="muted">${MSG_AGE}</div></div>
+  <section class="card">
+    <div class="field"><label for="ag-born">Nascimento${!g.born && g.age ? ` <span class="muted">(antes: ${g.age} anos)</span>` : ''}</label><input class="input" id="ag-born" type="date" max="${todayISO()}" value="${bornOk(g) ? g.born : ''}"></div>
+    ${old ? '<div class="small muted" style="margin-top:6px">Nada do que você já registrou muda.</div>' : ''}
+    <button class="btn primary wide" style="margin-top:12px" data-action="age-ok">Continuar</button>
+  </section>`;
+}
+function renderMinor() {
+  document.body.classList.add('welcome');
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Shape Up</div><h1>Só para maiores de 18 anos</h1><div class="muted">${MSG_AGE} Por isso, ele fica fechado neste aparelho.</div></div>
+  <section class="card"><h2>Seus dados</h2>
+    <div class="small muted" style="margin-bottom:10px">Você pode guardar uma cópia ou apagar tudo o que está aqui${acct() ? ' e na sua conta' : ''}.</div>
+    <button class="btn soft wide" data-action="export">Exportar meus dados</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="age-del">Apagar meus dados</button>
+  </section>
+  <button class="linkish small" data-action="age-fix" style="margin:4px 6px">Corrigir a data de nascimento</button>`;
+}
+// apaga o aparelho e, com conta, as partes da conta; depois volta para as boas-vindas
+async function wipeAll() {
+  const a = acct();
+  if (a && !a.out) {
+    try {
+      const rem = await acctGet(a), writes = Object.keys(rem).map(k => ({delete: `${FS_DOCS}/users/${a.uid}/parts/${k}`}));
+      if (writes.length) await fsReq(':commit', {method: 'POST', body: {writes}});
+    } catch (e) { toast('Não consegui apagar da conta: ' + errTxt(e) + '. Tente de novo.'); return; }
+  }
+  wiped = true; clearTimeout(acctTimer); setAcct(null); setCloud(null);
+  localStorage.removeItem(STORE_KEY); localStorage.removeItem('shape-conta-ask');
+  location.reload();
+}
+
 /* ---------- primeira vez: passo a passo ---------- */
 function wizSteps() {
   // treino antes da dieta: o gasto e o horário do treino entram no plano alimentar
   const st = ['about', 'mods'];
   if (mod('gym') || mod('cardio')) st.push('train');
-  if (mod('diet')) st.push('restr', 'diet', 'carry', 'price');
+  if (mod('diet')) st.push('restr', 'diet', ...(diaryOnly() ? [] : ['carry']), 'price');
   if (mod('water')) st.push('water');
   if (mod('supps')) st.push('supps');
   return [...st, 'done'];
@@ -1133,6 +1171,8 @@ function render0() {
   document.body.classList.toggle('browser', !isStandalone());
   if (forceInstall() && !isStandalone()) return renderInstall();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
+  // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
+  { const ag = ageGate(); if (ag === 'minor' && !ageFix) return renderMinor(); if (ag) return renderBorn(); }
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
@@ -1202,13 +1242,22 @@ const allPlans = () => [S.plan, ...(S.planVers || [])].sort((a, b) => (a.from ||
 const SQ_MSG = 'Sua dieta foi feita para o seu caso, então o Shape Up não vai sugerir mudanças nela. Use o diário normalmente. Para trocar um alimento, fale com quem passou a dieta.';
 const isMinor = () => { const g = S.settings.gen || {}; return bornOk(g) && ageOf(g) < 18; };
 function sugState(date) {
-  if (isMinor()) return 'off';
-  const P = planFor(date); if (!P) return 'on';
-  if (P.sugOff) return 'off';
+  if (isMinor() || diaryOnly()) return 'off';
+  const P = planFor(date);
+  if (P && P.sugOff) return 'off';
+  // as perguntas de saúde valem também antes das sugestões (respondidas no cartão do topo de Hoje e do Diário)
+  if (hqState('d') === '') return 'hq';
+  if (!P) return 'on';
   if (P.sugAsk || isGenPlan(P) || !Object.values(P.meals || {}).some(a => a && a.length)) return 'on';
   return 'ask';
 }
-const sugOff = date => sugState(date || cur.date || todayISO()) === 'off';
+const sugOff = date => { const s = sugState(date || cur.date || todayISO()); return s === 'off' || s === 'hq'; };
+function hqCardHtml() {
+  return `<section class="card sq-card"><b>Antes das sugestões: alguma destas situações vale para você?</b>
+    <ul class="hq-l">${HQ.d.q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="row" style="gap:8px"><button class="btn soft wide" data-action="hq-card" data-v="sim">Sim, alguma delas</button><button class="btn soft wide" data-action="hq-card" data-v="nao">Nenhuma delas</button></div>
+    <div class="small muted" style="margin-top:8px">O app guarda só a resposta, nunca qual situação.</div></section>`;
+}
 function sqHtml(cls = 'card') {
   const g = S.settings.gen || {}, need = !bornOk(g) || !g.sex;
   return `<section class="${cls} sq-card"><b>Esta dieta foi feita para tratar alguma doença?</b>
@@ -1359,7 +1408,7 @@ function mealCardHtml(date, m, forceOpen) {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           <div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
-            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : ''}</b>
+            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}</b>
             <div class="food-q">${fmt0(aq)} g${adjd ? ` <s>${fmt0(it.opts[oi].q)}</s> <button class="adj" data-action="unadj" data-item="${it.id}">ajustado · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
@@ -1547,7 +1596,7 @@ function pickFood(title, onPick, opts = {}) {
   const draw = () => {
     const t = norm(q.value.trim());
     let list;
-    if (!t) list = sheetCtx.sub ? topSwaps(sheetCtx.ref, sheetCtx.sub) : recentFoods().length ? recentFoods() : allFoods();
+    if (!t) list = sheetCtx.sub ? (diaryOnly() ? [] : topSwaps(sheetCtx.ref, sheetCtx.sub)) : recentFoods().length ? recentFoods() : allFoods();
     else {
       const words = t.split(/\s+/);
       list = allFoods().filter(f => words.every(w => norm(f.n).includes(w)))
@@ -1562,7 +1611,7 @@ function pickFood(title, onPick, opts = {}) {
     const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id) || algTag(f)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1595,7 +1644,7 @@ function quantityStep(foodId, initialQ) {
   const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
-    ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : ''}
+    ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : algWarn(f) ? `<div class="small avoid-note">Verifique os alérgenos: o app não conhece a receita nem o rótulo deste alimento.</div>` : ''}
     <div class="field" style="margin-top:12px"><label for="qty">Quantidade (g)</label>
       <input class="input" id="qty" inputmode="decimal" value="${q0}"></div>
     ${f.u ? `<div class="unit-btns">${[0.5, 1, 2, 3].map(n => `<button class="btn sm" data-action="set-qty" data-q="${f.u * n}">${n.toLocaleString('pt-BR')} ${esc(f.un || 'porção')}</button>`).join('')}</div>` : ''}
@@ -2127,11 +2176,13 @@ const TAG_RX = {
   boi: /^(patinho|alcatra|carne(?! de (soja|frango|porco|peixe))|bife(?! de (frango|soja))|file mignon|contra ?file|coxao|maminha|picanha|musculo|acem|fraldinha|cupim|costela(?! suina)|lagarto|miolo|paleta|hamburguer(?! (de )?(soja|frango|vegetal|peixe))|almondega|figado(?! de galinha)|cordeiro|cabrito|steak|rosbife|cozido de carne)/,
   frango: /^(peito de frango|frango|sobrecoxa|coxa|asa\b|file de frango|peru\b|chester|pato|figado de galinha|galinha|peito de peru|nuggets?)/,
   porco: /^(lombo|pernil|porco|bisteca|costela suina|bacon|presunto|apresuntado|linguica|salame|mortadela|salsicha|copa\b|toucinho|torresmo|panceta|lombo canadense|pastrami|blanquet)/,
-  frutos_mar: /^(camarao|lula|polvo|marisco|mexilhao|ostra|siri|caranguejo|lagosta|vieira|kani|surimi|frutos do mar)/,
-  ovo: /^(ovo|ovos|clara|gema|omelete|crepioca|maionese|quindim|pao de lo|fios de ovos)/,
-  leite: /^(leite(?! de (coco|soja|amendoa|aveia|castanha|arroz))|iogurte(?! (de soja|vegetal|vegano))|queijo(?! (vegano|vegetal))|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mu(c|ss|s)arela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh|manteiga(?! de (amendoim|cacau))|ghee|whey|caseina|chocolate ao leite|doce de leite|leite condensado|sorvete|pao de queijo|chantilly|brigadeiro|pudim|strogonoff|lasanha|pizza)/,
+  frutos_mar: /^(camarao|lula|polvo|marisco|mexilhao|ostra|siri|caranguejo|lagosta|vieira|kani|surimi|frutos do mar)|camarao|paella|frutos do mar|mariscos?\b|lagosta|caranguejo|\bsiri\b|mexilh|\bostras?\b|\blulas?\b|\bpolvo\b|\bkani\b/,
+  // prato com peixe no meio do nome (Gian 23/12: o nome do prato não diz tudo)
+  peixe: /de (peixe|bacalhau|atum|salmao|sardinha|tilapia|merluza|pescada)\b|moqueca|sushi|sashimi|temaki|niguiri|uramaki|hot roll/,
+  ovo: /^(ovo|ovos|clara|gema|omelete|crepioca|maionese|quindim|pao de lo|fios de ovos)|maionese|empanad|milanesa|parmegiana|carbonara|quiche|souffle|sufle|pudim|omelete|panqueca|\bbolo\b|com ovos?\b|de ovos?\b/,
+  leite: /^(leite(?! de (coco|soja|amendoa|aveia|castanha|arroz))|iogurte(?! (de soja|vegetal|vegano))|queijo(?! (vegano|vegetal))|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mu(c|ss|s)arela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh|manteiga(?! de (amendoim|cacau))|ghee|whey|caseina|chocolate ao leite|doce de leite|leite condensado|sorvete|pao de queijo|chantilly|brigadeiro|pudim|e?strog[ao]n(of|ov)+e?|lasanha|pizza|parmegiana|escondidinho|fricass|carbonara|quiche|empada|empadao|mousse|bolo|panqueca|molho branco|bechamel|gratinad)|parmegiana|gratinad|bechamel|molho branco|com queijo|de queijo|ao leite|com leite|e?strog[ao]n(of|ov)+e?|escondidinho|fricass/,
   lactose_free: /(zero|sem|0%) lactose|lactose free|whey protein isolado/,
-  gluten: /^(pao(?! de queijo)|torrada|macarrao(?! de arroz)|massa(?! de (mandioca|tapioca))|espaguete|talharim|penne|lasanha|nhoque|biscoito(?! de (arroz|polvilho))|bolacha(?! de arroz)|cream cracker|wrap|rap ?10|tortilha(?! de milho)|pizza|bolo|torta|croissant|cookie|wafer|panqueca|crepe|empanad|milanesa|kibe|quibe|esfiha|coxinha|pastel|sanduiche|cerveja|seitan|cevada|centeio|trigo|farinha de trigo|farelo de trigo|cuscuz marroquino|granola|aveia|farelo de aveia|cereal|sucrilhos|barra de cereal|bisnaguinha|nuggets?|hamburguer de lanchonete|strogonoff)/,
+  gluten: /^(pao(?! de queijo)|torrada|macarrao(?! de arroz)|massa(?! de (mandioca|tapioca))|espaguete|talharim|penne|lasanha|nhoque|biscoito(?! de (arroz|polvilho))|bolacha(?! de arroz)|cream cracker|wrap|rap ?10|tortilha(?! de milho)|pizza|bolo|torta|croissant|cookie|wafer|panqueca|crepe|empanad|milanesa|kibe|quibe|esfiha|coxinha|pastel|sanduiche|cerveja|seitan|cevada|centeio|trigo|farinha de trigo|farelo de trigo|cuscuz marroquino|granola|aveia|farelo de aveia|cereal|sucrilhos|barra de cereal|bisnaguinha|nuggets?|hamburguer de lanchonete|e?strog[ao]n(of|ov)+e?|parmegiana|quiche|empada|empadao|torta|bechamel|molho branco)|empanad|milanesa|parmegiana|a dore\b|farinha de trigo|com farinha|e?strog[ao]n(of|ov)+e?|lasanha|nhoque|panqueca|pastel|coxinha|esfiha|\bkibe|\bquibe/,
   gluten_free: /sem gluten|gluten free/,
   soja: /^(soja|tofu|edamame|proteina (texturizada|de soja|isolada de soja)|pts\b|leite de soja|iogurte de soja|molho shoyu|shoyu|missô|misso)|texturizada de soja/,
   amendoim: /^(amendoim|pasta de amendoim|pacoca|pe de moleque|manteiga de amendoim)/,
@@ -2191,6 +2242,31 @@ function avoidWhy(id) {
   for (const k of restrOn()) if ((RESTR_MAP[k] || []).some(x => t.has(x)) || (ALLERGY.has(k) && t.has('desconhecido'))) { const l = RESTR.flatMap(([, l]) => l).find(x => x[0] === k); return l ? l[1].replace(/ \(.*\)$/, '').toLowerCase() : 'restrição'; }
   return '';
 }
+/* ---------- alérgenos (Gian 23/12: "o app não conhece a receita; para todo mundo que marcar alergia, avisar") ----------
+   Quem marca algum ingrediente a evitar (menos "Menos sal") vê "verifique os alérgenos" em todo alimento que não é
+   in natura: prato, produto pronto, de marca, de outra pessoa ou criado pela própria pessoa. Na dúvida, avisa. */
+const allergyOn = () => restrOn().some(k => ALLERGY.has(k));
+// prato ou preparação com vários ingredientes: além do aviso, não entra nas sugestões de quem marcou ingrediente
+const DISH_RX = /e?strog[ao]n(of|ov)+e?|lasanha|pizza|feijoada|escondidinho|moqueca|\bbobo\b|paella|risot|fricass|carbonara|bolonhesa|parmegiana|milanesa|empanad|\btorta|quiche|empada|pastel|coxinha|esfiha|esfirra|\bkibe|\bquibe|croquete|bolinho|sanduiche|hamburguer|nuggets?|panqueca|farofa|\btutu\b|tropeiro|baiao|vatapa|acaraje|caruru(?!,? cru)|yakisoba|sushi|temaki|maionese|molho|souffle|sufle|gratinad|recheado|ensopad|cozido de|\bsopa\b|\bcaldo\b|creme de (?!leite)|\bpure\b|mousse|pudim|\bbolo\b|salpicao|arroz.doce|^arroz (a|de|com) |a baiana|gemada|cafe da manha|almondega|steak|\brole\b|salada de (batata|maionese|macarrao)|cuscuz paulista|virado|picadinho|galinhada|carreteiro|nhoque|canelone|ravioli|capeletti|macarronada|omelete|crepioca|\bcom\b(?! (casca|pele|osso|sal\b|gordura|semente))/;
+const isDish = f => !!f && (!!f.lan || f.grp === 'Alimentos preparados' || DISH_RX.test(norm(f.n)));
+// in natura (ou só cozido, assado, grelhado): fruta, legume, verdura, carne, peixe, ovo, feijão e afins, arroz,
+// batata, castanha, e poucos outros pelo nome. Pão, queijo, conserva, pó, embutido, doce: avisa
+const NAT_CAT = new Set(['fruta', 'vegetal', 'carne', 'peixe', 'ovo', 'leguminosa', 'amido', 'oleaginosa']);
+const NAT_RX = /^(leite( de (vaca|cabra))?( (integral|desnatado|semidesnatado|uht|pasteurizado))*$|agua de coco|coco agua de|iogurte natural|coalhada\b|azeite|oleo de|manteiga(?! de)|ghee|aveia|farelo de aveia|quinoa|chia|linhaca|agua\b|cafe\b(?!.*(soluvel|com|capuccino))|cha\b)/;
+const PROC_RX = /conserva|enlatad|tonica|batata (palha|palito|chips|smiles)|em oleo\b|uva passa|^passa\b|tomate seco|ovomaltine|pascoa|em pasta|\bvegetal\b|carne de soja|cuscuz(?! de milho)|caramelizad|amanteigad|apimentad|\bdiet\b|\blight\b|japones|crocante|confeitad|cobert|arroz.doce|\blata\b|calda|cristalizad|em barra|(^|, )doce\b(?!, (cozida|crua|assada))|doce (de|em)\b|geleia|extrato|industrializad|instantane|pronto|temperad|defumad|desidratad|texturizada|\btofu|homus|hummus|tahine|tahini|pasta de|creme de|mix de|ralado|kani|surimi|macarrao|massa\b|espaguete|talharim|penne|biscoito|bolacha|\bpao\b|torrada|cereal|granola|barra|whey|proteina|\bpo\b|em po|margarina|creme vegetal|achocolatado|refrigerante|suco (?!natural)|\bnectar\b|energetico|isotonico|bebida/;
+function inNatura(f) {
+  if (!f || !/^b:/.test(f.id || '') || f.lan || isDish(f)) return false;
+  if (['Miscelâneas', 'Outros alimentos industrializados', 'Produtos açucarados', 'Alimentos preparados'].includes(f.grp)) return false;
+  const n = norm(f.n).replace(/,/g, '').replace(/fruta-pao/, 'fruta'), c = foodCat(f);
+  if (PROC_RX.test(n)) return false;
+  // cereais e farinhas: só o grão (arroz, milho, aveia, quinoa); mistura, mingau e farinha avisam
+  if (c === 'amido' && (/mistura|infantil|mingau|curau|farinha|amido|fecula|polvilho|pre-cozid|flocos|puba|pamonha/.test(n) || f.grp === 'Cereais e derivados' && !/^(arroz|milho verde|milho|canjica|aveia|quinoa)\b/.test(n))) return false;
+  return NAT_CAT.has(c) || NAT_RX.test(n);
+}
+const algWarn = f => !!f && allergyOn() && !inNatura(f) && !avoided(f.id);
+const ALG_TAG = '<span class="swap-tag why">verifique os alérgenos</span>';
+const algTag = f => algWarn(f) ? ALG_TAG : '';
+const ALG_NOTE = 'O app não conhece a receita de cada prato. Se você tem alergia, verifique sempre os ingredientes e o preparo.';
 /* ---------- restrição marcada ou retirada: o plano se ajusta (Gian 23/12) ----------
    Se o principal de algum item do plano que vale hoje muda, aparece o que muda para aceitar. Aceito, vira um plano
    novo a partir de hoje, com nome novo (os dias anteriores ficam com o de antes). Sem nada a mudar, não avisa.
@@ -2375,8 +2451,8 @@ function prefsSheet() {
     <div class="small muted av-lab" style="margin-top:12px">Restrições e não gosto por alimento</div>
     <div id="av-cur-pf">${avoidChips(true)}</div><button class="linkish" data-action="avoid-add-pf">+ Adicionar</button>
     <h3>Como o app ajusta o dia</h3>
-    <label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
-      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Proteína é piso.</span></span></label>
+    ${diaryOnly() ? '' : `<label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
+      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Proteína é piso.</span></span></label>`}
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
       <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
@@ -2472,7 +2548,7 @@ function fixMark() {
 function fixSoon(ms = 1600, startup = false) {
   clearTimeout(fixTimer);
   fixTimer = setTimeout(() => {
-    if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner) return;
+    if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner || ageGate()) return;
     const prev = startup ? null : fixPrev; fixPrev = null;
     const fx = planFixes(), sg = fixSig(fx);
     if (!fx.length && S.settings.fodGone) { delete S.settings.fodGone; save(); }
@@ -2481,7 +2557,7 @@ function fixSoon(ms = 1600, startup = false) {
 }
 function restrChips() {
   const on = new Set(restrOn());
-  return RESTR.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:8px">${lab}</div><div class="chips restr">${list.map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="restr-tog" data-k="${k}">${l}</button>`).join('')}</div>${lab === 'Ingredientes a evitar' ? '<div class="small muted" style="margin-top:4px">O filtro vai pelo nome do alimento. Confira sempre o rótulo.</div>' : ''}`).join('');
+  return RESTR.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:8px">${lab}</div><div class="chips restr">${list.map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="restr-tog" data-k="${k}">${l}</button>`).join('')}</div>${lab === 'Ingredientes a evitar' ? `<div class="small alg-note" style="margin-top:6px">${ALG_NOTE} O filtro vai pelo nome do alimento: confira sempre o rótulo.</div>` : ''}`).join('');
 }
 function setAvoid(fid, kind) { fixMark(); const a = avoidMap(); if (kind) a[fid] = kind; else delete a[fid]; S.settings.u = now(); compMemo = {}; save(); }
 function avoidChips(editable) {
@@ -2823,8 +2899,8 @@ const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || ageOf(g) > 10);
 // (cortes do Guia de vigilância alimentar e nutricional, Ministério da Saúde, 2022, p. 31 e 33)
 const HQ_V = 1, HQ_DAYS = 90;
 const HQ = {
-  d: {q: ['Tenho menos de 18 anos', 'Estou grávida, tentando engravidar ou amamentando', 'Tenho ou já tive transtorno alimentar', 'Tenho doença diagnosticada, como diabetes, pressão alta, doença celíaca, do coração, dos rins ou do fígado', 'Uso remédio contínuo para tratar uma doença (anticoncepcional não conta)', 'Fiz cirurgia bariátrica', 'Um profissional já me passou dieta por motivo de saúde'],
-    t: 'Sem plano automático', no: 'O Shape Up não monta plano nesses casos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.'},
+  d: {q: ['Estou grávida, tentando engravidar ou amamentando', 'Tenho ou já tive transtorno alimentar', 'Tenho doença diagnosticada, como diabetes, pressão alta, doença celíaca, do coração, dos rins ou do fígado', 'Uso remédio contínuo para tratar uma doença (anticoncepcional não conta)', 'Fiz cirurgia bariátrica', 'Um profissional já me passou dieta por motivo de saúde'],
+    t: 'Só o diário', no: 'O Shape Up não monta plano nem sugere mudanças nesses casos. Você pode registrar a dieta que já segue.'},
   // treino (Gian 23/12, cartão 4), pelas perguntas do PAR-Q
   t: {q: ['Sinto dor no peito, parado ou fazendo esforço', 'Já desmaiei ou perdi o equilíbrio por tontura', 'Tenho doença do coração, ou um médico já limitou meu exercício', 'Tenho lesão ou dor que o exercício pode piorar', 'Estou grávida'],
     t: 'Sem treino automático', no: 'O Shape Up não monta treino nesses casos. Fale com um médico antes de começar ou aumentar o exercício. Você pode registrar o treino que já faz.'}
@@ -2833,12 +2909,22 @@ const HQ = {
 const hqState = k => { const h = (S.settings.hq || {})[k]; if (!h || h.v !== HQ_V) return ''; if (h.a === 'sim') return 'no'; return h.at && daysBetween(h.at, todayISO()) <= HQ_DAYS ? 'ok' : ''; };
 const bornOk = g => /^\d{4}-\d{2}-\d{2}$/.test(g.born || '') && g.born <= todayISO() && ageOf(g) <= 110;
 const bmiOf = g => g.w > 25 && g.h > 100 ? g.w / (g.h / 100) ** 2 : null;
-const MSG_AGE = 'O Shape Up só monta plano para maiores de 18 anos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.';
+const MSG_AGE = 'O Shape Up é só para maiores de 18 anos.';
+/* Gian 23/12 ("não atende", cartão "Menor fora; os demais só no diário"):
+   - menor de 18 não usa nada do app (a data de nascimento vem antes de qualquer tela com dados);
+   - quem marca alguma situação de saúde (doença, transtorno alimentar, gravidez...) ou tem IMC abaixo de 17 só
+     registra a dieta e o treino que já tem: sem plano, meta calculada, sugestões, micronutrientes, trocas
+     calculadas, equilibrar entre dias nem treino automático. Guarda só a resposta, nunca qual situação. */
+const lowBmi = () => { const b = bmiOf(S.settings.gen || {}); return !!(b && b < 17); };
+const diaryOnly = () => hqState('d') === 'no' || lowBmi();
+const MSG_TRAIN_D = 'O Shape Up não monta treino nem sugere mudanças nesses casos. Você pode registrar o treino que já faz.';
+// '' = pode usar; 'born' = falta a data de nascimento; 'minor' = menor de 18
+const ageGate = () => { if (S.demo || !S.settings.owner) return ''; const g = S.settings.gen || {}; return !bornOk(g) ? 'born' : ageOf(g) < 18 ? 'minor' : ''; };
 function genBlock(g, goal = g.goal) {
   if (hqState('d') === 'no') return {k: 'hq', msg: HQ.d.no};
   if (bornOk(g) && ageOf(g) < 18) return {k: 'age', msg: MSG_AGE};
   const b = bmiOf(g);
-  if (b && b < 17) return {k: 'bmi', msg: 'Com o seu peso e a sua altura, o Shape Up não monta plano. Fale com um nutricionista ou com um médico.'};
+  if (b && b < 17) return {k: 'bmi', msg: 'Com o seu peso e a sua altura, o Shape Up não monta plano nem sugere mudanças. Você pode registrar a dieta que já segue. Fale com um nutricionista ou com um médico.'};
   if (b && goalRate(goal) < 0 && (b < 18.5 || (bornOk(g) && ageOf(g) >= 60 && b <= 22))) return {k: 'loss', msg: 'Com o seu peso e a sua altura, o Shape Up não monta plano para perder peso. Fale com um nutricionista.'};
   return null;
 }
@@ -2865,6 +2951,7 @@ function planGenSheet() {
 }
 // toda entrada do gerador de treino passa pelas perguntas de saúde antes
 function tgenGo() {
+  if (diaryOnly()) return blockSheet('Sem treino automático', MSG_TRAIN_D, {redoOk: () => tgenGo()}, hqState('d') === 'no' ? 'd' : '');
   const s = hqState('t');
   if (s === 'ok') return tgenSheet();
   if (s === 'no') return blockSheet(HQ.t.t, HQ.t.no, {}, 't');
@@ -3017,7 +3104,7 @@ function planGenBuild() {
   // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
   const prio = g.prio || 'meio';
-  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
+  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !(allergyOn() && isDish(f)); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
@@ -3202,7 +3289,7 @@ function renderPlan() {
         ${items.length ? items.map(it => {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
-          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
+          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
             ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : `<div class="small muted" style="margin:6px 0">Sem alimentos.</div><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button>`}
@@ -3643,7 +3730,7 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   const treat = f => (f.fam && !f.ibge) || (f.c > 40 && f.g > 15);
   // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
   const kcalCap = f => (9 * f.g > 4 * Math.max(f.p, f.c) || (f.c > 70 && f.p < 3)) ? 200 : 350;
-  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
+  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || (allergyOn() && isDish(f)) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
   for (const id of recent) { const f = food(id); if (f) pushAdd(f, 1.5, COMP_MAX[f.n] || 200); }
   for (const n of [...COMP_PROT, ...COMP_CARB, ...COMP_FAT]) pushAdd(food('b:' + slug(n)), 1.8, COMP_MAX[n] || 200);
   const cands = [...adjC, ...addC];
@@ -3918,7 +4005,7 @@ function microCardHtml(date) {
   </details>`;
 }
 function planMicroHtml(P) {
-  if (isMinor() || P.sugOff) return '';
+  if (isMinor() || diaryOnly() || P.sugOff) return '';
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
   const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
   return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
@@ -4035,7 +4122,7 @@ function microHubHtml(date) {
         <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`; }).join('')}
     <div class="comp-f"><button class="linkish small" data-action="micro-off">Agora não</button></div></div>`;
 }
-function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; return hubMacroHtml(date) + microHubHtml(date); }
+function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'hq') return S.settings.meals.some(m => planMealTotal(m.id).k) || Object.values((S.days[date] || {}).meals || {}).some(a => a && a.length) ? hqCardHtml() : ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; return hubMacroHtml(date) + microHubHtml(date); }
 function hubMacroHtml(date) {
   if (date < todayISO() || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
   const fut = date > todayISO(), esteDia = fut ? 'Esse dia' : 'Hoje', prox = fut ? 'do dia seguinte' : 'de amanhã';
@@ -4326,7 +4413,7 @@ function trainSuggest(t, ms = muscleState(t)) {
 function muscleCardHtml(t) {
   const ms = muscleState(t), x = S.days[t] || {}, trained = x.gym === true;
   // quem marcou alguma situação de saúde não recebe treino automático, nem a sugestão do dia
-  const noAuto = hqState('t') === 'no';
+  const noAuto = hqState('t') === 'no' || diaryOnly();
   const sug = !trained && !noAuto && trainSuggest(t, ms), pt = plannedTraining(t);
   const tm = trained && !noAuto && t === todayISO() && trainSuggest(addDays(t, 1));
   const head = trained ? `Hoje: <b>${esc(x.gymT || 'treino')}</b> ✓${tm ? `<br><span class="muted">amanhã: ${esc(tm.type)}${tm.need.length ? ` (falta ${tm.need.map(m => esc(m.n)).join(', ')})` : ''}</span>` : ''}`
@@ -6127,11 +6214,27 @@ document.addEventListener('click', ev => {
       const c = sheetCtx || {}, k = c.hq; if (!k) break;
       (S.settings.hq ||= {})[k] = {a: el.dataset.v, at: todayISO(), v: HQ_V}; S.settings.u = now(); save();
       if (el.dataset.v === 'nao') { const f = c.hqOk; sheetCtx = c.back ? {back: c.back} : null; if (f) f(); else closeSheet(); }
-      else { if (c.hqNo) c.hqNo(); blockSheet(HQ[k].t, HQ[k].no, {back: c.back, onClose: c.after}, k); }
+      else { if (c.hqNo) c.hqNo(); blockSheet(HQ[k].t, HQ[k].no, {back: c.back, onClose: c.after, redoOk: c.redoOk}, k); render(); }
       break;
     }
     case 'hq-done': { const c = sheetCtx || {}; if (c.back === 'prefs' && prefsState) prefsSheet(); else closeSheet(); render(); break; }
-    case 'hq-redo': { const k = el.dataset.k, c = sheetCtx || {}; c.onClose = null; delete (S.settings.hq || {})[k]; S.settings.u = now(); save(); hqSheet(k, k === 'd' ? (c.back === 'prefs' ? () => prefsSheet() : planGenSheet0) : () => tgenGo(), {back: c.back}); break; }
+    case 'hq-redo': { const k = el.dataset.k, c = sheetCtx || {}; c.onClose = null; delete (S.settings.hq || {})[k]; S.settings.u = now(); save(); hqSheet(k, c.redoOk || (k === 'd' ? (c.back === 'prefs' ? () => prefsSheet() : planGenSheet0) : () => tgenGo()), {back: c.back, redoOk: c.redoOk}); break; }
+    case 'hq-card': {
+      (S.settings.hq ||= {}).d = {a: el.dataset.v, at: todayISO(), v: HQ_V}; S.settings.u = now(); compMemo = {}; carryMemo = {}; save(); render();
+      if (el.dataset.v === 'sim') blockSheet(HQ.d.t, HQ.d.no, {redoOk: () => { closeSheet(); render(); }}, 'd');
+      break;
+    }
+    case 'age-ok': {
+      const v = ($('#ag-born') || {}).value || '', g = (S.settings.gen ||= {});
+      if (!bornOk({born: v})) { toast('Preencha a data de nascimento'); break; }
+      g.born = v; g.age = ageOf(g); ageFix = false; S.settings.u = now(); save(); render(); scrollTo(0, 0); break;
+    }
+    case 'age-fix': ageFix = true; render(); break;
+    case 'age-del': openSheet(`<h2>Apagar seus dados?</h2>
+      <div style="margin-bottom:14px">Apaga tudo o que o Shape Up guardou neste aparelho${acct() ? ' e na sua conta' : ''}. Não dá para desfazer.</div>
+      <button class="btn danger wide" data-action="age-del-ok">Apagar tudo</button>
+      <button class="btn soft wide" style="margin-top:8px" data-action="close-sheet">Cancelar</button>`); break;
+    case 'age-del-ok': wipeAll(); break;
     case 'hq-ask-pf': hqSheet('d', () => prefsSheet(), {back: 'prefs'}); break;
     case 'pf-discard': {
       const s0 = JSON.parse(prefsState ? prefsState.set0 : setSig()); s0.u = now(); if (S.settings.hq) s0.hq = S.settings.hq; else delete s0.hq;
