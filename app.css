@@ -972,3 +972,14 @@ button.adj { padding: 2px 7px; }
 .src-chips { margin-bottom: 12px; }
 .chip .dot { margin-right: 6px; vertical-align: 0; }
 .mv-g { margin-top: 10px; }
+
+/* treino com dados de mentira (v107) */
+.demo-tip { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); z-index: 45; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2); max-width: 480px; margin: 0 auto; }
+.demo-tip.top { top: calc(env(safe-area-inset-top, 0px) + 10px); bottom: auto; }
+.demo-tip .dt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.demo-tip b { display: block; margin-bottom: 2px; }
+@media (prefers-reduced-motion: no-preference) { .demo-tip.g-pop { animation: g-in .25s cubic-bezier(.2,.8,.2,1); } }
+.demo-hl { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+@media (prefers-reduced-motion: no-preference) { .demo-hl { animation: demo-pulse 1.4s ease-in-out infinite; } }
+@keyframes demo-pulse { 50% { outline-color: transparent; } }
+body.demo #view { padding-bottom: 200px; }

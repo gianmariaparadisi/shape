@@ -86,6 +86,7 @@ if (!FIRST_RUN && !S.settings.owner) S.settings.owner = 'eu';
 
 function save() {
   carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {};
+  if (S.demo) return; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
   cloudSoon(); acctSoon();
@@ -636,8 +637,8 @@ const TOUR = [
   ['Trocar ou tirar com um gesto', 'Deslize o alimento para o lado para trocar, marcar que não gosta ou tirar de hoje.'],
   ['Plano alimentar em 1 minuto', 'Responda algumas perguntas, veja o plano e ajuste até ficar bom. Ou cadastre o do seu nutricionista.'],
   ['Treino e músculos', 'Divisão da semana, exercícios do dia e os músculos que faltam treinar.'],
-  ['Evolução', 'Peso, % de gordura, calorias e treinos ao longo do tempo.'],
-  ['Do seu jeito', 'Escolha as cores e o que acompanhar. Seus dados ficam só no seu celular.'],
+  ['Evolução', 'Peso, medidas, calorias e treinos ao longo do tempo.'],
+  ['Do seu jeito', 'Escolha as cores e o que acompanhar. Para treinar sem medo, use o dia de mentira em Ajustes › Ajuda.'],
 ];
 function tourSheet() {
   openSheet(`<h2>O que o Shape faz</h2>
@@ -693,10 +694,109 @@ function guideShow() {
   });
 }
 function guideEnd() { guideI = -1; $('#guide')?.remove(); S.settings.guided = 1; S.settings.u = now(); save(); }
+
+/* ---------- treino com dados de mentira (Gian 23/12) ----------
+   No primeiro acesso (e em Ajustes › Ajuda): o dia inventado da "Ana", para tocar em tudo sem medo de estragar.
+   Nada é salvo (save() não grava no aparelho nem na nuvem) e no fim tudo volta como estava.
+   Cada passo destaca onde tocar e avança sozinho quando a pessoa faz a ação. */
+const DEMO_NOW = 12 * 60 + 10;
+let demo = null;
+function demoState() {
+  const t = todayISO(), st = defaultState(), B = n => 'b:' + n;
+  const it = (mid, j, ...opts) => ({id: `${mid}-g${j}`, opts: opts.map(([f, q]) => ({f: B(f), q}))});
+  const plan = {id: 'demo', from: addDays(t, -30), name: 'Plano da Ana', u: 1, meals: {
+    cafe: [it('cafe', 0, ['pao-de-forma-integral', 50], ['goma-de-tapioca', 40]), it('cafe', 1, ['ovo-frito', 100]), it('cafe', 2, ['aveia-em-flocos', 30]), it('cafe', 3, ['banana-prata', 100], ['maca', 130], ['pera', 130])],
+    lanche1: [it('lanche1', 0, ['iogurte-natural-integral', 170]), it('lanche1', 1, ['castanha-de-caju', 15]), it('lanche1', 2, ['pera', 130], ['maca', 130])],
+    almoco: [it('almoco', 0, ['salada-de-folhas', 50]), it('almoco', 1, ['brocolis-cozido', 80]), it('almoco', 2, ['arroz-branco-cozido', 120], ['batata-doce-cozida', 160], ['macarrao-cozido', 120]), it('almoco', 3, ['feijao-carioca-cozido', 80]), it('almoco', 4, ['peito-de-frango-grelhado', 110], ['patinho-moido-refogado', 110], ['file-de-tilapia-cozido', 140]), it('almoco', 5, ['azeite-de-oliva', 8])],
+    lanche2: [it('lanche2', 0, ['queijo-minas-frescal', 40]), it('lanche2', 1, ['pao-de-forma-integral', 50]), it('lanche2', 2, ['maca', 130], ['banana-prata', 100])],
+    jantar: [it('jantar', 0, ['salada-de-folhas', 50]), it('jantar', 1, ['batata-doce-cozida', 150], ['arroz-branco-cozido', 110]), it('jantar', 2, ['file-de-tilapia-cozido', 140], ['peito-de-frango-grelhado', 110]), it('jantar', 3, ['brocolis-cozido', 80]), it('jantar', 4, ['azeite-de-oliva', 8])],
+  }};
+  Object.assign(st.settings, {owner: 'eu', guided: 1, since: Date.parse(addDays(t, -30) + 'T08:00:00'), u: 1, water: 2500, src: [{id: 'eu', n: 'Eu', w: 'w', bf: 'bfS'}],
+    split: {0: '', 1: 'Inferiores', 2: 'Superiores', 3: '', 4: 'Inferiores', 5: 'Superiores', 6: ''}, splitStart: addDays(t, -30), cardioMin: 30, cardioDays: 3, supps: ['Creatina 5 g'],
+    gen: {sex: 'f', w: 62, h: 165, age: 30, goal: 'r-0.5'}, demoSeen: 1});
+  st.plan = plan; st.planVers = [];
+  const mk = (fid, q, extra = {}) => { const f = food(fid); return {id: uid(), f: f.id, n: f.n, k: f.k, p: f.p, c: f.c, g: f.g, q, ...extra}; };
+  // duas semanas perto do plano, com variação; peso caindo devagar
+  for (let i = 13; i >= 1; i--) {
+    const d = addDays(t, -i), wd = parseISO(d).getDay(), day = {u: 1, meals: {}, water: 2000 + (i % 3) * 250};
+    for (const [mid, its] of Object.entries(plan.meals)) day.meals[mid] = its.map((x, j) => mk(x.opts[0].f, Math.round(x.opts[0].q * (1 + ((i * 7 + j * 3) % 5 - 2) * 0.06)), {pl: x.id, oi: 0}));
+    day.gym = [1, 2, 4, 5].includes(wd); if (day.gym) day.gymT = st.settings.split[wd];
+    if (i % 2) day.cardio = [{id: uid(), t: 'Esteira (caminhada)', min: 30}];
+    if (i % 3 === 0) day.w = Math.round((63.4 - (13 - i) * 0.08) * 10) / 10;
+    if (i % 6 === 0) day.bfS = Math.round((24.6 - (13 - i) * 0.07) * 10) / 10;
+    st.days[d] = day;
+  }
+  // hoje, 12:10: café com aveia a mais; o lanche da manhã ainda sem marcar
+  st.days[t] = {u: 1, water: 750, w: 62.4, meals: {cafe: plan.meals.cafe.map(x => mk(x.opts[0].f, x.id === 'cafe-g2' ? 70 : x.opts[0].q, {pl: x.id, oi: 0}))}};
+  st.assess = [{data: addDays(t, -10), src: 'eu', v: {cCintura: 74}}, {data: addDays(t, -3), src: 'eu', v: {cCintura: 73}}];
+  return st;
+}
+const DEMO_STEPS = [
+  {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque em tudo sem medo: no fim eu desfaço o que você fizer.', next: 'Começar'},
+  {sel: ['.ask-card'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
+  {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para fechar o dia.', on: ['comp-add']},
+  {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
+  {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del']},
+  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs [data-action=eat-opt], #view .subs [data-action=auto-swap]'], t: 'Trocar um alimento', d: 'Toque em ⇆ e escolha outra opção.', on: ['eat-opt', 'auto-swap']},
+  {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
+  {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
+  {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.',
+    done: () => /muda o seu plano/.test(($('#sheet:not([hidden]) h2') || {}).textContent || ''), pick: () => $('#sheet').hidden ? 0 : $('#sheet [data-k=vegetariano].on') ? 2 : 1},
+  {sel: ['#sheet .btn.primary'], t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
+  {sel: ['#tabs [data-area=evo]', '#view .evo-tile'], t: 'Evolução', d: 'Toque em Evolução e depois num dos quadros.', on: ['evo']},
+  {t: 'Pronto!', d: 'Esse é o principal. Agora desfaço tudo o que você fez aqui e volta o seu app.', next: 'Terminar', final: true},
+];
+function demoStart() {
+  closeSheet(true); $('#guide')?.remove(); guideI = -1;
+  demo = {saved: JSON.stringify(S), area: cur.area, i: 0, shown: -1};
+  S = demoState(); S.demo = true;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  document.body.classList.remove('welcome'); document.body.classList.add('demo');
+  cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
+}
+function demoEnd(done) {
+  if (!demo) return;
+  S = JSON.parse(demo.saved); demo = null;
+  $('#demo-tip')?.remove(); document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
+  document.body.classList.remove('demo');
+  // na tela de boas-vindas (ainda sem dados) não grava nada: senão o app pularia as boas-vindas na próxima vez
+  if (S.settings.owner) { S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); }
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  closeSheet(true); cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
+  toast(done ? 'Pronto: desfiz tudo o que você fez no treino' : 'Treino encerrado: desfiz tudo');
+}
+function demoNext() { if (!demo) return; demo.i++; if (demo.i >= DEMO_STEPS.length) return demoEnd(true); demoPaint(); }
+// depois de cada ação: avança se era a que o passo pedia
+function demoAfter(act) { if (!demo) return; const st = DEMO_STEPS[demo.i]; if (st && st.on && st.on.includes(act)) setTimeout(demoNext, 350); else demoPaint(); }
+function demoPaint() {
+  if (!demo) return;
+  const st = DEMO_STEPS[demo.i];
+  if (st.done && st.done()) return demoNext();
+  document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
+  // o seletor mais adiantado que aparece na tela (ex.: depois de abrir Dieta, destaca Plano)
+  let el = null;
+  if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; break; } } }
+  if (!el && st.optional) return demoNext();
+  if (el) { el.classList.add('demo-hl'); if (demo.shown !== demo.i && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  let tip = $('#demo-tip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
+  const n = DEMO_STEPS.length;
+  tip.innerHTML = `<div class="dt-top"><span class="eyebrow">Treino · nada fica salvo</span>${st.final ? '' : '<button class="linkish small" data-action="demo-exit">Sair</button>'}</div>
+    <b>${st.t}</b><div class="small">${st.d}</div>
+    <div class="row" style="margin-top:10px"><span class="small muted">${demo.i + 1} de ${n}</span><div class="spacer"></div>${st.next ? `<button class="btn primary sm" data-action="demo-next">${st.next}</button>` : '<button class="linkish small" data-action="demo-next">Pular</button>'}</div>`;
+  tip.classList.toggle('top', !$('#sheet').hidden);
+  if (demo.shown !== demo.i) { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); demo.shown = demo.i; }
+}
+function demoAsk() {
+  openSheet(`<h2>Quer treinar antes?</h2>
+    <div class="small muted" style="margin-bottom:14px">Um dia de mentira, com o plano de outra pessoa, para você tocar em tudo e ver o que acontece. No fim eu desfaço o que você fizer.</div>
+    <div class="row"><button class="btn" data-action="demo-no">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="demo">Treinar</button></div>`);
+}
 function renderWelcome() {
   document.body.classList.add('welcome');
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
+  <button class="btn soft wide" data-action="demo" style="margin-top:8px">Testar com dados de mentira</button>
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
     <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
@@ -1002,7 +1102,7 @@ function renderWizard() {
 }
 // transição entre telas: desliza para o lado da aba (ou do dia) para onde a pessoa foi
 let lastView = null, animKey = null;
-function render() { render0(); afterRender(); }
+function render() { render0(); afterRender(); if (demo) demoPaint(); }
 function afterRender() {
   const vk = !S.settings.owner ? 'welcome' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
   if (lastView && lastView !== vk) {
@@ -1350,9 +1450,11 @@ function openSheet(html) {
   $('#sheet').hidden = false;
   $('#sheet-backdrop').hidden = false;
   lockBody(true);
+  if (demo) setTimeout(demoPaint, 30);
 }
 function closeSheet(now) {
   stopScan();
+  if (demo) setTimeout(demoPaint, 260);
   const was = sheetCtx; sheetCtx = null;
   if (was && was.dirty) setTimeout(render, 0);
   if (was && was.onClose) { const f = was.onClose; was.onClose = null; setTimeout(f, 0); }
@@ -3225,7 +3327,7 @@ const COMP_PROT = ['Proteína texturizada de soja (seca)', 'Whey protein concent
 const COMP_CARB = ['Laranja pera', 'Banana prata', 'Tangerina poncã', 'Maçã', 'Goma de tapioca', 'Batata doce cozida', 'Arroz integral cozido'];
 const COMP_MAX = {'Whey protein concentrado': 40, 'Proteína texturizada de soja (seca)': 50, 'Goma de tapioca': 60};
 const round5 = q => Math.max(5, Math.round(q / 5) * 5);
-const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const nowMinutes = () => { if (S.demo) return DEMO_NOW; const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // ainda tem item do plano em cinza (nem comido nem tirado) ou sugestão aceita por comer
 const mealOpen = (day, mid) => (S.plan.meals[mid] || []).some(it => it.opts[0] && food(it.opts[0].f) && !((day.meals || {})[mid] || []).some(e => e.pl === it.id) && (day.adj || {})[it.id] !== 0)
   || ((day.extra || {})[mid] || []).length > 0;
@@ -4169,7 +4271,7 @@ function cardioSheet() {
 function renderHome() {
   const t = todayISO(), day = getDay(t), tot = dayTotal(day);
   const plan = dayGoal(t), carryA = carryDelta(t);
-  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const nowMin = nowMinutes();
   const pt = plannedTraining(t);
   const remind = [];
 
@@ -4624,7 +4726,7 @@ function renderSettings() {
   else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
     <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>`;
-  else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
+  else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <section class="card"><h2>Onde fica</h2><div class="small where">
     <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
     <div><span>Suplementos</span><b>Dieta › Plano</b></div>
@@ -4637,7 +4739,7 @@ function renderSettings() {
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 106 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 107 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -4746,6 +4848,7 @@ async function cloudGet(c) {
 var cloudBusy = null, cloudTimer = null;
 // busca, abre, junta e, se o aparelho tiver algo novo, envia. Tenta de novo uma vez se outro aparelho enviou no meio.
 function cloudSync(opt = {}) {
+  if (S.demo) return Promise.resolve();
   const c = cloud(); if (!c) return Promise.resolve();
   if (cloudBusy) return cloudBusy.then(() => opt.again ? null : cloudSync({...opt, again: true}));
   clearTimeout(cloudTimer); cloudTimer = null;
@@ -4900,6 +5003,7 @@ function acctParts() {
 var acctBusy = null, acctTimer = null;
 // busca a conta, junta com o aparelho e grava só as partes que mudaram. Se outro aparelho gravou no meio, tenta de novo.
 function acctSync(opt = {}) {
+  if (S.demo) return Promise.resolve();
   const a = acct(); if (!a || a.out) return Promise.resolve(null);
   if (acctBusy) return acctBusy.then(() => opt.again ? null : acctSync({...opt, again: true}));
   clearTimeout(acctTimer); acctTimer = null;
@@ -5006,7 +5110,7 @@ function acctCard() {
 }
 // quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
 const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
-const acctAskCard = () => !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
+const acctAskCard = () => S.demo || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
   <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar com Google ou e-mail, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
@@ -5107,6 +5211,7 @@ document.addEventListener('click', ev => {
   if (!el) return;
   const a = el.dataset.action;
   const date = cur.date;
+  if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
@@ -5192,7 +5297,7 @@ document.addEventListener('click', ev => {
       if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; }
       else S.settings.wiz++;
       S.settings.u = now(); save(); render(); scrollTo(0, 0);
-      if (fin && !S.settings.guided) setTimeout(guideStart, 450);
+      if (fin && !S.settings.guided && !S.settings.demoSeen) setTimeout(demoAsk, 450);
       break;
     }
     case 'theme': { const th = S.settings.theme = {...themeOf()}; th[el.dataset.k] = el.dataset.v; S.settings.u = now(); save(); applyTheme(); render(); break; }
@@ -5205,6 +5310,10 @@ document.addEventListener('click', ev => {
       break;
     case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
     case 'tour': tourSheet(); break;
+    case 'demo': demoStart(); break;
+    case 'demo-no': S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); closeSheet(); break;
+    case 'demo-next': demoNext(); break;
+    case 'demo-exit': demoEnd(false); break;
     case 'cloud-setup': cloudSetupSheet(); break;
     case 'cl-mode': cloudSetupSheet(el.dataset.v); break;
     case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Dados › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
