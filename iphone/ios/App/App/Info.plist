@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>pt-BR</string>
 	<key>CFBundleDisplayName</key>
-	<string>Shape</string>
+	<string>Shape Up</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,9 +27,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Para ler a tabela nutricional e o código de barras dos alimentos. A imagem não sai do aparelho.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Para trazer peso, % de gordura e treinos da sua balança e do seu relógio para o acompanhamento no Shape.</string>
+	<string>Para trazer peso, % de gordura e treinos da sua balança e do seu relógio para o acompanhamento no Shape Up.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Para enviar ao app Saúde as refeições, a água, o peso e o % de gordura que você registra no Shape.</string>
+	<string>Para enviar ao app Saúde as refeições, a água, o peso e o % de gordura que você registra no Shape Up.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

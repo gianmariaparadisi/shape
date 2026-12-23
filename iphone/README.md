@@ -16,7 +16,7 @@ escolher o time da conta de desenvolvedor.
 
 ## Falta para enviar à Apple
 
-- Conta no Apple Developer Program (sem data) e o nome definitivo do app, que não será Shape. O identificador `app.shape.dieta` pode mudar até o primeiro envio; depois, nunca mais.
+- Conta no Apple Developer Program (sem data). Nome: Shape Up (escolhido em 23/12/2026; conferir se está livre na App Store). O identificador `app.shape.dieta` pode mudar até o primeiro envio; depois, nunca mais.
 - Firebase: cadastrar um app iOS com esse identificador e ligar o login com Apple (com a chave da Apple, para desfazer a
   autorização ao apagar a conta).
 - Google: criar um cliente OAuth do tipo iOS no mesmo projeto e pôr em `FB.googleIos` no `app.js`. Vazio, o botão não aparece.
