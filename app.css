@@ -879,3 +879,12 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .nf-scan .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .nf-scan .btn svg { width: 20px; height: 20px; flex: none; }
 .swap-tag.why { display: inline-block; text-decoration: none; }
+.avoid-note { margin-top: 6px; color: var(--warn); }
+.fx-r { font-size: 15px; padding: 8px 0; border-top: 1px solid var(--line); line-height: 1.45; }
+.fx-r:first-of-type { border-top: 0; }
+.fx-r s { color: var(--muted); }
+.fix-ban { display: flex; gap: 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); font-size: 14px; }
+.fix-ban span { flex: 1; }
+.fx-h { margin-top: 10px; }
+.fx-h + .fx-r { border-top: 0; padding-top: 2px; }
+.ppk-why .chip { font-size: 13px; padding: 5px 10px; min-height: 0; }

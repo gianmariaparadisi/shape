@@ -1343,7 +1343,7 @@ function pickFood(title, onPick, opts = {}) {
     const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1376,6 +1376,7 @@ function quantityStep(foodId, initialQ) {
   const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
+    ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : ''}
     <div class="field" style="margin-top:12px"><label for="qty">Quantidade (g)</label>
       <input class="input" id="qty" inputmode="decimal" value="${q0}"></div>
     ${f.u ? `<div class="unit-btns">${[0.5, 1, 2, 3].map(n => `<button class="btn sm" data-action="set-qty" data-q="${f.u * n}">${n.toLocaleString('pt-BR')} ${esc(f.un || 'porção')}</button>`).join('')}</div>` : ''}
@@ -1950,6 +1951,8 @@ function restrBlocks(f) {
   return false;
 }
 const avoided = id => !!(S.settings.avoid || {})[id] || restrBlocks(food(id));
+// aviso, sem impedir (Gian 23/12: mesmo restrição só avisa; a pessoa ainda pode comer)
+const avoidTag = id => avoided(id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(id))}</span>` : '';
 // por que está riscado (Gian 23/12: o iogurte apareceu riscado sem dizer que era pelos gases)
 function avoidWhy(id) {
   const a = (S.settings.avoid || {})[id]; if (a) return a === 'd' ? 'não gosto' : 'restrição';
@@ -1958,6 +1961,102 @@ function avoidWhy(id) {
   if (S.settings.fodmap && t.has('fodmap')) return 'gases';
   for (const k of restrOn()) if ((RESTR_MAP[k] || []).some(x => t.has(x)) || (ALLERGY.has(k) && t.has('desconhecido'))) { const l = RESTR.flatMap(([, l]) => l).find(x => x[0] === k); return l ? l[1].replace(/ \(.*\)$/, '').toLowerCase() : 'restrição'; }
   return '';
+}
+/* ---------- restrição marcada ou retirada: o plano se ajusta (Gian 23/12) ----------
+   Se o principal de algum item do plano que vale hoje muda, aparece o que muda para aceitar. Aceito, vira um plano
+   novo a partir de hoje, com nome novo (os dias anteriores ficam com o de antes). Sem nada a mudar, não avisa.
+   Recusado, o item fica no plano com o aviso "evitar" e a pessoa decide na hora (nunca impede de comer).
+   Ao desmarcar, o que tinha saído por causa dela volta (it.was guarda o original e o que entrou no lugar). */
+function planFixes(P = S.plan) {
+  const out = [];
+  if (!P || !P.meals) return out;
+  for (const m of pmeals(P)) {
+    for (const it of P.meals[m.id] || []) {
+      const o0 = it.opts[0], f0 = o0 && food(o0.f); if (!f0) continue;
+      if (it.was && it.was.to === o0.f && food(it.was.f) && !avoided(it.was.f)) { out.push({m, it, kind: 'back', from: {f: f0, q: o0.q}, to: {f: food(it.was.f), q: it.was.q}}); continue; }
+      if (!avoided(f0.id)) continue;
+      // primeiro as trocas do próprio plano (as do mesmo grupo), depois as calculadas na hora
+      const refM = macrosOf(f0, o0.q);
+      const pl = it.opts.map((o, i) => ({o, i, f: food(o.f)})).filter(x => x.i && x.f && !avoided(x.f.id))
+        .sort((a, b) => (subNear(f0, b.f) - subNear(f0, a.f)) || RATE_ORD[rateSwap(refM, macrosOf(a.f, a.o.q)).cls] - RATE_ORD[rateSwap(refM, macrosOf(b.f, b.o.q)).cls]);
+      let to = null, oi = -1;
+      if (pl.length) { to = {f: pl[0].f, q: pl[0].o.q}; oi = pl[0].i; }
+      else { const a = itemAutoSubs(it)[0]; if (a) to = {f: a.f, q: a.q}; }
+      out.push({m, it, kind: to ? 'swap' : 'out', from: {f: f0, q: o0.q}, to, oi, why: avoidWhy(f0.id)});
+    }
+    for (const it of (P.gone || {})[m.id] || []) if (it.was && food(it.was.f) && !avoided(it.was.f)) out.push({m, it, kind: 'in', to: {f: food(it.was.f), q: it.was.q}});
+  }
+  return out;
+}
+const fixSig = fx => fx.map(x => `${x.it.id}:${x.kind}:${x.to ? x.to.f.id : ''}`).join('|');
+// o nome diz quais restrições moldaram o plano depois do ajuste (as que já estavam e as novas)
+function fixName(fx, P = S.plan) {
+  const back = new Set(fx.filter(x => x.kind === 'back' || x.kind === 'in').map(x => x.it.id)), why = new Set(fx.filter(x => x.why).map(x => x.why));
+  for (const its of [...Object.values(P.meals || {}), ...Object.values(P.gone || {})]) for (const it of its) if (it.was && !back.has(it.id)) { const w = avoidWhy(it.was.f); if (w) why.add(w); }
+  return `Ajustado em ${shortDate(todayISO())}${why.size ? ` (${[...why].join(', ')})` : ''}`;
+}
+function planFixSheet(fx = planFixes()) {
+  if (!fx.length) return false;
+  sheetCtx = {fix: fx};
+  const short = m => esc(m.name.replace(/^.*·\s*/, '')), it2 = x => `${esc(x.f.n)} ${fmt0(x.q)} g`, whys = [...new Set(fx.filter(x => x.why).map(x => x.why))];
+  let d = ZERO;
+  for (const x of fx) { if (x.from) d = addM(d, {k: -x.from.f.k * x.from.q / 100, p: -x.from.f.p * x.from.q / 100, c: -x.from.f.c * x.from.q / 100, g: -x.from.f.g * x.from.q / 100}); if (x.to) d = addM(d, macrosOf(x.to.f, x.to.q)); }
+  const tot = pmeals(S.plan).reduce((t, m) => addM(t, planMealTotal(m.id)), ZERO), aft = addM(tot, d);
+  const rows = fx.map((x, i) => `${i && fx[i - 1].m.id === x.m.id ? '' : `<div class="comp-mt fx-h">${short(x.m)}</div>`}<div class="fx-r">${
+    x.kind === 'swap' ? `<s>${it2(x.from)}</s> → <b>${it2(x.to)}</b>` :
+    x.kind === 'out' ? `<s>${it2(x.from)}</s> <b>sai do plano</b><br><span class="small muted">Nenhuma troca bate nos macros.</span>` :
+    x.kind === 'back' ? `<s>${it2(x.from)}</s> → <b>volta ${it2(x.to)}</b>` : `<b>volta ${it2(x.to)}</b>`}${x.why && whys.length > 1 ? ` <span class="swap-tag why">${esc(x.why)}</span>` : ''}</div>`).join('');
+  const same = (S.plan.from || '') === todayISO();
+  openSheet(`<h2>Isso muda o seu plano</h2>
+    <div class="small muted" style="margin-bottom:8px">${whys.length === 1 ? `Por causa de “${esc(whys[0])}”, estes itens do plano mudam:` : whys.length ? 'Com as restrições que você marcou, estes itens do plano mudam:' : 'Sem essa restrição, o que tinha saído do plano pode voltar:'}</div>
+    ${rows}
+    <div class="plan-sum" style="margin-top:10px">${fmt0(tot.k)} → <b>${fmt0(aft.k)}</b> kcal · P ${fmt0(aft.p)} · C ${fmt0(aft.c)} · G ${fmt0(aft.g)} g</div>
+    <div class="small muted" style="margin:6px 0 12px">${same ? `O plano de hoje passa a se chamar “${esc(fixName(fx))}”.` : `Vira um plano novo, “${esc(fixName(fx))}”, valendo a partir de hoje (${shortDate(todayISO())}). Os dias anteriores continuam com o plano de antes.`}</div>
+    <button class="btn primary wide" data-action="fix-ok">Aceitar e ajustar o plano</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="fix-no">Agora não</button>
+    <div class="small muted" style="margin-top:8px">Sem ajustar, ${fx.some(x => x.why) ? 'o item continua no plano com o aviso “evitar”, e você decide na hora' : 'o plano fica como está'}.</div>`);
+  return true;
+}
+function planFixApply(fx) {
+  const t = todayISO(), before = JSON.stringify({plan: S.plan, vers: S.planVers || [], meals: S.settings.meals, days: Object.fromEntries(Object.entries(S.days).filter(([d]) => d >= t).map(([d, v]) => [d, {adj: v.adj, adjO: v.adjO}]))});
+  const P0 = S.plan, same = (P0.from || '') === t, P = same ? P0 : JSON.parse(JSON.stringify(P0));
+  if (!same) { P.id = 'p' + uid(); P.from = t; P.at = now(); P.mealsCfg = JSON.parse(JSON.stringify(S.settings.meals)); }
+  P.name = fixName(fx, P0);
+  const ids = new Set();
+  for (const x of fx) {
+    const mid = x.m.id, arr = (P.meals[mid] ||= []), gone = ((P.gone ||= {})[mid] ||= []);
+    const it = arr.find(y => y.id === x.it.id) || gone.find(y => y.id === x.it.id); if (!it) continue;
+    ids.add(it.id);
+    if (x.kind === 'swap') {
+      it.was = {f: (it.was && it.was.f) || x.from.f.id, q: (it.was && it.was.q) || x.from.q, to: x.to.f.id};
+      it.opts = x.oi > 0 ? [it.opts[x.oi], ...it.opts.filter((_, j) => j && j !== x.oi)] : [{f: x.to.f.id, q: x.to.q}, ...it.opts.slice(1).filter(o => o.f !== x.to.f.id)];
+    } else if (x.kind === 'out') {
+      it.was = {f: (it.was && it.was.f) || x.from.f.id, q: (it.was && it.was.q) || x.from.q};
+      arr.splice(arr.indexOf(it), 1); gone.push(it);
+    } else if (x.kind === 'back') {
+      it.opts = [{f: it.was.f, q: it.was.q}, ...it.opts.filter(o => o.f !== it.was.f)]; delete it.was;
+    } else {
+      gone.splice(gone.indexOf(it), 1); it.opts = [{f: it.was.f, q: it.was.q}, ...it.opts.filter(o => o.f !== it.was.f)]; delete it.was; arr.push(it);
+    }
+    if (!gone.length) delete P.gone[mid];
+  }
+  if (P.gone && !Object.keys(P.gone).length) delete P.gone;
+  // o que já estava ajustado para hoje e os próximos dias nesses itens era do alimento antigo
+  for (const [d, v] of Object.entries(S.days)) if (d >= t) for (const id of ids) { if (v.adj) delete v.adj[id]; if (v.adjO) delete v.adjO[id]; }
+  P.u = now();
+  if (!same) { (S.planVers ||= []).push(P); rotatePlans(); }
+  S.settings.fixNo = ''; S.settings.u = now(); compMemo = {}; save(); closeSheet(true); render();
+  toast(same ? 'Plano ajustado' : 'Plano novo a partir de hoje', () => {
+    const b = JSON.parse(before); S.plan = b.plan; S.planVers = b.vers; S.settings.meals = b.meals;
+    for (const [d, v] of Object.entries(b.days)) if (S.days[d]) { S.days[d].adj = v.adj; S.days[d].adjO = v.adjO; }
+    compMemo = {}; save(); render();
+  });
+}
+// depois de mexer nas restrições: espera parar de tocar e, se o plano muda, mostra o que muda
+let fixTimer = 0;
+function fixSoon(ms = 1600) {
+  clearTimeout(fixTimer);
+  fixTimer = setTimeout(() => { if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner) return; const fx = planFixes(); if (fx.length && fixSig(fx) !== S.settings.fixNo) planFixSheet(fx); }, ms);
 }
 function restrChips() {
   const on = new Set(restrOn());
@@ -2192,6 +2291,19 @@ function measuredTDEE(span = 35) {
   return {k: avg - slope * KCAL_KG, avg, slope, n: intake.length, nw: pts.length};
 }
 const defPpk = goal => goalRate(goal) < 0 ? 2.2 : 1.8;
+// por que esse número e quais outros caberiam (Gian 23/12). Morton 2018: com musculação o ganho de massa magra
+// para de subir por volta de 1,6 g/kg (limite de cima 2,2). Helms 2014: magro, treinado e em déficit, 2,3 a 3,1 g por kg
+// de massa magra. Moore 2015: idoso precisa de ~0,40 g/kg por refeição (jovem 0,24). Devries 2018: rim saudável, sem problema.
+function ppkWhy(g) {
+  const cut = goalRate(g.goal) < 0, age = ageOf(g) || 0, lvl = (S.settings.tgen || {}).level, v = num(String(g.ppk || defPpk(g.goal)));
+  const lean = g.bf > 2 && g.bf <= (g.sex === 'f' ? 24 : 15), lbm = g.bf > 2 && g.w ? g.w * (1 - g.bf / 100) : 0;
+  const hi = cut && lean && lvl === 'av' && lbm ? Math.round(2.7 * lbm / g.w * 10) / 10 : 0;
+  const ch = [[1.6, 'mínimo'], [1.8, 'com folga'], [2.2, 'déficit']];
+  if (hi > 2.2) ch.push([hi, 'magro no déficit']);
+  const why = cut ? 'No déficit, 2,2 g/kg ajuda a não perder massa magra.' : 'Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg; 1,8 dá uma folga.';
+  return `<div class="ppk-why small muted">${why}${hi > 2.2 ? ` Para quem já é magro, treina há anos e está em déficit, dá para ir a 2,3–3,1 g por kg de massa magra: com ${dec(g.bf)}% de gordura, uns ${dec(hi)} g/kg.` : ''}${age >= 65 ? ' Com 65 anos ou mais o músculo responde menos à proteína: fique perto de 1,6 se treina, com uns 0,4 g/kg em cada refeição, e confira os rins.' : ''} Com doença nos rins, quem define é o médico.
+    <div class="chips" style="margin-top:6px">${ch.map(([x, l]) => `<button class="chip ${Math.abs(x - v) < 0.05 ? 'on' : ''}" data-action="ppk-set" data-v="${x}">${dec(x)} · ${l}</button>`).join('')}</div></div>`;
+}
 function genTargets(g) {
   const e = energyEst(g), m = measuredTDEE(), useReg = g.kSrc === 'reg' && m;
   const tdee = useReg ? m.k : e.tdee;
@@ -2265,6 +2377,7 @@ function planGenSheet() {
     <div class="grid2" style="margin-top:8px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
       <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
+      <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
       <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(S.settings.split || {}).filter(Boolean).length || 0)}"></div>
       <div class="field"><label for="pg-trmin">Duração do treino (min)</label><input class="input" id="pg-trmin" inputmode="numeric" value="${g.trMin || 60}"></div>
       <div class="field"><label for="pg-cmin">Aeróbico por semana (min)</label><input class="input" id="pg-cmin" inputmode="numeric" value="${g.cMin ?? cardioWeek()}"></div>
@@ -2280,9 +2393,10 @@ function planGenSheet() {
     <h3>Restrições e não gosto</h3>${avoidChips(false)}<button class="linkish small" data-action="avoid-gen">Editar lista</button>
     <h3>Estimativa</h3><div id="pg-est">${genEstHtml(g)}</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-next">Próximo: horários</button></div>`);
-  { const x = planGenRead(); $('#pg-est').innerHTML = genEstHtml(x); }
-  $('#sheet-body').addEventListener('input', () => { const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); });
-  $('#sheet-body').addEventListener('change', ev => { if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); });
+  const upd = () => { const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
+  upd();
+  $('#sheet-body').addEventListener('input', upd);
+  $('#sheet-body').addEventListener('change', ev => { if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } upd(); });
 }
 const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const toMin = v => { const x = /^(\d{1,2}):(\d{2})/.exec(v || ''); return x ? +x[1] * 60 + +x[2] : null; };
@@ -2517,6 +2631,7 @@ function renderPlan() {
   let html = `<section class="card"><div class="eyebrow">${state}</div><h2 style="margin-top:2px">${esc(P.name || 'Meu plano alimentar')}</h2>
     ${vers.length > 1 ? `<div class="chips" style="margin-bottom:10px">${vers.map(v => `<button class="chip ${v === P ? 'on' : ''}" data-action="plan-ver" data-id="${v.id}">${vlabel(v)}${v === S.plan ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
     ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${costLine(P)}${P.gen ? `<div class="small muted">Gerado para ${fmt0(P.gen.k)} kcal · P ${fmt0(P.gen.p)} · C ${fmt0(P.gen.c)} · G ${fmt0(P.gen.g)} g</div>` : ''}
+      ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
       <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Gerar meu plano</button></div>`}
@@ -4017,7 +4132,7 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 96 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 97 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
@@ -4931,16 +5046,16 @@ document.addEventListener('click', ev => {
       S.settings.restr = [...r]; S.settings.u = now(); compMemo = {}; save();
       el.classList.toggle('on', r.has(k));
       if (k === 'vegano' || k === 'vegetariano' || k === 'pescetariano') document.querySelectorAll('[data-action="restr-tog"]').forEach(b => b.classList.toggle('on', r.has(b.dataset.k)));
-      if ($('#sheet').hidden) render();
+      if ($('#sheet').hidden) { render(); fixSoon(); }
       break;
     }
     case 'avoid-gen': planGenRead(); sheetCtx = null; avoidPicker('gen'); break;
     case 'avoid-kind': sheetCtx.avKind = el.dataset.k; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break;
     case 'avoid-pick': { const fid = el.dataset.f; setAvoid(fid, avoidMap()[fid] ? '' : sheetCtx.avKind || 'r'); el.querySelector('.nm').textContent = (avoidMap()[fid] ? '✓ ' : '') + food(fid).n; $('#av-cur').innerHTML = avoidChips(true); break; }
-    case 'avoid-del': setAvoid(el.dataset.f, ''); if ($('#av-cur')) $('#av-cur').innerHTML = avoidChips(true); else render(); break;
-    case 'avoid-done': { const back = sheetCtx && sheetCtx.back; if (back === 'gen') planGenSheet(); else if (back === 'prev') { sheetCtx = sheetCtx.keep; planGenBuild(); planGenPreview(); } else { closeSheet(); render(); } break; }
-    case 'avoid-quick': { const fid = el.dataset.f, k = el.dataset.k; setAvoid(fid, k); render(); toast(`${food(fid)?.n || 'Alimento'}: ${k === 'r' ? 'restrição' : 'não gosto'}`, () => { setAvoid(fid, ''); render(); }); break; }
-    case 'avoid-set': { const fid = sheetCtx && sheetCtx.menuF; if (!fid) break; setAvoid(fid, el.dataset.k); closeSheet(); render(); toast(el.dataset.k === 'r' ? 'Marcado como restrição' : el.dataset.k === 'd' ? 'Anotado: não gosta' : 'Volta a ser sugerido', () => { setAvoid(fid, ''); render(); }); break; }
+    case 'avoid-del': setAvoid(el.dataset.f, ''); if ($('#av-cur')) $('#av-cur').innerHTML = avoidChips(true); else { render(); fixSoon(); } break;
+    case 'avoid-done': { const back = sheetCtx && sheetCtx.back; if (back === 'gen') planGenSheet(); else if (back === 'prev') { sheetCtx = sheetCtx.keep; planGenBuild(); planGenPreview(); } else { closeSheet(); render(); fixSoon(500); } break; }
+    case 'avoid-quick': { const fid = el.dataset.f, k = el.dataset.k; setAvoid(fid, k); render(); fixSoon(2500); toast(`${food(fid)?.n || 'Alimento'}: ${k === 'r' ? 'restrição' : 'não gosto'}`, () => { setAvoid(fid, ''); render(); }); break; }
+    case 'avoid-set': { const fid = sheetCtx && sheetCtx.menuF; if (!fid) break; setAvoid(fid, el.dataset.k); closeSheet(); render(); fixSoon(2500); toast(el.dataset.k === 'r' ? 'Marcado como restrição' : el.dataset.k === 'd' ? 'Anotado: não gosta' : 'Volta a ser sugerido', () => { setAvoid(fid, ''); render(); }); break; }
     case 'plan-edit': planEdit[el.dataset.meal] = !planEdit[el.dataset.meal]; if (planEdit[el.dataset.meal]) animKey = 'pm:' + el.dataset.meal; else toast('Plano salvo'); render(); break;
     case 'plan-subs': openSubs[el.dataset.k] = !openSubs[el.dataset.k]; if (openSubs[el.dataset.k]) animKey = 'ps:' + el.dataset.k; render(); break;
     case 'plan-gen-ok': planGenerate(); break;
@@ -4950,6 +5065,10 @@ document.addEventListener('click', ev => {
     case 'plan-gen-no': setAvoid(el.dataset.f, 'd'); planGenBuild(); planGenPreview(); toast(`${food(el.dataset.f)?.n}: anotado que você não come`); break;
     case 'plan-gen-avoid': { const keep = {...sheetCtx}; avoidPicker('prev'); sheetCtx.keep = keep; break; }
     case 'plan-gen-use': planGenUse(); break;
+    case 'fix-ok': if (sheetCtx && sheetCtx.fix) planFixApply(sheetCtx.fix); break;
+    case 'fix-no': if (sheetCtx && sheetCtx.fix) { S.settings.fixNo = fixSig(sheetCtx.fix); S.settings.u = now(); save(); } closeSheet(); render(); break;
+    case 'fix-open': planFixSheet(); break;
+    case 'ppk-set': { const pp = $('#pg-ppk'); if (pp) { pp.value = dec(+el.dataset.v); pp.dispatchEvent(new Event('change', {bubbles: true})); } break; }
     case 'gen-src': { const g = planGenRead(); g.kSrc = el.dataset.v; save(); $('#pg-est').innerHTML = genEstHtml(g); break; }
     case 'plan-gen-addmeal': {
       const i = sheetCtx.n++, row = document.createElement('div');
@@ -5062,7 +5181,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.bfmName) { const m = bfmList().find(x => x.id === t.dataset.bfmName), v = t.value.trim(); if (m && v && m.n !== v) { m.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
-  if (t.id === 's-fodmap') { S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) render(); toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }
+  if (t.id === 's-fodmap') { S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) { render(); fixSoon(); } toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }
   if (t.id === 's-price') { S.settings.priceOn = t.checked; if (t.checked && S.settings.priceSP == null) S.settings.priceSP = priceMode() === 'both' || S.settings.priceMode == null; S.settings.u = now(); save(); render(); toast(t.checked ? 'Preços ligados' : 'Preços desligados'); return; }
   if (t.id === 's-carry') { S.settings.carry = t.checked; if (t.checked) S.settings.carryFrom = addDays(todayISO(), -1); S.settings.u = now(); carryMemo = {}; save(); toast(t.checked ? 'Ligado: vale a partir do saldo de ontem' : 'Desligado'); return; }
   if (t.id === 's-water' || t.id === 's-free') { const v = num(t.value); if (v) { S.settings[t.id === 's-water' ? 'water' : 'freeMax'] = r0(v); if (t.id === 's-water') S.settings.waterSet = true; S.settings.u = now(); save(); toast('Salvo'); } return; }
@@ -5123,6 +5242,7 @@ commApply();
 rotatePlans();
 applyTheme();
 render();
+fixSoon(1200);
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acct()) acctSync().catch(() => {});
 if (commStale()) commPull().catch(() => {});
