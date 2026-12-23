@@ -888,3 +888,6 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .fx-h { margin-top: 10px; }
 .fx-h + .fx-r { border-top: 0; padding-top: 2px; }
 .ppk-why .chip { font-size: 13px; padding: 5px 10px; min-height: 0; }
+.fx-low { color: var(--warn); }
+.prefs-btn { margin: 4px 0 14px; padding: 14px; font-size: 16px; }
+#sheet-body h3 + .grid2, #sheet-body h3 + .small { margin-top: 4px; }

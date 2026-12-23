@@ -84,7 +84,7 @@ S.settings = Object.assign(defaultState().settings, S.settings);
 if (!FIRST_RUN && !S.settings.owner) S.settings.owner = 'eu';
 
 function save() {
-  carryMemo = {}; fieldMemo = {}; parMemo = null;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {};
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
   cloudSoon(); acctSoon();
@@ -117,6 +117,82 @@ for (const [n, k, p, c, g, u, un, ids] of (window.OBA_FOODS || [])) {
   if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: u || null, un: u ? un || 'porção' : '', base: true, oba: ids || []};
 }
 const food = id => (S.foods[id] && !S.foods[id].del ? S.foods[id] : null) || BASE[id] || null;
+/* ---------- micronutrientes (Gian 23/12) ----------
+   Por 100 g (micro.js: IBGE POF 2008-09, com o sal do preparo, e USDA SR28). Produto de marca ou meu sem dados usa
+   os do comum de que é um tipo (estimativa); o que vier do rótulo ou do Open Food Facts (f.mi) vale por cima. */
+const MI = window.MICRO || {keys: [], f: {}}, MK = MI.keys;
+// nome, unidade, janela em dias para a média (as vitaminas que o corpo guarda olham mais longe)
+const MINFO = {fib: ['Fibras', 'g', 3], ca: ['Cálcio', 'mg', 7], fe: ['Ferro', 'mg', 7], mg: ['Magnésio', 'mg', 7], po: ['Potássio', 'mg', 5], zn: ['Zinco', 'mg', 7],
+  va: ['Vitamina A', 'µg', 14], vc: ['Vitamina C', 'mg', 5], b12: ['Vitamina B12', 'µg', 14], fol: ['Folato', 'µg', 7], vd: ['Vitamina D', 'µg', 14], na: ['Sódio', 'mg', 3]};
+const MORD = ['fib', 'ca', 'fe', 'mg', 'po', 'zn', 'va', 'vc', 'b12', 'fol', 'vd', 'na'];
+let miMemo = {}, miDayMemo = {};
+function microOf(f) {
+  if (!f || !f.id) return null;
+  if (f.id in miMemo) return miMemo[f.id];
+  const arr = id => { const a = MI.f[id]; return a ? Object.fromEntries(MK.map((k, i) => [k, a[i]])) : null; };
+  let r = arr(f.id);
+  if (!r) { const pid = f.pai && BASE[f.pai] ? f.pai : /^[omc]:/.test(f.id) ? parIndex().of[f.id] : null; const pm = pid && arr(pid); if (pm) r = {...pm, est: 1}; }
+  if (f.mi) r = {...(r || {}), ...f.mi};
+  return (miMemo[f.id] = r);
+}
+// metas do dia (IOM/NASEM por sexo e idade; sódio é limite: OMS 2.000 mg, 1.500 com "pouco sal")
+function microGoals() {
+  const g = S.settings.gen || {}, w = g.sex === 'f', a = ageOf(g) || 30, teen = a < 19;
+  return {fib: w ? (a > 50 ? 21 : 25) : (a > 50 ? 30 : 38), ca: teen ? 1300 : a > 70 || (w && a > 50) ? 1200 : 1000, fe: teen ? (w ? 15 : 11) : w && a <= 50 ? 18 : 8,
+    mg: teen ? (w ? 360 : 410) : w ? (a <= 30 ? 310 : 320) : (a <= 30 ? 400 : 420), po: teen ? (w ? 2300 : 3000) : w ? 2600 : 3400, zn: teen ? (w ? 9 : 11) : w ? 8 : 11,
+    va: w ? 700 : 900, vc: teen ? (w ? 65 : 75) : w ? 75 : 90, b12: 2.4, fol: 400, vd: a > 70 ? 20 : 15, na: restrOn().includes('sal') ? 1500 : 2000};
+}
+// soma de uma lista [{f, q, k}]; cobertura = parte das kcal que vem de alimentos com o dado
+function microSum(list) {
+  const v = Object.fromEntries(MK.map(k => [k, 0])), kc = {...v}; let K = 0;
+  for (const {f, q, k} of list) {
+    const kk = k ?? (f ? f.k * q / 100 : 0); K += kk;
+    const mi = microOf(f); if (!mi) continue;
+    for (const key of MK) if (mi[key] != null) { v[key] += mi[key] * q / 100; kc[key] += kk; }
+  }
+  return {v, cov: Object.fromEntries(MK.map(key => [key, K ? kc[key] / K : 0])), K, est: list.some(x => (microOf(x.f) || {}).est)};
+}
+// suplementos marcados no dia: "Vitamina D 2000 UI", "B12 1000 mcg", "Ferro 14 mg". Sem dose, conta como a meta do dia
+const SUPP_RX = [['vd', /vitamina d|vit\.? ?d\b|\bd3\b|colecalciferol/], ['b12', /b ?12|cobalamina/], ['fe', /ferro|ferros/], ['ca', /calcio/], ['mg', /magnesio/], ['zn', /zinco/],
+  ['vc', /vitamina c|vit\.? ?c\b|ascorbico/], ['fol', /folato|acido folico|metilfolato|\bb9\b/], ['va', /vitamina a\b|vit\.? ?a\b|retinol/], ['po', /potassio/], ['fib', /psyllium|psilium|fibra/]];
+function suppDose(name) {
+  const n = norm(name), out = {}, G = microGoals();
+  if (/polivitamin|multivitamin|centrum|complexo vitaminico/.test(n)) { for (const k of ['va', 'vc', 'vd', 'b12', 'fol', 'zn', 'fe']) out[k] = G[k]; out.ca = G.ca * 0.15; out.mg = G.mg * 0.15; return out; }
+  const hits = SUPP_RX.filter(([, rx]) => rx.test(n)).map(([k]) => k), m = /(\d+(?:[.,]\d+)?)\s*(ui|iu|mcg|µg|ug|mg|g)\b/.exec(n);
+  if (hits.length === 1 && m) {
+    const k = hits[0], x = +m[1].replace(',', '.'), u = m[2], un = MINFO[k][1], f = {g: 1, mg: 1e-3, µg: 1e-6}, uu = u === 'mcg' || u === 'ug' ? 'µg' : u;
+    const v = u === 'ui' || u === 'iu' ? (k === 'vd' ? x / 40 : k === 'va' ? x * 0.3 : null) : x * f[uu] / f[un];
+    if (v != null) out[k] = v; return out;
+  }
+  for (const k of hits) out[k] = G[k];
+  return out;
+}
+function suppMicro(d) { const out = {}; for (const n of supps()) if ((d.supp || {})[n]) for (const [k, x] of Object.entries(suppDose(n))) out[k] = (out[k] || 0) + x; return out; }
+// o que foi comido no dia (sugestões aceitas e itens cinza não contam) + suplementos marcados
+function dayMicro(date) {
+  if (miDayMemo[date]) return miDayMemo[date];
+  const d = S.days[date] || {}, list = [];
+  for (const arr of Object.values(d.meals || {})) for (const e of arr) list.push({f: food(e.f), q: e.q || 0, k: (e.k || 0) * (e.q || 0) / 100});
+  for (const fr of Object.values(d.free || {})) if (fr && fr.k) list.push({f: null, q: 0, k: fr.k});
+  const r = microSum(list); r.supp = suppMicro(d);
+  for (const [k, x] of Object.entries(r.supp)) r.v[k] += x;
+  return (miDayMemo[date] = r);
+}
+// média nos N dias antes de date (só dias que já acabaram, com comida e com dado para 60% das kcal)
+function microAvg(date, k, N = MINFO[k][2]) {
+  const t = todayISO(); let sum = 0, n = 0;
+  for (let i = 1; i <= N; i++) { const d = addDays(date, -i); if (d >= t) continue; const x = S.days[d]; if (!x || !dayHasFood(x)) continue; const r = dayMicro(d); if (r.cov[k] < 0.6 && !(r.supp[k] > 0)) continue; sum += r.v[k]; n++; }
+  return {avg: n ? sum / n : null, n, N};
+}
+const planMicro = P => microSum(pmeals(P).flatMap(m => (P.meals[m.id] || []).map(it => ({f: food(it.opts[0]?.f), q: it.opts[0]?.q || 0})).filter(x => x.f)));
+// nota de nutrição de uma porção: quanto cobre das metas (cada uma até 100%; fibra em dobro), sódio acima de 25% do limite pesa contra
+function nutScore(f, q) {
+  const mi = microOf(f); if (!mi) return 0; const G = microGoals(); let sc = 0;
+  for (const k of MORD) if (k !== 'na' && mi[k] != null) sc += Math.min(1, mi[k] * q / 100 / G[k]) * (k === 'fib' ? 2 : 1);
+  return sc - Math.max(0, (mi.na || 0) * q / 100 / G.na - 0.25);
+}
+const fmtMi = v => v >= 10 ? fmt0(v) : fmt1(v);
+
 // "tipo de" (Gian 22/12): produto de marca (Oba, de outro usuário ou meu) fica junto do alimento comum na busca:
 // "Queijo cottage" abre e mostra "Comum", "Light Orgos", "Tradicional Verde Campo"..., em vez de parecerem
 // alimentos diferentes. Quem cria escolhe o comum (campo pai); os outros ligam pelo começo do nome.
@@ -438,7 +514,7 @@ const CAT_RX = [
   ['ovo', /^(ovo|ovos|clara|gema|omelete|crepioca)/],
   ['carne', /^(peito de frango|frango|sobrecoxa|coxa|asa\b|file de frango|patinho|alcatra|carne|bife|file mignon|contra ?file|coxao|maminha|picanha|musculo|acem|fraldinha|cupim|costela|lagarto|lombo|pernil|porco|bisteca|peru\b|cordeiro|figado|hamburguer|almondega|miolo|paleta|chester|pato|cabrito|steak)/],
   ['oleo', /^(azeite|oleo|manteiga|margarina|banha|ghee|gordura)/],
-  ['laticinio', /^(leite(?! de coco)|iogurte|queijo|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mussarela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh)/],
+  ['laticinio', /^(leite(?! de coco)|iogurte|queijo|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mu(c|ss|s)arela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh)/],
   ['oleaginosa', /^(castanha|amendoa|amendoim|nozes|noz\b|pasta de (amendoim|castanha|amendoa)|avela|macadamia|pistache|baru|semente|chia|linhaca|gergelim|mix de (castanhas|nuts)|coco (seco|ralado)|pinhao|tahine)/],
   ['leguminosa', /^(feijao|lentilha|grao[ -]de[ -]bico|ervilha(?! torta)|soja|edamame|fava|tremoco|homus|hummus|feijoada)/],
   ['amido', /^(arroz|batata|mandioca|aipim|macaxeira|mandioquinha|inhame|cara\b|macarrao|massa|espaguete|talharim|penne|lasanha|nhoque|cuscuz|polenta|milho|quinoa|farofa|farinha de mandioca|pure|risoto|canjica|canjiquinha|angu|fuba)/],
@@ -871,7 +947,7 @@ function renderWizard() {
       <li>Exemplo: comeu 300 kcal a mais no sábado, a meta de domingo fica 300 kcal menor.</li>
     </ul>
     <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-carry" data-v="1">${st.carry ? '✓ Ligado' : 'Ligar'}</button><button class="btn wide" data-action="wiz-carry" data-v="">${st.carry ? 'Desligar' : 'Agora não'}</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para mudar depois em Dieta › Plano › Configurações.</div>
+    <div class="small muted" style="margin-top:8px">Dá para mudar depois em Dieta › Plano › Revisar preferências.</div>
     <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
   else if (k === 'restr') body = `<h2>Restrições</h2>
     <div class="small muted" style="margin-bottom:4px">Tem alguma dieta, alergia ou intolerância? O plano e as sugestões respeitam. Se não tiver, é só seguir.</div>
@@ -884,7 +960,7 @@ function renderWizard() {
     : `<h2>Preços</h2>
     <div class="small" style="margin-bottom:10px">Quer ver quanto custa cada porção, refeição e troca, e poder decidir com base nisso?</div>
     <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-price" data-v="on">${st.priceOn ? '✓ ' : ''}Sim, quero ver os preços</button><button class="btn wide" data-action="wiz-price" data-v="off">Não</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para ligar e desligar depois em Dieta › Plano › Configurações.</div>
+    <div class="small muted" style="margin-top:8px">Dá para ligar e desligar depois em Dieta › Plano › Revisar preferências.</div>
     <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
@@ -1271,6 +1347,7 @@ function closeSheet(now) {
   stopScan();
   const was = sheetCtx; sheetCtx = null;
   if (was && was.dirty) setTimeout(render, 0);
+  if (was && was.onClose) { const f = was.onClose; was.onClose = null; setTimeout(f, 0); }
   if ($('#sheet').hidden) return;
   if (now === true) { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet-body').innerHTML = ''; lockBody(false); return; }
   const done = () => { $('#sheet').hidden = true; $('#sheet-backdrop').hidden = true; $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing'); $('#sheet-body').innerHTML = ''; lockBody(false); };
@@ -1905,7 +1982,7 @@ const TAG_RX = {
   porco: /^(lombo|pernil|porco|bisteca|costela suina|bacon|presunto|apresuntado|linguica|salame|mortadela|salsicha|copa\b|toucinho|torresmo|panceta|lombo canadense|pastrami|blanquet)/,
   frutos_mar: /^(camarao|lula|polvo|marisco|mexilhao|ostra|siri|caranguejo|lagosta|vieira|kani|surimi|frutos do mar)/,
   ovo: /^(ovo|ovos|clara|gema|omelete|crepioca|maionese|quindim|pao de lo|fios de ovos)/,
-  leite: /^(leite(?! de (coco|soja|amendoa|aveia|castanha|arroz))|iogurte(?! (de soja|vegetal|vegano))|queijo(?! (vegano|vegetal))|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mussarela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh|manteiga(?! de (amendoim|cacau))|ghee|whey|caseina|chocolate ao leite|doce de leite|leite condensado|sorvete|pao de queijo|chantilly|brigadeiro|pudim|strogonoff|lasanha|pizza)/,
+  leite: /^(leite(?! de (coco|soja|amendoa|aveia|castanha|arroz))|iogurte(?! (de soja|vegetal|vegano))|queijo(?! (vegano|vegetal))|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mu(c|ss|s)arela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh|manteiga(?! de (amendoim|cacau))|ghee|whey|caseina|chocolate ao leite|doce de leite|leite condensado|sorvete|pao de queijo|chantilly|brigadeiro|pudim|strogonoff|lasanha|pizza)/,
   lactose_free: /(zero|sem|0%) lactose|lactose free|whey protein isolado/,
   gluten: /^(pao(?! de queijo)|torrada|macarrao(?! de arroz)|massa(?! de (mandioca|tapioca))|espaguete|talharim|penne|lasanha|nhoque|biscoito(?! de (arroz|polvilho))|bolacha(?! de arroz)|cream cracker|wrap|rap ?10|tortilha(?! de milho)|pizza|bolo|torta|croissant|cookie|wafer|panqueca|crepe|empanad|milanesa|kibe|quibe|esfiha|coxinha|pastel|sanduiche|cerveja|seitan|cevada|centeio|trigo|farinha de trigo|farelo de trigo|cuscuz marroquino|granola|aveia|farelo de aveia|cereal|sucrilhos|barra de cereal|bisnaguinha|nuggets?|hamburguer de lanchonete|strogonoff)/,
   gluten_free: /sem gluten|gluten free/,
@@ -1913,6 +1990,11 @@ const TAG_RX = {
   amendoim: /^(amendoim|pasta de amendoim|pacoca|pe de moleque|manteiga de amendoim)/,
   castanhas: /^(castanha(?! portuguesa)|amendoa|nozes|noz\b|avela|macadamia|pistache|baru|pecan|mix de (castanhas|nuts)|pasta de (castanha|amendoa)|leite de (castanha|amendoa)|pinoli)|castanha[ -]do[ -]para|castanha de caju/,
   mel: /^(mel\b|melado)/,
+  // Gian 23/12: gergelim, açúcar e doces, embutidos e pouco sal
+  gergelim: /gergelim|tahine|tahini|homus|hummus|halva/,
+  doce: /^(acucar|refrigerante|xarope|calda|sorvete|picole|achocolatado|leite condensado|doce de leite|goiabada|bala\b|chiclete|mel\b|melado|rapadura)/,
+  embutido: /^(presunto|apresuntado|salame|mortadela|salsicha|linguica|blanquet|peito de peru|lombo canadense|pastrami|bacon|copa\b|pepperoni|rosbife|chester fatiado|peito de frango defumado)/,
+  salgado: /^(shoyu|molho shoyu|molho ingles|sal\b|caldo|tempero pronto|salgadinho|macarrao instantaneo|miojo|carne seca|charque|carne de sol|bacalhau salgado|azeitona|picles|missô|misso)|defumad/,
   // ricos em FODMAP, porção comum (Monash University; Varney et al., J Gastroenterol Hepatol 2017)
   fodmap: /^(maca\b|pera\b|manga|melancia|mel\b|figo|cereja|ameixa|pessego|nectarina|damasco|caqui|uva passa|passas|tamara|amora|abacate|jaca|cebola|alho|aspargo|alcachofra|couve[ -]flor|cogumelo|champignon|shimeji|shiitake|beterraba|couve de bruxelas|ervilha(?! torta)|feijao|lentilha|grao[ -]de[ -]bico|soja\b|edamame|homus|hummus|castanha de caju|pistache|salsao|aipo|milho verde|leite(?! de (coco|amendoa|arroz))|iogurte|ricota|cottage|requeijao|creme de leite|leite condensado|sorvete|queijo minas frescal|whey protein concentrado|pao(?! de queijo)|macarrao(?! de arroz)|massa(?! de (mandioca|tapioca))|espaguete|talharim|penne|lasanha|nhoque|biscoito(?! de (arroz|polvilho))|bolacha(?! de arroz)|torrada|cuscuz marroquino|centeio|cevada|granola|farelo de trigo|wrap|pizza|bolo)/,
 };
@@ -1923,6 +2005,10 @@ function foodTags(f) {
   const n = norm(f.n), t = new Set(), c = foodCat(f);
   for (const [tag, rx] of Object.entries(TAG_RX)) if (rx.test(n)) t.add(tag);
   if (c === 'peixe') t.add(t.has('frutos_mar') ? 'frutos_mar' : 'peixe');
+  if (c === 'doce') t.add('doce');
+  if (c === 'frios') t.add('embutido');
+  // muito sódio em 100 g (as tabelas do IBGE já contam o sal do preparo: arroz cozido ~380 mg)
+  { const mi = (window.MICRO || {f: {}}).f[f.id]; if (mi && mi[5] >= 800) t.add('salgado'); }
   if (c === 'frios') { if (!t.has('frango')) t.add('porco'); }
   if (c === 'carne' && !t.has('frango') && !t.has('porco') && !/texturizada|soja|tofu|vegetal/.test(n)) t.add('boi');
   if (c === 'laticinio' || c === 'proteina_po' && /whey|caseina/.test(n)) t.add('leite');
@@ -1936,11 +2022,12 @@ function foodTags(f) {
 // opções de restrição: dietas, alergias e intolerâncias, e "não como"
 const RESTR = [
   ['Dieta', [['vegetariano', 'Vegetariano (ovo-lacto)', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar']], ['vegano', 'Vegano', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar', 'ovo', 'leite', 'mel']], ['pescetariano', 'Pescetariano', ['boi', 'frango', 'porco']]]],
-  ['Alergia ou intolerância', [['gluten', 'Glúten (celíaco)', ['gluten']], ['lactose', 'Lactose', ['lactose']], ['leite', 'Leite (alergia)', ['leite']], ['ovo', 'Ovo', ['ovo']], ['peixe', 'Peixe', ['peixe']], ['frutos_mar', 'Frutos do mar', ['frutos_mar']], ['amendoim', 'Amendoim', ['amendoim']], ['castanhas', 'Castanhas', ['castanhas']], ['soja', 'Soja', ['soja']]]],
-  ['Não como', [['boi', 'Carne vermelha', ['boi']], ['porco', 'Porco', ['porco']], ['frango', 'Frango', ['frango']]]],
+  ['Alergia ou intolerância', [['gluten', 'Glúten (celíaco)', ['gluten']], ['lactose', 'Lactose', ['lactose']], ['leite', 'Leite (alergia)', ['leite']], ['ovo', 'Ovo', ['ovo']], ['peixe', 'Peixe', ['peixe']], ['frutos_mar', 'Frutos do mar', ['frutos_mar']], ['amendoim', 'Amendoim', ['amendoim']], ['castanhas', 'Castanhas', ['castanhas']], ['soja', 'Soja', ['soja']], ['gergelim', 'Gergelim', ['gergelim']]]],
+  ['Não como', [['boi', 'Carne vermelha', ['boi']], ['porco', 'Porco', ['porco']], ['frango', 'Frango', ['frango']], ['embutido', 'Embutidos', ['embutido']], ['doce', 'Açúcar e doces', ['doce']]]],
+  ['Saúde', [['sal', 'Pouco sal (pressão alta)', ['salgado']]]],
 ];
 const RESTR_MAP = Object.fromEntries(RESTR.flatMap(([, l]) => l.map(([k, , tags]) => [k, tags])));
-const ALLERGY = new Set(['gluten', 'lactose', 'leite', 'ovo', 'peixe', 'frutos_mar', 'amendoim', 'castanhas', 'soja']);
+const ALLERGY = new Set(['gluten', 'lactose', 'leite', 'ovo', 'peixe', 'frutos_mar', 'amendoim', 'castanhas', 'soja', 'gergelim']);
 const restrOn = () => S.settings.restr || [];
 function restrBlocks(f) {
   const r = restrOn(), fod = S.settings.fodmap;
@@ -1988,6 +2075,30 @@ function planFixes(P = S.plan) {
   }
   return out;
 }
+// prioridade (Gian 23/12): mudar em Configurações mostra o que muda no plano; só fica se aceitar, senão volta.
+// Troca o principal só por um da mesma família (fruta por fruta, arroz por batata) e só quando a diferença vale a pena.
+const PRIO_ORD = ['preco', 'meio', 'nutri'];
+const prioLabel = k => (GEN_PRIO.find(x => x[0] === k) || GEN_PRIO[0])[1].toLowerCase();
+function prioFixes(prio, P = S.plan) {
+  const out = [], pr = (f, q) => { const v = genPrice(f.id); return v == null ? null : v * q / 100; };
+  for (const m of pmeals(P)) for (const it of P.meals[m.id] || []) {
+    const o0 = it.opts[0], f0 = o0 && food(o0.f); if (!f0 || avoided(f0.id)) continue;
+    const c0 = pr(f0, o0.q), n0 = nutScore(f0, o0.q) + (NUTRI_PREF.includes(f0.n) ? 0.1 : 0);
+    const cands = [...it.opts.slice(1).map((o, j) => ({f: food(o.f), q: o.q, oi: j + 1})), ...itemAutoSubs(it).map(x => ({f: x.f, q: x.q, oi: -1}))]
+      .filter(x => x.f && !avoided(x.f.id) && x.f.id !== f0.id && subNear(f0, x.f));
+    let best = null;
+    for (const x of cands) {
+      const c = pr(x.f, x.q), n = nutScore(x.f, x.q) + (NUTRI_PREF.includes(x.f.n) ? 0.1 : 0);
+      let gain;
+      if (prio === 'preco') gain = c != null && c0 != null && c <= c0 * 0.85 && n >= n0 - 0.2 ? (c0 - c) / c0 : -1;
+      else if (prio === 'nutri') gain = n >= n0 + 0.15 ? n - n0 : -1;
+      else gain = c != null && c0 != null ? (n - n0) / Math.max(n0, 0.5) + (c0 - c) / c0 - 0.25 : -1;
+      if (gain > 0 && (!best || gain > best.gain)) best = {...x, gain, c, n};
+    }
+    if (best) out.push({m, it, kind: 'swap', prio: true, from: {f: f0, q: o0.q, c: c0, n: n0}, to: {f: best.f, q: best.q, c: best.c, n: best.n}, oi: best.oi, why: prioLabel(prio)});
+  }
+  return out;
+}
 const fixSig = fx => fx.map(x => `${x.it.id}:${x.kind}:${x.to ? x.to.f.id : ''}`).join('|');
 // o nome diz quais restrições moldaram o plano depois do ajuste (as que já estavam e as novas)
 function fixName(fx, P = S.plan) {
@@ -1995,13 +2106,16 @@ function fixName(fx, P = S.plan) {
   for (const its of [...Object.values(P.meals || {}), ...Object.values(P.gone || {})]) for (const it of its) if (it.was && !back.has(it.id)) { const w = avoidWhy(it.was.f); if (w) why.add(w); }
   return `Ajustado em ${shortDate(todayISO())}${why.size ? ` (${[...why].join(', ')})` : ''}`;
 }
-function planFixSheet(fx = planFixes()) {
+function planFixSheet(fx = planFixes(), prev = null, pm = null) {
   if (!fx.length) return false;
-  sheetCtx = {fix: fx};
+  if (pm) return prioFixSheet(fx, pm);
+  sheetCtx = {fix: fx, prev};
   const short = m => esc(m.name.replace(/^.*·\s*/, '')), it2 = x => `${esc(x.f.n)} ${fmt0(x.q)} g`, whys = [...new Set(fx.filter(x => x.why).map(x => x.why))];
   let d = ZERO;
   for (const x of fx) { if (x.from) d = addM(d, {k: -x.from.f.k * x.from.q / 100, p: -x.from.f.p * x.from.q / 100, c: -x.from.f.c * x.from.q / 100, g: -x.from.f.g * x.from.q / 100}); if (x.to) d = addM(d, macrosOf(x.to.f, x.to.q)); }
   const tot = pmeals(S.plan).reduce((t, m) => addM(t, planMealTotal(m.id)), ZERO), aft = addM(tot, d);
+  const outN = fx.filter(x => x.kind === 'out').length, pDrop = aft.p < tot.p * 0.9, kDrop = aft.k < tot.k * 0.93;
+  const big = outN > 0 || pDrop || kDrop || fx.filter(x => x.kind === 'swap').length >= 5;
   const rows = fx.map((x, i) => `${i && fx[i - 1].m.id === x.m.id ? '' : `<div class="comp-mt fx-h">${short(x.m)}</div>`}<div class="fx-r">${
     x.kind === 'swap' ? `<s>${it2(x.from)}</s> → <b>${it2(x.to)}</b>` :
     x.kind === 'out' ? `<s>${it2(x.from)}</s> <b>sai do plano</b><br><span class="small muted">Nenhuma troca bate nos macros.</span>` :
@@ -2010,25 +2124,45 @@ function planFixSheet(fx = planFixes()) {
   openSheet(`<h2>Isso muda o seu plano</h2>
     <div class="small muted" style="margin-bottom:8px">${whys.length === 1 ? `Por causa de “${esc(whys[0])}”, estes itens do plano mudam:` : whys.length ? 'Com as restrições que você marcou, estes itens do plano mudam:' : 'Sem essa restrição, o que tinha saído do plano pode voltar:'}</div>
     ${rows}
-    <div class="plan-sum" style="margin-top:10px">${fmt0(tot.k)} → <b>${fmt0(aft.k)}</b> kcal · P ${fmt0(aft.p)} · C ${fmt0(aft.c)} · G ${fmt0(aft.g)} g</div>
-    <div class="small muted" style="margin:6px 0 12px">${same ? `O plano de hoje passa a se chamar “${esc(fixName(fx))}”.` : `Vira um plano novo, “${esc(fixName(fx))}”, valendo a partir de hoje (${shortDate(todayISO())}). Os dias anteriores continuam com o plano de antes.`}</div>
-    <button class="btn primary wide" data-action="fix-ok">Aceitar e ajustar o plano</button>
-    <button class="btn soft wide" style="margin-top:8px" data-action="fix-no">Agora não</button>
-    <div class="small muted" style="margin-top:8px">Sem ajustar, ${fx.some(x => x.why) ? 'o item continua no plano com o aviso “evitar”, e você decide na hora' : 'o plano fica como está'}.</div>`);
+    <div class="plan-sum" style="margin-top:10px">${fmt0(tot.k)} → <b>${fmt0(aft.k)}</b> kcal · P ${pDrop ? `<b class="fx-low">${fmt0(aft.p)}</b> (era ${fmt0(tot.p)})` : fmt0(aft.p)} · C ${fmt0(aft.c)} · G ${fmt0(aft.g)} g</div>
+    ${big ? `<div class="fix-ban" style="display:block;margin:10px 0">${outN ? `${outN === 1 ? 'Um item fica' : `${outN} itens ficam`} sem troca que bata nos macros${pDrop || kDrop ? ', e o plano fica abaixo da sua meta' : ''}. ` : 'Muda bastante coisa. '}O melhor é gerar um plano novo, que já monta as refeições com essa restrição.</div>
+      <button class="btn primary wide" data-action="fix-gen">Gerar um plano novo</button>
+      <button class="btn soft wide" style="margin-top:8px" data-action="fix-ok">Ajustar só estes itens</button>`
+    : `<button class="btn primary wide" data-action="fix-ok">Aceitar e ajustar o plano</button>`}
+    <div class="small muted" style="margin:6px 0 10px">${same ? `O plano de hoje passa a se chamar “${esc(fixName(fx))}”.` : `Ajustando, vira um plano novo, “${esc(fixName(fx))}”, valendo a partir de hoje (${shortDate(todayISO())}). Os dias anteriores continuam com o plano de antes.`}</div>
+    <button class="btn soft wide" data-action="fix-no">Manter o plano como está</button>
+    <div class="small muted" style="margin-top:6px">${fx.some(x => x.why) ? 'A restrição continua marcada: vale para as sugestões e para o próximo plano gerado, e os itens do plano ficam com o aviso “evitar”. Dá para comer mesmo assim.' : 'O plano fica como está.'}</div>
+    ${prev ? `<button class="linkish small" style="margin-top:8px" data-action="fix-undo">Desmarcar o que acabei de mudar</button>` : ''}`);
+  return true;
+}
+function prioFixSheet(fx, pm) {
+  // fechar sem responder também desfaz (Gian: "só aplica a decisão se a pessoa disser sim, senão desfaz")
+  const undo = () => { (S.settings.gen ||= {}).prio = pm.old; S.settings.u = now(); save(); render(); toast(`Prioridade continua: ${prioLabel(pm.old)}`); nextPref(); };
+  sheetCtx = {fix: fx, prio: pm, onClose: undo, after: nextPref};
+  const short = m => esc(m.name.replace(/^.*·\s*/, '')), it2 = x => `${esc(x.f.n)} ${fmt0(x.q)} g`, pOn = pricesOn() || pm.prio !== 'nutri';
+  let c0 = 0, c1 = 0; for (const x of fx) { c0 += x.from.c || 0; c1 += x.to.c ?? x.from.c ?? 0; }
+  const G = microGoals(), better = x => { const a = microOf(x.from.f) || {}, b = microOf(x.to.f) || {}; return MORD.filter(k => k !== 'na' && k !== 'vd' && G[k] && ((b[k] || 0) * x.to.q - (a[k] || 0) * x.from.q) / 100 / G[k] >= 0.08).slice(0, 2).map(k => MINFO[k][0].toLowerCase()); };
+  const rows = fx.map((x, i) => { const bt = better(x); return `${i && fx[i - 1].m.id === x.m.id ? '' : `<div class="comp-mt fx-h">${short(x.m)}</div>`}<div class="fx-r"><s>${it2(x.from)}</s> → <b>${it2(x.to)}</b>${
+    pOn && x.from.c != null && x.to.c != null ? `<br><span class="small muted">${fmtR(x.from.c)} → ${fmtR(x.to.c)}${bt.length ? ' · mais ' + bt.join(' e ') : ''}</span>` : bt.length ? `<br><span class="small muted">mais ${bt.join(' e ')}</span>` : ''}</div>`; }).join('');
+  openSheet(`<h2>Isso muda o seu plano</h2>
+    <div class="small muted" style="margin-bottom:8px">Priorizando <b>${esc(prioLabel(pm.prio))}</b>, estes itens trocam por outros da mesma família, com os mesmos macros:</div>
+    ${rows}
+    ${pOn && c0 ? `<div class="plan-sum" style="margin-top:10px">Custo desses itens: ${fmtR(c0)} → <b>${fmtR(c1)}</b> por dia (${c1 < c0 ? '−' : '+'}${fmtR(Math.abs(c1 - c0) * 30, 0)} por mês)</div>` : ''}
+    <button class="btn primary wide" style="margin-top:12px" data-action="fix-ok">Aceitar e ajustar o plano</button>
+    <div class="small muted" style="margin:6px 0 10px">Vira um plano novo, “${esc(fixName(fx))}”, valendo a partir de hoje. Os dias anteriores continuam com o plano de antes.</div>
+    <button class="btn soft wide" data-action="fix-no">Não, manter ${esc(prioLabel(pm.old))}</button>`);
   return true;
 }
 function planFixApply(fx) {
-  const t = todayISO(), before = JSON.stringify({plan: S.plan, vers: S.planVers || [], meals: S.settings.meals, days: Object.fromEntries(Object.entries(S.days).filter(([d]) => d >= t).map(([d, v]) => [d, {adj: v.adj, adjO: v.adjO}]))});
-  const P0 = S.plan, same = (P0.from || '') === t, P = same ? P0 : JSON.parse(JSON.stringify(P0));
-  if (!same) { P.id = 'p' + uid(); P.from = t; P.at = now(); P.mealsCfg = JSON.parse(JSON.stringify(S.settings.meals)); }
-  P.name = fixName(fx, P0);
+  planVersionEdit(fixName(fx, S.plan), P => {
+  const pz = fx.find(x => x.prio); if (pz && P.gen) P.gen.prio = (S.settings.gen || {}).prio;
   const ids = new Set();
   for (const x of fx) {
     const mid = x.m.id, arr = (P.meals[mid] ||= []), gone = ((P.gone ||= {})[mid] ||= []);
     const it = arr.find(y => y.id === x.it.id) || gone.find(y => y.id === x.it.id); if (!it) continue;
     ids.add(it.id);
     if (x.kind === 'swap') {
-      it.was = {f: (it.was && it.was.f) || x.from.f.id, q: (it.was && it.was.q) || x.from.q, to: x.to.f.id};
+      if (!x.prio) it.was = {f: (it.was && it.was.f) || x.from.f.id, q: (it.was && it.was.q) || x.from.q, to: x.to.f.id};
       it.opts = x.oi > 0 ? [it.opts[x.oi], ...it.opts.filter((_, j) => j && j !== x.oi)] : [{f: x.to.f.id, q: x.to.q}, ...it.opts.slice(1).filter(o => o.f !== x.to.f.id)];
     } else if (x.kind === 'out') {
       it.was = {f: (it.was && it.was.f) || x.from.f.id, q: (it.was && it.was.q) || x.from.q};
@@ -2041,7 +2175,17 @@ function planFixApply(fx) {
     if (!gone.length) delete P.gone[mid];
   }
   if (P.gone && !Object.keys(P.gone).length) delete P.gone;
-  // o que já estava ajustado para hoje e os próximos dias nesses itens era do alimento antigo
+  return ids;
+  });
+}
+// plano novo a partir de hoje com a mudança (se o de hoje já começou hoje, muda ele mesmo); desfazer pelo aviso
+function planVersionEdit(name, mutate) {
+  const t = todayISO(), before = JSON.stringify({plan: S.plan, vers: S.planVers || [], meals: S.settings.meals, days: Object.fromEntries(Object.entries(S.days).filter(([d]) => d >= t).map(([d, v]) => [d, {adj: v.adj, adjO: v.adjO}]))});
+  const P0 = S.plan, same = (P0.from || '') === t, P = same ? P0 : JSON.parse(JSON.stringify(P0));
+  if (!same) { P.id = 'p' + uid(); P.from = t; P.at = now(); P.mealsCfg = JSON.parse(JSON.stringify(S.settings.meals)); }
+  P.name = name;
+  const ids = mutate(P);
+  // o que já estava ajustado para hoje e os próximos dias nesses itens era do alimento ou da porção antiga
   for (const [d, v] of Object.entries(S.days)) if (d >= t) for (const id of ids) { if (v.adj) delete v.adj[id]; if (v.adjO) delete v.adjO[id]; }
   P.u = now();
   if (!same) { (S.planVers ||= []).push(P); rotatePlans(); }
@@ -2052,11 +2196,113 @@ function planFixApply(fx) {
     compMemo = {}; save(); render();
   });
 }
-// depois de mexer nas restrições: espera parar de tocar e, se o plano muda, mostra o que muda
-let fixTimer = 0;
-function fixSoon(ms = 1600) {
+/* ---------- preferências do plano (Gian 23/12): tudo atrás de "Revisar preferências" (suplementos ficam fora) ----------
+   O que muda o plano aparece ao tocar em Pronto, uma coisa de cada vez: restrições (trocas), prioridade (trocas;
+   só fica se aceitar) e objetivo/proteína/treino (meta nova: ajustar as porções ou gerar outro; senão volta). */
+let prefsState = null, prefQ = [];
+const META_KEYS = ['goal', 'ppk', 'train', 'trMin', 'cMin', 'act', 'kSrc'];
+function prefsSheet() {
+  const g = S.settings.gen || {}, st = S.settings;
+  if (!prefsState) prefsState = {gen0: JSON.parse(JSON.stringify(g)), prio0: g.prio || 'meio'};
+  const pz = g.prio || 'meio', top = $('#sheet').hidden ? 0 : $('#sheet-body').scrollTop;
+  openSheet(`<h2>Suas preferências</h2>
+    <div class="small muted">O que mudar no plano aparece para você aceitar quando tocar em Pronto.</div>
+    <h3>Objetivo e meta</h3>
+    <div class="grid2">
+      <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
+      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
+      <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
+    </div>
+    <div id="pg-est">${genEstHtml(g)}</div>
+    <h3>Treino e rotina</h3>
+    <div class="grid2">
+      <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(st.split || {}).filter(Boolean).length || 0)}"></div>
+      <div class="field"><label for="pg-trmin">Duração do treino (min)</label><input class="input" id="pg-trmin" inputmode="numeric" value="${g.trMin || 60}"></div>
+      <div class="field"><label for="pg-cmin">Aeróbico por semana (min)</label><input class="input" id="pg-cmin" inputmode="numeric" value="${g.cMin ?? cardioWeek()}"></div>
+      <div class="field"><label for="pg-tr">Treino normalmente às</label><input class="input" type="time" id="pg-tr" value="${g.tr || ''}"></div>
+      <div class="field"><label for="pg-wake">Acordo às</label><input class="input" type="time" id="pg-wake" value="${g.wake || '07:00'}"></div>
+      <div class="field"><label for="pg-sleep">Durmo às</label><input class="input" type="time" id="pg-sleep" value="${g.sleep || '23:00'}"></div>
+    </div>
+    <div class="small muted" style="margin-top:6px">Horário do treino, de acordar e de dormir valem para o próximo plano gerado.</div>
+    <h3>Comida</h3>
+    <div class="small muted av-lab">Na escolha dos alimentos, priorizar</div>
+    <div class="seg" role="group" id="pf-prio">${PRIO_ORD.map(k => `<button class="${k === pz ? 'on' : ''}" data-action="pf-prio" data-v="${k}">${esc(GEN_PRIO.find(x => x[0] === k)[1])}</button>`).join('')}</div>
+    ${restrChips()}
+    <div class="small muted av-lab" style="margin-top:12px">Restrições e não gosto por alimento</div>
+    <div id="av-cur-pf">${avoidChips(true)}</div><button class="linkish" data-action="avoid-add-pf">+ Adicionar</button>
+    <h3>Como o app ajusta o dia</h3>
+    <label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
+      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Proteína é piso.</span></span></label>
+    <div class="grid2" style="margin-top:10px">
+      <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
+      <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
+    ${priceCfg()}
+    <button class="btn primary wide" style="margin-top:16px" data-action="close-sheet">Pronto</button>`);
+  sheetCtx = {prefs: true, onClose: prefsDone};
+  if (top) $('#sheet-body').scrollTop = top;
+  const upd = () => { if (!$('#pf-prio')) return; const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
+  $('#sheet-body').addEventListener('input', upd);
+  $('#sheet-body').addEventListener('change', ev => { if (!$('#pf-prio')) return; if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } upd(); if (ev.target.id === 's-price') prefsSheet(); });
+}
+function prefsDone() {
+  const ps = prefsState; prefsState = null; if (!ps) return;
+  const g = S.settings.gen || {};
+  prefQ = [];
+  prefQ.push(() => { const prev = fixPrev; fixPrev = null; const fx = planFixes(); if (fx.length && fixSig(fx) !== (prev ? prev.sig : S.settings.fixNo)) { planFixSheet(fx, prev); sheetCtx.onClose = nextPref; sheetCtx.after = nextPref; return true; } return false; });
+  if ((g.prio || 'meio') !== ps.prio0) prefQ.push(() => { const v = g.prio || 'meio', fx = prioFixes(v); if (!fx.length) { toast(`Prioridade: ${prioLabel(v)}. Nada muda no plano de agora; vale para o próximo gerado.`); return false; } prioFixSheet(fx, {prio: v, old: ps.prio0}); return true; });
+  if (META_KEYS.some(k => JSON.stringify(ps.gen0[k] ?? null) !== JSON.stringify(g[k] ?? null))) prefQ.push(() => metaSheet(ps.gen0));
+  nextPref();
+}
+function nextPref() { while (prefQ.length) { const f = prefQ.shift(); if (f()) return; } render(); }
+// porções do plano para outra meta: cada item escala pelo macro que ele resolve (legumes e folhas ficam), algumas voltas
+function scalePlan(P, T) {
+  const items = [];
+  for (const m of pmeals(P)) for (const it of P.meals[m.id] || []) { const f = food(it.opts[0]?.f); if (f) items.push({m, it, f, q0: it.opts[0].q, q: it.opts[0].q, key: subKey(it)}); }
+  for (let n = 0; n < 6; n++) {
+    const tot = items.reduce((t, x) => addM(t, macrosOf(x.f, x.q)), ZERO);
+    for (const x of items) if (x.key && tot[x.key] > 0) x.q = Math.max(x.q0 * 0.4, Math.min(x.q0 * 2.5, x.q * T[x.key] / tot[x.key]));
+  }
+  for (const x of items) x.q = x.key ? (x.q >= 20 ? Math.round(x.q / 5) * 5 : Math.round(x.q)) : x.q0;
+  return {items: items.filter(x => x.q !== x.q0), tot: items.reduce((t, x) => addM(t, macrosOf(x.f, x.q)), ZERO)};
+}
+function metaSheet(gen0) {
+  const g = S.settings.gen || {}; if (!(g.w > 25)) return false;
+  const T = genTargets(g), tot = pmeals(S.plan).reduce((t, m) => addM(t, planMealTotal(m.id)), ZERO);
+  if (!tot.k) return false;
+  if (Math.abs(T.k - tot.k) < tot.k * 0.03 && Math.abs(T.P - tot.p) < 8 && Math.abs(T.C - tot.c) < 15 && Math.abs(T.G - tot.g) < 6) return false;
+  const sc = scalePlan(S.plan, {p: T.P, c: T.C, g: T.G});
+  const revert = () => { const gg = S.settings.gen || {}; for (const k of META_KEYS) { if (gen0[k] === undefined) delete gg[k]; else gg[k] = gen0[k]; } S.settings.u = now(); save(); toast('O objetivo e a meta continuam como antes'); nextPref(); };
+  const short = m => esc(m.name.replace(/^.*·\s*/, ''));
+  const rows = sc.items.map((x, i) => `${i && sc.items[i - 1].m.id === x.m.id ? '' : `<div class="comp-mt fx-h">${short(x.m)}</div>`}<div class="fx-r">${esc(x.f.n)} <s>${fmt0(x.q0)} g</s> → <b>${fmt0(x.q)} g</b></div>`).join('');
+  openSheet(`<h2>Sua meta muda</h2>
+    <div class="plan-sum">Meta nova: <b>${fmt0(T.k)}</b> kcal · P ${T.P} · C ${T.C} · G ${T.G} g</div>
+    <div class="small muted" style="margin-bottom:6px">O plano de hoje tem ${fmt0(tot.k)} kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g.</div>
+    ${sc.items.length ? `<div class="small muted" style="margin-top:10px">Ajustando as porções, com os mesmos alimentos:</div>${rows}
+    <div class="plan-sum" style="margin-top:10px">Fica: <b>${fmt0(sc.tot.k)}</b> kcal · P ${fmt0(sc.tot.p)} · C ${fmt0(sc.tot.c)} · G ${fmt0(sc.tot.g)} g</div>
+    ${Math.abs(sc.tot.k - T.k) > T.k * 0.04 || Math.abs(sc.tot.g - T.G) > 10 || Math.abs(sc.tot.p - T.P) > 10 ? `<div class="small" style="color:var(--warn)">Com esses alimentos as porções não chegam exatamente na meta. Para acertar, gere um plano novo.</div>` : ''}
+    <button class="btn primary wide" style="margin-top:12px" data-action="meta-ok">Ajustar as porções do plano</button>
+    <div class="small muted" style="margin:6px 0 10px">Vira um plano novo valendo a partir de hoje. Os dias anteriores continuam com o plano de antes.</div>` : ''}
+    <button class="btn ${sc.items.length ? 'soft' : 'primary'} wide" data-action="meta-gen">Gerar um plano novo</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="meta-no">Manter o plano e a meta de antes</button>`);
+  sheetCtx = {meta: sc, T, onClose: revert, after: nextPref};
+  return true;
+}
+// depois de mexer nas restrições: espera parar de tocar e, se o que muda no plano ficou diferente do que era antes
+// dos toques, mostra (Gian 23/12: depois de um "agora não", as restrições seguintes não avisavam mais)
+let fixTimer = 0, fixPrev = null;
+function fixMark() {
+  if (fixPrev && now() - fixPrev.at < 120000) return;
+  const st = S.settings;
+  fixPrev = {at: now(), sig: fixSig(planFixes()), restr: [...(st.restr || [])], fodmap: !!st.fodmap, avoid: {...(st.avoid || {})}};
+}
+function fixSoon(ms = 1600, startup = false) {
   clearTimeout(fixTimer);
-  fixTimer = setTimeout(() => { if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner) return; const fx = planFixes(); if (fx.length && fixSig(fx) !== S.settings.fixNo) planFixSheet(fx); }, ms);
+  fixTimer = setTimeout(() => {
+    if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner) return;
+    const prev = startup ? null : fixPrev; fixPrev = null;
+    const fx = planFixes(), sg = fixSig(fx);
+    if (fx.length && sg !== (startup ? S.settings.fixNo : prev ? prev.sig : '')) planFixSheet(fx, prev);
+  }, ms);
 }
 function restrChips() {
   const on = new Set(restrOn());
@@ -2064,7 +2310,7 @@ function restrChips() {
     + `<label class="row" style="margin-top:12px;gap:10px;align-items:flex-start"><input type="checkbox" id="s-fodmap" ${S.settings.fodmap ? 'checked' : ''} style="margin-top:3px">
       <span><b>Gases ou estufamento com frequência</b><br><span class="small muted">Evita os alimentos ricos em FODMAP (cebola, alho, feijão, trigo, leite, maçã, pera…). A dieta pobre em FODMAP é temporária: de 2 a 6 semanas, depois os alimentos voltam aos poucos para descobrir quais pegam. Faça com acompanhamento de nutricionista. Lista: Monash University e Varney et al. (2017).</span></span></label>`;
 }
-function setAvoid(fid, kind) { const a = avoidMap(); if (kind) a[fid] = kind; else delete a[fid]; S.settings.u = now(); compMemo = {}; save(); }
+function setAvoid(fid, kind) { fixMark(); const a = avoidMap(); if (kind) a[fid] = kind; else delete a[fid]; S.settings.u = now(); compMemo = {}; save(); }
 function avoidChips(editable) {
   const a = S.settings.avoid || {}, ids = Object.keys(a).filter(id => food(id));
   if (!ids.length) return '<div class="small muted" style="margin:4px 0">Nenhuma ainda.</div>';
@@ -2079,7 +2325,7 @@ function avoidPicker(back) {
     <input class="input" id="av-q" placeholder="Buscar alimento… (ex.: abacaxi)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="av-res"></ul>
     <div class="small muted av-lab">Escolhidos</div><div id="av-cur">${avoidChips(true)}</div>
-    <div class="small muted av-help" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Configurações.</div>
+    <div class="small muted av-help" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Revisar preferências.</div>
     <div class="row av-foot" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" data-action="avoid-done">Pronto</button></div>`);
   const draw = () => {
     const t = norm($('#av-q').value.trim());
@@ -2470,7 +2716,7 @@ const GEN = {
   carbBf: ['Aveia em flocos', 'Pão de forma integral', 'Goma de tapioca', 'Pão francês'],
   fruit: ['Banana prata', 'Maçã', 'Mamão formosa', 'Pera'],
   yog: ['Iogurte natural integral'],
-  whey: ['Whey protein concentrado', 'Queijo cottage'],
+  whey: ['Whey protein concentrado', 'Queijo cottage', 'Proteína isolada de soja (pó)'],
   lean: ['Peito de peru fatiado', 'Whey protein concentrado'],
   cottage: ['Queijo cottage', 'Queijo minas frescal', 'Ricota'],
   bread: ['Pão de forma integral', 'Pão francês', 'Goma de tapioca', 'Cuscuz de milho cozido'],
@@ -2524,7 +2770,7 @@ function planGenBuild() {
     // As variáveis são acertadas juntas, uma de cada vez, até os três macros baterem (cada uma resolve o seu macro).
     const items = [];
     const fix = (list0, q, key) => { const list = L(list0, key); if (list.length && q > 0) items.push({list, q, key, fixed: true}); };
-    const vary = (list0, key, min, max, keep) => { let list = L(list0, key); if (!list.length && key === 'p' && keep) list = L(GEN.protVeg, key); if (list.length) items.push({list, q: 0, key, min, max, keep}); };
+    const vary = (list0, key, min, max, keep) => { let list = L(list0, key), pv = false; if (!list.length && key === 'p' && keep) { list = L(GEN.protVeg, key); pv = true; } if (list.length) items.push({list, q: 0, key, min, max, keep, ...(pv ? {minP: min * 0.25, maxP: max * 0.25} : {})}); };
     const kd = kind[m.id];
     if (kd === 'main') { fix(GEN.leaf, 50, 'k'); fix(GEN.veg, 100, 'k'); fix(GEN.bean, 80, 'c'); vary(GEN.protMain, 'p', 80, 250, true); vary(GEN.carbMain, 'c', 30, 350); vary(GEN.oil, 'g', 2, 15); }
     else if (kd === 'bf') { fix(GEN.fruit, 80, 'c'); vary(GEN.protBf, 'p', 50, 150, true); vary(GEN.clara, 'p', 30, 150); vary(GEN.carbBf, 'c', 15, 100); vary(GEN.nut, 'g', 8, 30); }
@@ -2540,6 +2786,8 @@ function planGenBuild() {
   // mínimos quadrados em kcal (proteína pesa mais): cada item variável vai para a quantidade que mais aproxima
   // os três macros ao mesmo tempo, sem passar dos limites práticos (abaixo do mínimo, sai da refeição)
   const WM = {p: 8, c: 4, g: 9}, sumOf = (items, mm) => items.reduce((t, x) => t + F(x.list[0])[mm] * x.q / 100, 0);
+  // limites do item em gramas de alimento (proteína vegetal: em gramas de proteína, até 400 g de alimento)
+  const lims = x => { const d = (F(x.list[0]).p || 0) / 100; return x.minP && d ? [Math.min(400, x.minP / d), Math.min(400, x.maxP / d)] : [x.min, x.max]; };
   const opt = ({items, tg}) => {
     for (const x of items) if (!x.fixed) x.q = 0;
     for (let it = 0; it < 60; it++) for (const x of items) {
@@ -2547,7 +2795,7 @@ function planGenBuild() {
       const f0 = F(x.list[0]); let num = 0, den = 0;
       for (const mm of ['p', 'c', 'g']) { const a = f0[mm] / 100, r = tg[mm] - (sumOf(items, mm) - a * x.q); num += WM[mm] ** 2 * a * r; den += WM[mm] ** 2 * a * a; }
       // a carne do almoço e do jantar nunca sai nem fica migalha (o macarrão também tem proteína, e ela sumia)
-      const q = den ? num / den : 0; x.q = q < x.min * 0.6 && !x.keep ? 0 : Math.min(x.max, Math.max(x.min, q));
+      const q = den ? num / den : 0, [mn, mx] = lims(x); x.q = q < mn * 0.6 && !x.keep ? 0 : Math.min(mx, Math.max(mn, q));
     }
   };
   built.forEach(opt);
@@ -2559,13 +2807,13 @@ function planGenBuild() {
     const tot = {p: 0, c: 0, g: 0}; for (const b of built) for (const mm in tot) tot[mm] += sumOf(b.items, mm);
     const short = Object.fromEntries(Object.keys(tot).map(mm => [mm, Tm[mm] - tot[mm]]));
     if (!Object.keys(short).some(mm => short[mm] > Tm[mm] * 0.03)) break;
-    for (const b of built) for (const x of b.items) if (!x.fixed && x.q >= x.max && short[x.key] > 0 && x.list.length > 1) {
+    for (const b of built) for (const x of b.items) if (!x.fixed && x.q >= lims(x)[1] && short[x.key] > 0 && x.list.length > 1) {
       const dens = n => F(n)[x.key] || 0, best = [...x.list].sort((a, c) => dens(c) - dens(a))[0];
       if (dens(best) > dens(x.list[0]) * 1.1) x.list = [best, ...x.list.filter(n => n !== best)];
     }
     for (const mm of Object.keys(short)) {
       if (short[mm] <= Tm[mm] * 0.03) continue;
-      const room = b => b.items.reduce((t, x) => t + (!x.fixed && x.key === mm ? Math.max(0, x.max - x.q) * (F(x.list[0])[mm] || 0) / 100 : 0), 0);
+      const room = b => b.items.reduce((t, x) => t + (!x.fixed && x.key === mm ? Math.max(0, lims(x)[1] - x.q) * (F(x.list[0])[mm] || 0) / 100 : 0), 0);
       const all = built.reduce((t, b) => t + room(b), 0); if (!all) continue;
       for (const b of built) b.tg[mm] += short[mm] * room(b) / all;
     }
@@ -2619,7 +2867,7 @@ function mealCostTxt(items) {
 function costLine(P) {
   if (!pricesOn()) return '';
   const {t, miss} = planCost(P), sm = suppMonth();
-  if (!t && !sm) return `<div class="small muted plan-cost">Ponha o preço que você paga em Configurações › Preços, no fim desta tela.</div>`;
+  if (!t && !sm) return `<div class="small muted plan-cost">Ponha o preço que você paga em Revisar preferências › Preços, no fim desta tela.</div>`;
   return `<div class="plan-cost"><b>${fmtR(t)}</b> por dia · <b>${fmtR(t * 30 + sm, 0)}</b> por mês${sm ? ` (com ${fmtR(sm, 0)} de suplementos)` : ''}${miss && priceMode() === 'mine' ? '<span class="small muted"> · conta só os seus preços</span>' : ''}</div>`;
 }
 function renderPlan() {
@@ -3317,7 +3565,7 @@ function hubHtml(date) {
   const okBadge = `<div class="daystat ok">✓ Plano do dia fechando${nAdj ? ` <span class="small">${undoAdj}</span>` : ''}</div>`;
   if (!cs) return okBadge;
   const short = m => esc(m.name.replace(/^.*·\s*/, ''));
-  const restTxt = S.settings.carry ? `O resto entra na meta ${prox}.` : `O resto fica no saldo ${fut ? 'desse dia' : 'de hoje'}. Com “Equilibrar entre dias” (Plano › Configurações), entraria na meta ${prox}.`;
+  const restTxt = S.settings.carry ? `O resto entra na meta ${prox}.` : `O resto fica no saldo ${fut ? 'desse dia' : 'de hoje'}. Com “Equilibrar entre dias” (Plano › Revisar preferências), entraria na meta ${prox}.`;
   if (!cs.next) return !dayHasFood(dd) ? '' : nearOk(cs.def) ? okBadge : `<div class="daystat done">${fut ? 'Todas as refeições desse dia já estão lançadas' : 'Não sobrou refeição para ajustar hoje'} · ${balTxt(cs.def)}<br><span class="small">${restTxt}${nAdj ? ` ${undoAdj}` : ''}</span></div>`;
   if (dd.hubOff && cs.next && dd.hubOff === cs.next.id) return `<div class="daystat warn">Sugestões pausadas até ${short(cs.next)} · ${balTxt(cs.def)} <button class="linkish small" data-action="comp-unskip">Mostrar</button></div>`;
   const opts = dayOpts(date, cs);
@@ -4073,26 +4321,12 @@ document.addEventListener('toggle', ev => {
 // o peso digitado já mostra o objetivo em kg por semana
 document.addEventListener('input', ev => { if (ev.target.id !== 'pg-w') return; const w = num(ev.target.value); document.querySelectorAll('#pg-goal option').forEach(o => { o.textContent = goalLabel(o.value, w); }); });
 document.addEventListener('click', ev => { const sm = ev.target.closest('summary'); if (sm && sm.parentElement) { sm.parentElement.classList.remove('anim'); sm.parentElement.dataset.user = '1'; } }, true);
-function cfgDiet() { const st = S.settings; return cfgBox('diet', `
-  <div class="cfg-sec"><h3>Metas</h3><div class="grid2">
-    <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
-    <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
-    <div class="small muted" style="margin-top:6px">Calorias e macros seguem o plano acima.</div>
-    <label class="row" style="margin-top:12px;gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
-      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Se passar disso, divide em 2 dias; se ainda passar, em 3. Proteína é piso: se passar, a meta de proteína não cai, e as kcal a mais saem do carbo e da gordura. A refeição livre entra na conta quando os macros dela estiverem preenchidos.</span></span></label></div>
-  ${priceCfg()}
-  <div class="cfg-sec"><h3>Dieta, alergias e intolerâncias</h3>
-    <div class="small muted">Saem do plano gerado, das trocas e das sugestões. Produtos de marca e de outros usuários ficam fora das sugestões quando há alergia ou intolerância: confira o rótulo.</div>
-    ${restrChips()}</div>
-  <div class="cfg-sec"><h3>Restrições e não gosto</h3>
-    <div class="small muted" style="margin-bottom:6px">Saem do plano gerado e das sugestões. Também dá para segurar o dedo num alimento do dia.</div>
-    ${avoidChips(true)}<button class="linkish" data-action="avoid-add">+ Adicionar</button></div>
-  <div class="cfg-sec"><h3>Suplementos</h3>
-    <div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
+function cfgDiet() { return `<button class="btn primary wide prefs-btn" data-action="prefs">Revisar preferências</button>
+  <section class="card"><h2>Suplementos</h2>
+    <div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje. Vitaminas e minerais com a dose no nome (ex.: “Vitamina D 2000 UI”) entram na conta dos micronutrientes no dia em que você marca.</div>
     ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}">${pricesOn() ? `<input class="input supp-r" data-supp-r="${i}" inputmode="decimal" value="${suppR()[sp] ? dec(suppR()[sp]) : ''}" placeholder="R$/mês" aria-label="Quanto gasta por mês com ${esc(sp)}">` : ''}<button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
     ${pricesOn() && supps().length ? '<div class="small muted" style="margin-bottom:6px">R$/mês: quanto você gasta por mês com cada um. Entra no custo do mês do plano.</div>' : ''}
-    <button class="linkish" data-action="add-supp">+ Suplemento</button></div>
-`); }
+    <button class="linkish" data-action="add-supp">+ Suplemento</button></section>`; }
 function cfgBody() { const st = S.settings; return cfgBox('body', `
   <div class="cfg-sec"><h3>Balanças</h3>
     <div class="small muted" style="margin-bottom:8px">O peso de cada balança fica separado, porque cada uma tem seu erro.</div>
@@ -4132,9 +4366,9 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 97 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 98 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
-  <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
+  <div class="small muted" style="margin:0 6px 8px">Plano, metas e preços: Dieta › Plano › Revisar preferências. Suplementos: Dieta › Plano. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
 }
 const shortDateFull = s => { const d = parseISO(s); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
@@ -4519,7 +4753,7 @@ function commApply(cc = commCache()) {
     if (!d || !d.n) continue;
     BASE['m:' + id] = {id: 'm:' + id, n: d.n, k: +d.k || 0, p: +d.p || 0, c: +d.c || 0, g: +d.g || 0, u: +d.u || null, un: d.un || '', base: true, comm: true, by: d.by, hide: !!d.del || mine.has(id), ...(/^e\d{8,14}$/.test(id) ? {ean: id.slice(1)} : {})};
   }
-  parMemo = null;
+  parMemo = null; miMemo = {};
 }
 // as contas batem o bastante para mostrar para todo mundo?
 const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && Math.abs(d.k - 4 * d.p - 4 * d.c - 9 * d.g) <= Math.max(18, d.k * 0.15);
@@ -4692,7 +4926,7 @@ document.addEventListener('click', ev => {
     case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Sua conta › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
     case 'acct-open': acctSheet(); break;
-    case 'price-import': S.settings.priceOn = true; S.settings.priceSP = true; S.settings.u = now(); save(); render(); toast('Preços de São Paulo importados. Os seus continuam valendo por cima.'); break;
+    case 'price-import': S.settings.priceOn = true; S.settings.priceSP = true; S.settings.u = now(); save(); render(); if (sheetCtx && sheetCtx.prefs) prefsSheet(); toast('Preços de São Paulo importados. Os seus continuam valendo por cima.'); break;
     case 'price-edit': priceSheet(el.dataset.id); break;
     case 'price-save': {
       const x = priceRead(), id = sheetCtx && sheetCtx.priceId;
@@ -5041,6 +5275,7 @@ document.addEventListener('click', ev => {
     case 'tg-use': tgenUse(); break;
     case 'avoid-add': avoidPicker(null); break;
     case 'restr-tog': {
+      fixMark();
       const k = el.dataset.k, r = new Set(restrOn());
       if (r.has(k)) r.delete(k); else { r.add(k); if (k === 'vegano') r.delete('vegetariano'); if (k === 'vegetariano') r.delete('vegano'); if (k === 'vegano' || k === 'vegetariano') r.delete('pescetariano'); if (k === 'pescetariano') { r.delete('vegano'); r.delete('vegetariano'); } }
       S.settings.restr = [...r]; S.settings.u = now(); compMemo = {}; save();
@@ -5052,8 +5287,8 @@ document.addEventListener('click', ev => {
     case 'avoid-gen': planGenRead(); sheetCtx = null; avoidPicker('gen'); break;
     case 'avoid-kind': sheetCtx.avKind = el.dataset.k; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break;
     case 'avoid-pick': { const fid = el.dataset.f; setAvoid(fid, avoidMap()[fid] ? '' : sheetCtx.avKind || 'r'); el.querySelector('.nm').textContent = (avoidMap()[fid] ? '✓ ' : '') + food(fid).n; $('#av-cur').innerHTML = avoidChips(true); break; }
-    case 'avoid-del': setAvoid(el.dataset.f, ''); if ($('#av-cur')) $('#av-cur').innerHTML = avoidChips(true); else { render(); fixSoon(); } break;
-    case 'avoid-done': { const back = sheetCtx && sheetCtx.back; if (back === 'gen') planGenSheet(); else if (back === 'prev') { sheetCtx = sheetCtx.keep; planGenBuild(); planGenPreview(); } else { closeSheet(); render(); fixSoon(500); } break; }
+    case 'avoid-del': setAvoid(el.dataset.f, ''); if ($('#av-cur')) $('#av-cur').innerHTML = avoidChips(true); else if ($('#av-cur-pf')) $('#av-cur-pf').innerHTML = avoidChips(true); else { render(); fixSoon(); } break;
+    case 'avoid-done': { const back = sheetCtx && sheetCtx.back; if (back === 'prefs') prefsSheet(); else if (back === 'gen') planGenSheet(); else if (back === 'prev') { sheetCtx = sheetCtx.keep; planGenBuild(); planGenPreview(); } else { closeSheet(); render(); fixSoon(500); } break; }
     case 'avoid-quick': { const fid = el.dataset.f, k = el.dataset.k; setAvoid(fid, k); render(); fixSoon(2500); toast(`${food(fid)?.n || 'Alimento'}: ${k === 'r' ? 'restrição' : 'não gosto'}`, () => { setAvoid(fid, ''); render(); }); break; }
     case 'avoid-set': { const fid = sheetCtx && sheetCtx.menuF; if (!fid) break; setAvoid(fid, el.dataset.k); closeSheet(); render(); fixSoon(2500); toast(el.dataset.k === 'r' ? 'Marcado como restrição' : el.dataset.k === 'd' ? 'Anotado: não gosta' : 'Volta a ser sugerido', () => { setAvoid(fid, ''); render(); }); break; }
     case 'plan-edit': planEdit[el.dataset.meal] = !planEdit[el.dataset.meal]; if (planEdit[el.dataset.meal]) animKey = 'pm:' + el.dataset.meal; else toast('Plano salvo'); render(); break;
@@ -5065,8 +5300,24 @@ document.addEventListener('click', ev => {
     case 'plan-gen-no': setAvoid(el.dataset.f, 'd'); planGenBuild(); planGenPreview(); toast(`${food(el.dataset.f)?.n}: anotado que você não come`); break;
     case 'plan-gen-avoid': { const keep = {...sheetCtx}; avoidPicker('prev'); sheetCtx.keep = keep; break; }
     case 'plan-gen-use': planGenUse(); break;
-    case 'fix-ok': if (sheetCtx && sheetCtx.fix) planFixApply(sheetCtx.fix); break;
-    case 'fix-no': if (sheetCtx && sheetCtx.fix) { S.settings.fixNo = fixSig(sheetCtx.fix); S.settings.u = now(); save(); } closeSheet(); render(); break;
+    case 'fix-ok': if (sheetCtx && sheetCtx.fix) { sheetCtx.onClose = sheetCtx.after || null; planFixApply(sheetCtx.fix); } break;
+    case 'meta-ok': if (sheetCtx && sheetCtx.meta) { const sc = sheetCtx.meta, T = sheetCtx.T; sheetCtx.onClose = sheetCtx.after || null;
+      planVersionEdit(`Ajustado em ${shortDate(todayISO())} (meta ${fmt0(T.k)} kcal)`, P => { const ids = new Set(); for (const x of sc.items) { const it = (P.meals[x.m.id] || []).find(y => y.id === x.it.id); if (!it) continue; const r = x.q / it.opts[0].q; it.opts = it.opts.map((o, j) => ({...o, q: j ? (o.q * r >= 20 ? Math.round(o.q * r / 5) * 5 : Math.round(o.q * r)) : x.q})); ids.add(it.id); } if (P.gen) Object.assign(P.gen, {k: T.k, p: T.P, c: T.C, g: T.G, tdee: Math.round(T.tdee)}); return ids; }); }
+      break;
+    case 'meta-gen': case 'fix-gen': prefQ = []; if (sheetCtx) sheetCtx.onClose = null; closeSheet(true); planGenSheet(); break;
+    case 'meta-no': closeSheet(); break;
+    case 'prefs': prefsSheet(); break;
+    case 'pf-prio': { (S.settings.gen ||= {}).prio = el.dataset.v; S.settings.u = now(); save(); el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break; }
+    case 'avoid-add-pf': avoidPicker('prefs'); break;
+    case 'fix-no': if (sheetCtx && sheetCtx.prio) { closeSheet(); break; } if (sheetCtx && sheetCtx.fix) { S.settings.fixNo = fixSig(sheetCtx.fix); S.settings.u = now(); save(); } closeSheet(); render(); break;
+    case 'prio-set': {
+      const g = (S.settings.gen ||= {}), old = g.prio || 'meio', v = el.dataset.v; if (v === old) break;
+      g.prio = v; S.settings.u = now(); save(); render();
+      const fx = prioFixes(v);
+      if (fx.length) planFixSheet(fx, null, {prio: v, old}); else toast(`Prioridade: ${prioLabel(v)}. Nada muda no plano de agora; vale para o próximo gerado.`);
+      break;
+    }
+    case 'fix-undo': { const pv = sheetCtx && sheetCtx.prev; if (!pv) break; S.settings.restr = pv.restr; S.settings.fodmap = pv.fodmap; S.settings.avoid = pv.avoid; S.settings.u = now(); compMemo = {}; save(); closeSheet(); render(); toast('Restrição desmarcada'); break; }
     case 'fix-open': planFixSheet(); break;
     case 'ppk-set': { const pp = $('#pg-ppk'); if (pp) { pp.value = dec(+el.dataset.v); pp.dispatchEvent(new Event('change', {bubbles: true})); } break; }
     case 'gen-src': { const g = planGenRead(); g.kSrc = el.dataset.v; save(); $('#pg-est').innerHTML = genEstHtml(g); break; }
@@ -5181,7 +5432,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.bfmName) { const m = bfmList().find(x => x.id === t.dataset.bfmName), v = t.value.trim(); if (m && v && m.n !== v) { m.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
-  if (t.id === 's-fodmap') { S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) { render(); fixSoon(); } toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }
+  if (t.id === 's-fodmap') { fixMark(); S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) { render(); fixSoon(); } toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }
   if (t.id === 's-price') { S.settings.priceOn = t.checked; if (t.checked && S.settings.priceSP == null) S.settings.priceSP = priceMode() === 'both' || S.settings.priceMode == null; S.settings.u = now(); save(); render(); toast(t.checked ? 'Preços ligados' : 'Preços desligados'); return; }
   if (t.id === 's-carry') { S.settings.carry = t.checked; if (t.checked) S.settings.carryFrom = addDays(todayISO(), -1); S.settings.u = now(); carryMemo = {}; save(); toast(t.checked ? 'Ligado: vale a partir do saldo de ontem' : 'Desligado'); return; }
   if (t.id === 's-water' || t.id === 's-free') { const v = num(t.value); if (v) { S.settings[t.id === 's-water' ? 'water' : 'freeMax'] = r0(v); if (t.id === 's-water') S.settings.waterSet = true; S.settings.u = now(); save(); toast('Salvo'); } return; }
@@ -5242,7 +5493,7 @@ commApply();
 rotatePlans();
 applyTheme();
 render();
-fixSoon(1200);
+fixSoon(1200, true);
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acct()) acctSync().catch(() => {});
 if (commStale()) commPull().catch(() => {});

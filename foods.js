@@ -184,4 +184,5 @@ window.BASE_FOODS = [
   {n:"Pão sírio", k:275, p:9.1, c:55.7, g:1.2},
   {n:"Chocolate 70% cacau", k:580, p:7.8, c:46.0, g:43.0},
   {n:"Café coado sem açúcar", k:9, p:0.7, c:1.5, g:0.1, u:50, un:"xícara"},
+  {n:"Proteína isolada de soja (pó)", k:335, p:88.3, c:0, g:3.4, u:30, un:"scoop"},
 ];
