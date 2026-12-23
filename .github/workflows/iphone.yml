@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulador:
-    runs-on: macos-26
-    timeout-minutes: 45
+    # Mac com Intel: a fila dos Macs arm64 (macos-26) chegou a passar de 15 min e o GitHub desistiu do teste
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
