@@ -736,11 +736,11 @@ const DEMO_STEPS = [
   {sel: ['.ask-card'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para fechar o dia.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
-  {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del']},
+  {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
   {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs [data-action=eat-opt], #view .subs [data-action=auto-swap]'], t: 'Trocar um alimento', d: 'Toque em ⇆ e escolha outra opção.', on: ['eat-opt', 'auto-swap']},
   {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
-  {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.',
+  {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
     done: () => /muda o seu plano/.test(($('#sheet:not([hidden]) h2') || {}).textContent || ''), pick: () => $('#sheet').hidden ? 0 : $('#sheet [data-k=vegetariano].on') ? 2 : 1},
   {sel: ['#sheet .btn.primary'], t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
   {sel: ['#tabs [data-area=evo]', '#view .evo-tile'], t: 'Evolução', d: 'Toque em Evolução e depois num dos quadros.', on: ['evo']},
@@ -775,14 +775,18 @@ function demoPaint() {
   document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
   // o seletor mais adiantado que aparece na tela (ex.: depois de abrir Dieta, destaca Plano)
   let el = null;
-  if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; break; } } }
+  let hq = '';
+  if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; hq = q; break; } } }
   if (!el && st.optional) return demoNext();
-  if (el) { el.classList.add('demo-hl'); if (demo.shown !== demo.i && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  // rola até o destaque quando o passo começa e sempre que o destaque muda (ex.: marcou Vegetariano → Pronto lá embaixo)
+  if (el) { el.classList.add('demo-hl'); if ((demo.shown !== demo.i || demo.hq !== hq) && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  demo.hq = hq;
+  const d = st.d2 && st.sel && hq === st.sel[st.sel.length - 1] ? st.d2 : st.d;
   let tip = $('#demo-tip');
   if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
   const n = DEMO_STEPS.length;
   tip.innerHTML = `<div class="dt-top"><span class="eyebrow">Treino · nada fica salvo</span>${st.final ? '' : '<button class="linkish small" data-action="demo-exit">Sair</button>'}</div>
-    <b>${st.t}</b><div class="small">${st.d}</div>
+    <b>${st.t}</b><div class="small">${d}</div>
     <div class="row" style="margin-top:10px"><span class="small muted">${demo.i + 1} de ${n}</span><div class="spacer"></div>${st.next ? `<button class="btn primary sm" data-action="demo-next">${st.next}</button>` : '<button class="linkish small" data-action="demo-next">Pular</button>'}</div>`;
   tip.classList.toggle('top', !$('#sheet').hidden);
   if (demo.shown !== demo.i) { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); demo.shown = demo.i; }
@@ -1317,7 +1321,7 @@ function mealCardHtml(date, m, forceOpen) {
       if (e) {
         const em = entryMacros(e);
         const swapped = e.pl && e.oi !== 0;
-        row = `<div class="food done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}">
+        row = `<div class="food done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
           <div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
             <div class="food-q">${fmt0(e.q)} g · ${fmt0(em.k)} kcal${toggle}</div></div>
@@ -1340,7 +1344,7 @@ function mealCardHtml(date, m, forceOpen) {
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
       html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
-        ${x.rep ? '' : `<button class="x-btn" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar sugestão">×</button>`}
+        <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
@@ -2318,7 +2322,7 @@ let prefsState = null, prefQ = [];
 const META_KEYS = ['goal', 'ppk', 'train', 'trMin', 'cMin', 'act', 'kSrc'];
 function prefsSheet() {
   const g = S.settings.gen || {}, st = S.settings;
-  if (!prefsState) prefsState = {gen0: JSON.parse(JSON.stringify(g)), prio0: g.prio || 'meio'};
+  if (!prefsState) prefsState = {gen0: JSON.parse(JSON.stringify(g)), prio0: g.prio || 'meio', set0: setSig()};
   const pz = g.prio || 'meio', top = $('#sheet').hidden ? 0 : $('#sheet-body').scrollTop;
   openSheet(`<h2>Suas preferências</h2>
     <div class="small muted">O que mudar no plano aparece para você aceitar quando tocar em Pronto.</div>
@@ -2352,12 +2356,38 @@ function prefsSheet() {
       <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
       <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
     ${priceCfg()}
-    <button class="btn primary wide" style="margin-top:16px" data-action="close-sheet">Pronto</button>`);
+    <div class="pf-foot" id="pf-foot"><button class="btn soft wide" data-action="close-sheet" id="pf-close">Fechar</button><button class="btn primary wide" data-action="close-sheet" id="pf-ok" hidden>Pronto</button></div>`);
   sheetCtx = {prefs: true, onClose: prefsDone};
   if (top) $('#sheet-body').scrollTop = top;
-  const upd = () => { if (!$('#pf-prio')) return; const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
+  const upd = () => { if (!$('#pf-prio')) return; const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); prefsPaint(); };
   $('#sheet-body').addEventListener('input', upd);
   $('#sheet-body').addEventListener('change', ev => { if (!$('#pf-prio')) return; if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } upd(); if (ev.target.id === 's-price') prefsSheet(); });
+  $('#sheet-body').addEventListener('click', () => setTimeout(prefsPaint, 0));
+  prefsPaint();
+}
+// Gian 23/12: mudou algo, o Pronto aparece sozinho, preso no fim da folha. Sair da folha sem tocar em Pronto
+// pergunta se aplica ou se volta como estava; as prévias que vêm depois não fecham sem uma resposta
+const setSig = () => JSON.stringify({...S.settings, u: 0});
+const prefsDirty = () => !!(prefsState && sheetCtx && sheetCtx.prefs && setSig() !== prefsState.set0);
+function prefsPaint() {
+  const ft = $('#pf-foot'); if (!ft) return;
+  const d = prefsDirty();
+  ft.classList.toggle('dirty', d); $('#pf-ok').hidden = !d; $('#pf-close').hidden = d;
+  if (demo) demoPaint();
+}
+function prefsLeave() {
+  openSheet(`<h2>Você mudou suas preferências</h2>
+    <div class="small muted" style="margin-bottom:14px">Aplicando, o app mostra o que muda no plano para você aceitar.</div>
+    <button class="btn primary wide" data-action="pf-apply">Aplicar as mudanças</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="pf-discard">Manter como estava</button>`);
+  sheetCtx = {lock: true};
+}
+// a pessoa tentou fechar a folha (arrastar, tocar fora, Esc): folha de decisão não fecha; preferências mudadas perguntam
+function sheetDismiss() {
+  if (sheetCtx && sheetCtx.lock) { const sh = $('#sheet'); sh.classList.remove('nudge'); void sh.offsetWidth; sh.classList.add('nudge'); return false; }
+  if (prefsDirty()) { prefsLeave(); return false; }
+  if (sheetCtx && sheetCtx.back === 'prefs' && prefsState) { prefsSheet(); return false; } // da lista de alimentos volta para as preferências
+  closeSheet(); return true;
 }
 function prefsDone() {
   const ps = prefsState; prefsState = null; if (!ps) return;
@@ -2368,7 +2398,7 @@ function prefsDone() {
   if (META_KEYS.some(k => JSON.stringify(ps.gen0[k] ?? null) !== JSON.stringify(g[k] ?? null))) prefQ.push(() => metaSheet(ps.gen0));
   nextPref();
 }
-function nextPref() { while (prefQ.length) { const f = prefQ.shift(); if (f()) return; } render(); }
+function nextPref() { while (prefQ.length) { const f = prefQ.shift(); if (f()) { if (sheetCtx) sheetCtx.lock = true; return; } } render(); }
 // porções do plano para outra meta: cada item escala pelo macro que ele resolve (legumes e folhas ficam), algumas voltas
 function scalePlan(P, T) {
   const items = [];
@@ -2468,15 +2498,20 @@ function foodMenu(fid, meal, item) {
 // gestos no alimento: segurar abre o menu; deslizar para a esquerda mostra ações (como no Mail e no Spotify)
 let lpTimer = 0, lpFired = false, lpXY = null, sw = null, swOpen = null;
 const swActs = row => {
-  const f = row.dataset.fid, it = row.dataset.item, meal = row.dataset.meal, x = row.dataset.x;
+  // mesmas três ações em todo alimento, marcado ou não: Trocar · Não gosto · Tirar (Restrição fica no menu de segurar)
+  const f = row.dataset.fid, it = row.dataset.item, meal = row.dataset.meal, x = row.dataset.x, e = row.dataset.e, sk = row.dataset.sk;
   const b = (act, label, cls, extra) => `<button class="sa ${cls}" data-action="${act}" ${extra}>${label}</button>`;
-  return (it ? b('pending-sheet', '⇆<small>Trocar</small>', 'sa-1', `data-meal="${meal}" data-item="${it}"`) : '')
-    + b('avoid-quick', '✕<small>Não gosto</small>', 'sa-2', `data-f="${esc(f)}" data-k="d"`)
-    + (it ? b('skip-item', '−<small>Tirar hoje</small>', 'sa-3', `data-item="${it}"`) : x ? b('extra-del', '−<small>Tirar</small>', 'sa-3', `data-meal="${meal}" data-id="${x}"`) : b('avoid-quick', '⛔<small>Restrição</small>', 'sa-3', `data-f="${esc(f)}" data-k="r"`));
+  const trocar = it ? b('pending-sheet', '⇆<small>Trocar</small>', 'sa-1', `data-meal="${meal}" data-item="${it}"`)
+    : sk ? b('toggle-subs', '⇆<small>Trocar</small>', 'sa-1', `data-k="${esc(sk)}"`) : '';
+  const tirar = it ? b('skip-item', '−<small>Tirar hoje</small>', 'sa-3', `data-item="${it}"`)
+    : e ? b('entry-skip', `−<small>${row.dataset.pl ? 'Tirar hoje' : 'Tirar'}</small>`, 'sa-3', `data-meal="${meal}" data-id="${e}"`)
+    : x ? b('extra-out', '−<small>Tirar hoje</small>', 'sa-3', `data-meal="${meal}" data-id="${x}"`) : '';
+  return trocar + b('avoid-quick', '✕<small>Não gosto</small>', 'sa-2', `data-f="${esc(f)}" data-k="d"`) + tirar;
 };
 const swClose = (row, anim = true) => { if (!row) return; row.classList.toggle('sw-anim', anim); row.style.setProperty('--sx', '0px'); row.classList.remove('sw-open'); setTimeout(() => { row.classList.remove('swiping', 'sw-anim'); row.querySelector('.swipe-acts')?.remove(); }, anim ? 220 : 0); if (swOpen === row) swOpen = null; };
 document.addEventListener('pointerdown', ev => {
-  if (swOpen && !ev.target.closest('.swipe-acts')) { swClose(swOpen); if (ev.target.closest('.food') === swOpen) { lpFired = true; return; } }
+  // toque fora das ações fecha o deslizar; só engole o toque se foi na mesma linha (antes engolia o "Desfazer" do aviso)
+  if (swOpen && !ev.target.closest('.swipe-acts')) { const was = swOpen; swClose(was); if (was.isConnected && ev.target.closest('.food') === was) { lpFired = true; return; } }
   const row = ev.target.closest('.food[data-fid]'); if (!row || ev.target.closest('.swipe-acts')) return;
   lpXY = [ev.clientX, ev.clientY]; lpFired = false; clearTimeout(lpTimer);
   sw = {row, x0: ev.clientX, y0: ev.clientY, on: false};
@@ -4739,7 +4774,7 @@ function renderSettings() {
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 107 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 108 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5392,6 +5427,17 @@ document.addEventListener('click', ev => {
       render(); toast('Trocado', () => { S.days[date] = JSON.parse(before); save(); render(); });
       break;
     }
+    case 'extra-out': {
+      // × de qualquer item cinza que entrou no dia (sugestão, planejado ou troca): sai de hoje.
+      // Numa troca, o original continua fora e aparece em "Tirado de hoje" (Gian 23/12: "por que a cenoura tá sem X?")
+      const {meal, id} = el.dataset, list0 = ((getDay(date).extra || {})[meal] || []), i0 = list0.findIndex(x => x.id === id);
+      if (i0 < 0) break;
+      const x0 = list0[i0];
+      editDay(date, d => { d.extra[meal].splice(i0, 1); });
+      render();
+      toast(`${(food(x0.f) || {}).n || 'Alimento'} tirado de hoje`, () => { editDay(date, d => { (((d.extra ||= {})[meal]) ||= []).splice(i0, 0, x0); }); render(); });
+      break;
+    }
     case 'extra-eat': case 'extra-del': {
       const {meal, id} = el.dataset;
       editDay(date, d => {
@@ -5568,6 +5614,19 @@ document.addEventListener('click', ev => {
           if (before.extra) (d.extra ||= {})[mid] = before.extra;
           if (before.ask) (d.ask ||= {})[mid] = before.ask;
         });
+        render();
+      });
+      break;
+    }
+    case 'entry-skip': {
+      // alimento já marcado: do plano vira "Tirado de hoje"; avulso ou sugestão aceita sai do dia
+      const mealId = el.dataset.meal, day = getDay(date), arr = day.meals[mealId] || [], idx = arr.findIndex(x => x.id === el.dataset.id);
+      if (idx < 0) break;
+      const removed = arr[idx], pl = removed.pl, was = pl ? (day.adj || {})[pl] : undefined;
+      editDay(date, d => { d.meals[mealId].splice(idx, 1); if (pl) (d.adj ||= {})[pl] = 0; });
+      render();
+      toast(pl ? 'Tirado de hoje. Os macros que faltarem entram nas sugestões.' : `${removed.n} removido`, () => {
+        editDay(date, d => { (d.meals[mealId] ||= []).splice(idx, 0, removed); if (pl) { if (was === undefined) delete d.adj[pl]; else d.adj[pl] = was; } });
         render();
       });
       break;
@@ -5753,6 +5812,15 @@ document.addEventListener('click', ev => {
     case 'micro-off': editDay(date, d => { d.microOff = true; }); render(); toast('Sugestões de micronutrientes escondidas hoje', () => { editDay(date, d => { delete d.microOff; }); render(); }); break;
     case 'pf-prio': { (S.settings.gen ||= {}).prio = el.dataset.v; S.settings.u = now(); save(); el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break; }
     case 'avoid-add-pf': avoidPicker('prefs'); break;
+    case 'pf-apply': sheetCtx = {onClose: prefsDone}; closeSheet(); break;
+    case 'pf-discard': {
+      const s0 = JSON.parse(prefsState ? prefsState.set0 : setSig()); s0.u = now();
+      for (const k of Object.keys(S.settings)) delete S.settings[k];
+      Object.assign(S.settings, s0);
+      prefsState = null; fixPrev = null; compMemo = {}; carryMemo = {}; save();
+      sheetCtx = null; closeSheet(); render(); toast('Suas preferências continuam como antes');
+      break;
+    }
     case 'fix-no': if (sheetCtx && sheetCtx.prio) { closeSheet(); break; } if (sheetCtx && sheetCtx.fix) { S.settings.fixNo = fixSig(sheetCtx.fix); S.settings.u = now(); save(); } closeSheet(); render(); break;
     case 'prio-set': {
       const g = (S.settings.gen ||= {}), old = g.prio || 'meio', v = el.dataset.v; if (v === old) break;
@@ -5819,7 +5887,7 @@ document.addEventListener('click', ev => {
   }
 });
 
-$('#sheet-backdrop').addEventListener('click', () => closeSheet());
+$('#sheet-backdrop').addEventListener('click', () => sheetDismiss());
 $('#sheet-backdrop').addEventListener('touchmove', e => e.preventDefault(), {passive: false});
 // teclado do iPhone: ele cobre a parte de baixo da tela sem mudar o tamanho da página. A folha fica presa
 // acima do teclado (--kb) e nunca é mais alta que a área visível (--vvh)
@@ -5846,12 +5914,13 @@ if (window.visualViewport) {
     if (!sd) return; const s0 = sd; sd = null; if (!s0.on) return;
     const v = s0.dy / Math.max(1, Date.now() - s0.t0);
     sh.style.transition = 'transform .2s ease-out';
-    if (s0.dy > 110 || v > 0.6) { sh.style.transform = 'translateY(100%)'; setTimeout(() => { sh.style.transition = ''; sh.style.transform = ''; closeSheet(true); }, 200); }
+    if ((s0.dy > 110 || v > 0.6) && ((sheetCtx && (sheetCtx.lock || (sheetCtx.back === 'prefs' && prefsState))) || prefsDirty())) { sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; sheetDismiss(); }, 200); }
+    else if (s0.dy > 110 || v > 0.6) { sh.style.transform = 'translateY(100%)'; setTimeout(() => { sh.style.transition = ''; sh.style.transform = ''; closeSheet(true); }, 200); }
     else { sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; }, 220); }
   });
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
+  if (e.key === 'Escape' && !$('#sheet').hidden) sheetDismiss();
   if (e.key === 'Enter' && (e.target.id === 'food-q' || e.target.id === 'av-q')) e.target.blur();
   if (e.key === 'Enter' && e.target.id === 'qty') $('[data-action="confirm-qty"], [data-action="save-entry"]')?.click();
   if (e.key === 'Enter' && (e.target.id === 'c-min' || e.target.id === 'c-type')) $('[data-action="add-cardio"]')?.click();

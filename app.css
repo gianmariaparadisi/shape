@@ -983,3 +983,9 @@ button.adj { padding: 2px 7px; }
 @media (prefers-reduced-motion: no-preference) { .demo-hl { animation: demo-pulse 1.4s ease-in-out infinite; } }
 @keyframes demo-pulse { 50% { outline-color: transparent; } }
 body.demo #view { padding-bottom: 200px; }
+/* v108: Pronto preso no fim das preferências quando algo mudou; folha de decisão balança ao tentar fechar */
+.pf-foot { margin-top: 16px; }
+.pf-foot.dirty { position: sticky; bottom: 0; z-index: 2; margin: 16px -16px calc(-18px - env(safe-area-inset-bottom)); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 16px rgba(0,0,0,.06); }
+.sheet.nudge { animation: sh-nudge .36s ease; }
+@keyframes sh-nudge { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(14px); } 60% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sheet.nudge { animation: none; } }
