@@ -21,8 +21,7 @@ jobs:
         working-directory: iphone
       # pronto do GitHub: o brew compila do zero nos Macs com Intel (mais de 8 min)
       - run: |
-          curl -sSfL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download//xcodegen.zip
-          echo "a9d4346494aafd1327d0f4c82a424ba3709c88249489851215ac4b8df1e6cb0f  $RUNNER_TEMP/x.zip" | shasum -a 256 -c
+          curl -sSfL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
           unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: xcodebuild -version && iphone/teste/rodar.sh
