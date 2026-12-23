@@ -84,7 +84,7 @@ S.settings = Object.assign(defaultState().settings, S.settings);
 if (!FIRST_RUN && !S.settings.owner) S.settings.owner = 'eu';
 
 function save() {
-  carryMemo = {};
+  carryMemo = {}; fieldMemo = {};
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
   cloudSoon(); acctSoon();
@@ -303,11 +303,24 @@ const dayHasFood = day => Object.values(day.meals || {}).some(a => a.length) || 
 // Peso só se compara dentro da mesma balança.
 const MAX_SCALES = 4;
 const SCALE_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
-function scales() {
+// a do nutricionista (wN) era fixa: agora só aparece se tiver pesagem nela (dados antigos ou da aba Avaliações)
+let fieldMemo = {};
+const hasField = f => fieldMemo[f] ??= Object.values(S.days).some(d => d[f] != null);
+function scaleList() {
   if (!S.settings.scales) S.settings.scales = [{id: 'nutri', n: 'Nutricionista', f: 'wN'}, {id: 'eu', n: 'Minha balança', f: 'w'}];
   return S.settings.scales;
 }
+const scales = () => scaleList().filter(x => x.id !== 'nutri' || hasField(x.f));
 const myScales = () => scales().filter(x => x.id !== 'nutri');
+// % de gordura: cada método (bioimpedância, uma fórmula de dobras, o nutricionista...) tem seu campo no dia,
+// igual às balanças, e só se compara com ele mesmo. O primeiro usa bfS e o do nutricionista bfN (dados antigos).
+const MAX_BFM = 4;
+function bfmList() {
+  if (!S.settings.bfm) S.settings.bfm = [{id: 'eu', n: 'Meu método', f: 'bfS'}, {id: 'nutri', n: 'Nutricionista', f: 'bfN'}];
+  return S.settings.bfm;
+}
+const bfMethods = () => bfmList().filter(x => x.id !== 'nutri' || hasField(x.f));
+const bfmColor = m => SCALE_COLORS[bfMethods().indexOf(m)] || 'var(--muted)';
 const scaleColor = sc => SCALE_COLORS[scales().indexOf(sc)] || 'var(--muted)';
 const dayWeight = x => { if (!x) return null; for (const sc of scales()) if (x[sc.f] != null) return {w: x[sc.f], sc}; return null; };
 // peso mais recente até a data; no mesmo dia, o do nutricionista vale mais
@@ -531,7 +544,7 @@ function guideSteps() {
     ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
   if (tr) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
   L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
-    ['#tabs [data-area=ajustes]', 'Ajustes', 'Backup dos dados, cores e o que acompanhar. Este guia também fica aqui.']);
+    ['#tabs [data-area=ajustes]', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
   return L.filter(([sel]) => visible(document.querySelector(sel)));
 }
 let guideL = [];
@@ -916,7 +929,7 @@ function render0() {
 }
 
 const hasDiet = d => !!d && dayHasFood(d);
-const hasBody = d => !!d && (!!dayWeight(d) || d.bfN != null || d.bfS != null);
+const hasBody = d => !!d && (!!dayWeight(d) || bfMethods().some(m => d[m.f] != null));
 const hasTraining = d => !!d && (d.gym === true || (d.cardio || []).length > 0);
 
 /* ---------- calendário ---------- */
@@ -1153,20 +1166,12 @@ function renderDay() {
 
   // Corpo
   if (showC) html += `<section class="card">
-    <h2>Minha medição</h2>
+    <h2>Medidas</h2>
     <div class="grid2">
-      ${myScales().map(sc => `<div class="field"><label for="f-${sc.f}">Peso · ${esc(sc.n)} (kg)</label><input class="input" id="f-${sc.f}" inputmode="decimal" data-field="${sc.f}" value="${dec(day[sc.f])}" placeholder="—"></div>`).join('')}
-      <div class="field"><label for="f-fs">% gordura</label><input class="input" id="f-fs" inputmode="decimal" data-field="bfS" value="${dec(day.bfS)}" placeholder="—"></div>
+      ${scales().map(sc => `<div class="field"><label for="f-${sc.f}">Peso · ${esc(sc.n)} (kg)</label><input class="input" id="f-${sc.f}" inputmode="decimal" data-field="${sc.f}" value="${dec(day[sc.f])}" placeholder="—"></div>`).join('')}
+      ${bfMethods().map(m => `<div class="field"><label for="f-${m.f}">% gordura · ${esc(m.n)}</label><input class="input" id="f-${m.f}" inputmode="decimal" data-field="${m.f}" value="${dec(day[m.f])}" placeholder="—"></div>`).join('')}
     </div>
-    <div class="small muted" style="margin-top:8px">Cada balança tem sua linha na evolução. Criar ou renomear: Configurações, no fim desta tela.</div></section>
-  ${!mod('nutri') ? '' : `<section class="card">
-    <h2>Nutricionista <span class="sub">na consulta</span></h2>
-    <div class="grid2">
-      <div class="field"><label for="f-wn">Peso (kg)</label><input class="input" id="f-wn" inputmode="decimal" data-field="wN" value="${dec(day.wN)}" placeholder="—"></div>
-      <div class="field"><label for="f-fn">% gordura</label><input class="input" id="f-fn" inputmode="decimal" data-field="bfN" value="${dec(day.bfN)}" placeholder="—"></div>
-    </div>
-    <div class="small muted" style="margin-top:8px">Dobras e medidas da consulta: aba Avaliações.</div>
-  </section>`}`;
+    <div class="small muted" style="margin-top:8px">Cada balança e cada método de % de gordura tem sua linha na evolução, porque cada um tem seu erro. Criar ou renomear: Configurações, no fim desta tela.${mod('nutri') ? ' Dobras e medidas da consulta: aba Avaliações.' : ''}</div></section>`;
 
   // Treino
   const pt = plannedTraining(date);
@@ -2077,7 +2082,7 @@ const ACTS = [['1.2', 'Sentado quase o dia todo (escritório)'], ['1.3', 'Em pé
 // campos de "sobre você" (usados no passo a passo e no gerador)
 function aboutFields(g) {
   const w = g.w || (myScales().map(sc => lastField(sc.f)).find(v => v != null)) || lastField('wN') || '';
-  const bf = g.bf ?? (lastField('bfS') ?? lastField('bfN') ?? '');
+  const bf = g.bf ?? (bfMethods().map(m => lastField(m.f)).find(v => v != null) ?? '');
   const h = g.h || ((S.assess || []).map(a => a.v && a.v.altura).filter(Boolean).pop()) || '';
   return `<div class="grid2">
     <div class="field"><label for="pg-sex">Sexo</label>${genSel('pg-sex', [['m', 'Masculino'], ['f', 'Feminino']], g.sex || 'm')}</div>
@@ -2611,6 +2616,10 @@ function kcalBars(n) {
     ${vals.some(v => v.free) ? '<div class="small muted">* dia com refeição livre</div>' : ''}`;
 }
 
+function bfChart(id, start, empty) {
+  return lineChart(id, bfMethods().map(m => ({name: m.n, color: bfmColor(m), pts: seriesOf(m.f, start)})), {unit: '%', label: 'Percentual de gordura', empty, minPad: 0.5})
+    + (bfMethods().length > 1 ? '<div class="small muted" style="margin-top:6px">Cada linha é um método. Compare cada uma com ela mesma.</div>' : '');
+}
 function weightChart(id, start, empty) {
   return lineChart(id, scales().map(sc => ({name: sc.n, color: scaleColor(sc), pts: seriesOf(sc.f, start)})), {unit: '', label: 'Peso ao longo do tempo', empty}) + offsetsHtml();
 }
@@ -3537,7 +3546,8 @@ const EVO = [
   ['tudo', 'Tudo'], ['peso', 'Peso'], ['gordura', '% gordura'], ['kcal', 'Calorias'], ['macros', 'Macros'],
   ['aerobico', 'Aeróbico'], ['musc', 'Musculação'], ['agua', 'Água'], ['livre', 'Refeições livres'], ['medidas', 'Medidas'],
 ];
-let evoSel = localStorage.getItem('diario-evo') || 'tudo';
+// sempre abre nos mini gráficos
+let evoSel = 'tudo';
 // série diária ou semanal (períodos longos viram média/soma por semana)
 function evoSeries(start, fn, how = 'avg') {
   const t = todayISO();
@@ -3568,14 +3578,14 @@ function sparkSvg(pts) {
 }
 function evoTiles(start) {
   const t = todayISO(), food = d => d && dayHasFood(d);
-  const fmtD = (v, u, f = fmt1) => v == null || Math.abs(v) < 0.05 ? '' : `${v > 0 ? '+' : '−'}${f(Math.abs(v))}${u} no período`;
+  const fmtD = (v, u, f = fmt1) => v == null || Math.abs(v) < 0.05 ? '' : `${v > 0 ? '+' : '−'}${f(Math.abs(v))}${u} em 30 dias`;
   const tiles = [];
   const TM = {peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'};
   const tile = (k, title, big, sub, pts) => mod(TM[k]) && tiles.push(`<button class="evo-tile" data-action="evo" data-k="${k}"><span class="et-t">${title}</span><b class="et-v">${big}</b><span class="et-s">${sub || '&nbsp;'}</span>${sparkSvg(pts || [])}</button>`);
   // peso: a balança com mais pesagens no período
   const sc = scales().map(x => ({x, pts: seriesOf(x.f, start)})).sort((a, b) => b.pts.length - a.pts.length)[0];
   if (sc && sc.pts.length) { const p = sc.pts; tile('peso', 'Peso', fmt1(p[p.length - 1].y) + ' kg', fmtD(p[p.length - 1].y - p[0].y, ' kg') || esc(sc.x.n), p); } else tile('peso', 'Peso', '—', 'sem pesagens');
-  const bf = [seriesOf('bfS', start), seriesOf('bfN', start)].sort((a, b) => b.length - a.length)[0];
+  const bf = bfMethods().map(m => seriesOf(m.f, start)).sort((a, b) => b.length - a.length)[0] || [];
   if (bf.length) tile('gordura', '% gordura', fmt1(bf[bf.length - 1].y) + '%', fmtD(bf[bf.length - 1].y - bf[0].y, ' pt'), bf); else tile('gordura', '% gordura', '—', 'sem medidas');
   const ks = evoSeries(start, (d, ds) => ds !== t && food(d) ? dayTotal(d).k : null), kv = ks.pts.map(p => p.y);
   const kAvg = kv.length ? kv.reduce((a, b) => a + b, 0) / kv.length : null, plan = planDayTotal(t).k;
@@ -3590,26 +3600,25 @@ function evoTiles(start) {
   const wa = evoSeries(start, d => d && d.water ? d.water / 1000 : null), wv = wa.pts.map(p => p.y);
   tile('agua', 'Água', wv.length ? fmt1(wv.reduce((a, b) => a + b, 0) / wv.length) + ' L' : '—', `por dia · meta ${fmt1((S.settings.water || 3000) / 1000)} L`, wa.pts);
   const nf = freeCount(start, t);
-  tile('livre', 'Refeições livres', String(nf), `no período · limite ${S.settings.freeMax || 2}/semana`);
+  tile('livre', 'Refeições livres', String(nf), `em 30 dias · limite ${S.settings.freeMax || 2}/semana`);
   const as = [...(S.assess || [])].filter(a => a.data >= start && a.v.cCintura != null).sort((a, b) => a.data.localeCompare(b.data));
   tile('medidas', 'Medidas', as.length ? fmt1(as[as.length - 1].v.cCintura) + ' cm' : '—', as.length ? 'cintura · ' + shortDate(as[as.length - 1].data) : 'sem avaliações', as.map(a => ({x: a.data, y: a.v.cCintura})));
-  return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Toque num quadro para ver o gráfico e o histórico.</div>`;
+  return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias. Toque num quadro para ver o gráfico com outros períodos e o histórico.</div>`;
 }
 function renderEvo() {
   const start = rangeStart();
   const sel = evoSel, all = sel === 'tudo', want = k => all || sel === k;
   const evoOn = k => ({peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k] ? mod(({peso: 'body', gordura: 'body', medidas: 'nutri', kcal: 'diet', macros: 'diet', livre: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'})[k]) : true;
   if (!evoOn(evoSel)) evoSel = 'tudo';
-  const chips = EVO.filter(([k]) => evoOn(k)).map(([k, l]) => `<button class="chip ${k === sel ? 'on' : ''}" data-action="evo" data-k="${k}">${l}</button>`).join('');
   const rangeBtns = [[30, '30 dias'], [90, '90 dias'], [365, '1 ano'], [0, 'Tudo']].map(([v, l]) => `<button class="${cur.range === v ? 'on' : ''}" data-action="range" data-v="${v}">${l}</button>`).join('');
   const food = d => d && dayHasFood(d);
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
-  let html = `${evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>'}
-    <div class="evo-chips">${chips}</div><div class="range">${rangeBtns}</div>`;
-  if (all) { view.innerHTML = html + evoTiles(start) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  const head = evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>';
+  if (all) { view.innerHTML = head + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  let html = `<div class="evo-top"><button class="btn soft sm" data-action="evo" data-k="tudo">‹ Voltar</button></div><div class="range">${rangeBtns}</div>`;
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
-  if (want('gordura')) html += card('Gordura corporal', '%', lineChart('e-bf', [{name: 'Nutricionista', color: 'var(--series-1)', pts: seriesOf('bfN', start)}, {name: 'Minha medição', color: 'var(--series-2)', pts: seriesOf('bfS', start)}], {unit: '%', label: 'Percentual de gordura', empty: 'Sem medidas no período.', minPad: 0.3}));
+  if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
   if (want('kcal')) {
     const s = evoSeries(start, d => food(d) ? dayTotal(d).k : null);
     html += card('Calorias', `kcal ${per(s)}`, lineChart('e-k', [{name: 'kcal', color: 'var(--series-1)', pts: s.pts.map(p => ({...p, y: Math.round(p.y)}))}], {label: 'Calorias', empty: 'Sem dieta registrada no período.', minPad: 50}) + planNote('k'));
@@ -3685,8 +3694,7 @@ function renderProgress() {
     <section class="card"><h2>Treinos <span class="sub">últimas 8 semanas</span></h2>${trainingCalendar()}</section>`;
   } else {
     html += `<section class="card"><h2>Peso <span class="sub">kg</span></h2>${weightChart('w', start, 'Registre o peso em Medidas.')}</section>
-    <section class="card"><h2>Gordura corporal <span class="sub">%</span></h2>${lineChart('bf', [{name: 'Nutricionista', color: 'var(--series-1)', pts: seriesOf('bfN', start)}, {name: 'Minha medição', color: 'var(--series-2)', pts: seriesOf('bfS', start)}], {unit: '%', label: 'Percentual de gordura', empty: 'Registre o % de gordura em Medidas.', minPad: 0.3})}
-    <div class="small muted" style="margin-top:6px">Cada série é uma fonte diferente (balança e protocolo). Compare cada linha com ela mesma.</div></section>`;
+    <section class="card"><h2>Gordura corporal <span class="sub">%</span></h2>${bfChart('bf', start, 'Registre o % de gordura em Medidas.')}</section>`;
   }
   html += `<section class="card"><h2>Histórico <span class="sub">toque para abrir o dia</span></h2>${historyTable(start)}</section>`;
   view.innerHTML = html;
@@ -3698,13 +3706,13 @@ function historyTable(start) {
   const test = A === 'alim' ? hasDiet : A === 'treino' ? hasTraining : hasBody;
   const rows = Object.keys(S.days).filter(d => d >= start && d <= todayISO() && test(S.days[d])).sort().reverse().slice(0, 120);
   if (!rows.length) return '<div class="empty">Nada registrado nesse período.</div>';
-  const head = A === 'alim' ? '<th>kcal</th><th>Prot.</th><th>% meta</th><th>Livre</th>' : A === 'treino' ? '<th>Musc.</th><th>Aeróbico</th>' : scales().map(sc => `<th>${esc(sc.n)}</th>`).join('') + '<th>%G eu</th><th>%G nutri</th>';
+  const head = A === 'alim' ? '<th>kcal</th><th>Prot.</th><th>% meta</th><th>Livre</th>' : A === 'treino' ? '<th>Musc.</th><th>Aeróbico</th>' : scales().map(sc => `<th>${esc(sc.n)}</th>`).join('') + bfMethods().map(m => `<th>%G ${esc(m.n)}</th>`).join('');
   return `<div class="hist-wrap"><table class="hist"><thead><tr><th>Dia</th>${head}</tr></thead><tbody>${rows.map(d => {
     const x = S.days[d];
     let cells;
     if (A === 'alim') { const tot = dayTotal(x), pg = proteinGoal(d); cells = `<td>${fmt0(tot.k)}</td><td>${fmt0(tot.p)}</td><td>${pg ? r0(tot.p / pg.goal * 100) + '%' : '—'}</td><td>${Object.keys(x.free || {}).length ? '✓' : ''}</td>`; }
     else if (A === 'treino') { const cm = (x.cardio || []).reduce((s, c) => s + c.min, 0); cells = `<td>${x.gym ? (x.gymT ? esc(x.gymT) : '✓') : x.gym === false ? '–' : ''}</td><td>${cm ? cm + ' min' : ''}</td>`; }
-    else cells = [...scales().map(sc => sc.f), 'bfS', 'bfN'].map(f => `<td>${x[f] != null ? fmt1(x[f]) : ''}</td>`).join('');
+    else cells = [...scales().map(sc => sc.f), ...bfMethods().map(m => m.f)].map(f => `<td>${x[f] != null ? fmt1(x[f]) : ''}</td>`).join('');
     return `<tr class="click" data-action="goto-day" data-d="${d}"><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -3812,8 +3820,12 @@ function cfgDiet() { const st = S.settings; return cfgBox('diet', `
 function cfgBody() { const st = S.settings; return cfgBox('body', `
   <div class="cfg-sec"><h3>Balanças</h3>
     <div class="small muted" style="margin-bottom:8px">O peso de cada balança fica separado, porque cada uma tem seu erro.</div>
-    ${scales().map(sc => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${scaleColor(sc)}"></i><input class="input" data-scale-name="${sc.id}" value="${esc(sc.n)}">${sc.id === 'nutri' || sc.id === 'eu' ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-scale" data-id="${sc.id}" aria-label="Remover balança">×</button>`}</div>`).join('')}
+    ${scales().map(sc => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${scaleColor(sc)}"></i><input class="input" data-scale-name="${sc.id}" value="${esc(sc.n)}">${scales().length < 2 ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-scale" data-id="${sc.id}" aria-label="Remover balança">×</button>`}</div>`).join('')}
     ${scales().length < MAX_SCALES ? '<button class="linkish" data-action="add-scale">+ Balança</button>' : ''}</div>
+  <div class="cfg-sec"><h3>% de gordura</h3>
+    <div class="small muted" style="margin-bottom:8px">Cada método fica separado, igual às balanças: bioimpedância, uma fórmula de dobras (Pollock, Jackson-Pollock...), o nutricionista. Dê o nome que quiser.</div>
+    ${bfMethods().map(m => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${bfmColor(m)}"></i><input class="input" data-bfm-name="${m.id}" value="${esc(m.n)}">${bfMethods().length < 2 ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-bfm" data-id="${m.id}" aria-label="Remover método">×</button>`}</div>`).join('')}
+    ${bfMethods().length < MAX_BFM ? '<button class="linkish" data-action="add-bfm">+ Método</button>' : ''}</div>
 `); }
 function cfgTrain() { const st = S.settings; return cfgBox('train', `
   <div class="cfg-sec"><h3>Aeróbico</h3><div class="grid2">
@@ -3837,16 +3849,16 @@ function renderSettings() {
     <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>
   <section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <div class="section-title">Dados</div>
-  <section class="card"><h2>Backup</h2>
-    <div class="small muted" style="margin-bottom:10px">Os dados ficam salvos neste aparelho. Exporte de vez em quando para não perder nada, e use o mesmo arquivo para passar para outro aparelho.</div>
-    <div class="row wrap"><button class="btn primary" data-action="export">Exportar dados</button>
-    <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
+  <section class="card"><h2>Sua conta</h2>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 93 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <h3>Arquivo</h3>
+    <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
+    <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
+    <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
+    <div class="small muted" style="margin-top:10px">Versão 94 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
-  <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>
+  <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
 }
 const shortDateFull = s => { const d = parseISO(s); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
@@ -3986,7 +3998,7 @@ function cloudCard() {
   const c = cloud();
   return `<h3>Nuvem do GitHub</h3>${c ? `<div class="small">Salvando sozinho como <b>${esc(c.name)}</b>, trancado com a sua senha.${c.last ? ' Última vez ' + agoTxt(c.last) + '.' : ''}</div>
     ${c.err ? `<div class="small" style="color:var(--bad)">Não consegui sincronizar: ${esc(c.err)}.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn soft sm" data-action="cloud-sync">Sincronizar agora</button><button class="btn soft sm" data-action="cloud-invite">Convidar alguém</button><button class="btn sm" data-action="cloud-off">Desconectar</button></div>`
+    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn soft sm" data-action="cloud-invite">Convidar alguém</button><button class="btn sm" data-action="cloud-off">Desconectar</button></div>`
   : `<div class="small muted">Guarde uma cópia na nuvem: sincroniza sozinho entre os seus aparelhos e guarda todas as versões. Cada pessoa tem o próprio espaço, com senha.</div>
     <button class="btn soft sm" data-action="cloud-setup" style="margin-top:8px">Salvar na nuvem</button>`}`;
 }
@@ -3999,7 +4011,7 @@ function cloudSetupSheet(mode) {
   openSheet(`<h2>Salvar na nuvem</h2>
     <div class="seg" role="group" style="margin-bottom:12px"><button class="${mode === 'inv' ? 'on' : ''}" data-action="cl-mode" data-v="inv">Tenho um convite</button><button class="${mode === 'new' ? 'on' : ''}" data-action="cl-mode" data-v="new">Criar a nuvem</button></div>
     ${mode === 'inv' ? `<div class="field"><label for="cl-inv">Código do convite</label><input class="input" id="cl-inv" placeholder="SHAPE1.…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="small muted" style="margin-top:4px">Quem já usa a nuvem gera o código em Ajustes › Backup › Convidar alguém.</div>`
+      <div class="small muted" style="margin-top:4px">Quem já usa a nuvem gera o código em Ajustes › Sua conta › Convidar alguém.</div>`
     : `<div class="small muted" style="margin-bottom:8px">Feito uma vez só, por uma pessoa, no GitHub. Depois os outros entram com um convite.</div>
       <ol class="cloud-steps">
         <li><a href="https://github.com/new?name=shape-dados&visibility=private&description=${desc}" target="_blank" rel="noopener">Crie um repositório privado</a>. Já abre com o nome <b>shape-dados</b> e marcado como privado: é só tocar em <b>Create repository</b>.</li>
@@ -4201,13 +4213,13 @@ function acctSheet() {
     <div class="grid2" style="margin-top:12px"><button class="btn primary" data-action="acct-email" data-v="in">Entrar</button><button class="btn soft" data-action="acct-email" data-v="new">Criar conta</button></div>
     <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button>
     <button class="btn wide" data-action="acct-skip" style="margin:14px 0 4px">Continuar sem login</button>
-    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Backup.</div>`);
+    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Sua conta.</div>`);
 }
 function acctCard() {
   const a = acct();
-  return `<h3>Sua conta</h3>${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
+  return `${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
     ${a.err && !a.out ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : '<button class="btn soft sm" data-action="acct-sync">Sincronizar agora</button>'}<button class="btn sm" data-action="acct-out">Sair da conta</button></div>`
+    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : ''}<button class="btn sm" data-action="acct-out">Sair da conta</button></div>`
   : `<div class="small muted">Entre com Google ou e-mail para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
     <button class="btn primary sm" data-action="acct-open" style="margin-top:8px">Entrar ou criar conta</button>`}`;
 }
@@ -4278,7 +4290,7 @@ async function commPush(a) {
     catch (e) { if (e.status === 403 || e.status === 400) { f.share = 0; changed = true; } continue; }
     f.pub = id; f.u_ = now(); f.pubU = f.u_; changed = true;
   }
-  if (changed) { carryMemo = {}; try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} commApply(); }
+  if (changed) { carryMemo = {}; fieldMemo = {}; try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} commApply(); }
 }
 
 /* ---------- toast ---------- */
@@ -4399,7 +4411,7 @@ document.addEventListener('click', ev => {
     case 'tour': tourSheet(); break;
     case 'cloud-setup': cloudSetupSheet(); break;
     case 'cl-mode': cloudSetupSheet(el.dataset.v); break;
-    case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Backup › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
+    case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Sua conta › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
     case 'acct-open': acctSheet(); break;
     case 'price-import': S.settings.priceOn = true; S.settings.priceSP = true; S.settings.u = now(); save(); render(); toast('Preços de São Paulo importados. Os seus continuam valendo por cima.'); break;
@@ -4416,7 +4428,7 @@ document.addEventListener('click', ev => {
     case 'acct-email': acctEmail(el.dataset.v); break;
     case 'acct-reset': acctReset(); break;
     case 'acct-skip': localStorage.setItem('shape-conta-ask', Date.now()); closeSheet(); render(); break;
-    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Backup.'); break;
+    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Sua conta.'); break;
     case 'acct-sync': acctSync().then(res => { toast(res && res.changed ? 'Atualizado com a conta' : 'Tudo salvo na conta'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
     case 'acct-out': setAcct(null); render(); toast('Saiu da conta. Os dados continuam neste aparelho e na conta.'); break;
     case 'cloud-sync': cloudSync().then(res => { toast(res && res.changed ? 'Atualizado com a nuvem' : 'Tudo salvo na nuvem'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
@@ -4447,12 +4459,21 @@ document.addEventListener('click', ev => {
     case 'home-scale': localStorage.setItem('diario-scale', el.dataset.id); render(); break;
     case 'add-scale': {
       const id = 's' + uid().slice(0, 6);
-      scales().push({id, n: `Balança ${scales().length}`, f: 'w_' + id}); S.settings.u = now(); save(); render(); break;
+      scaleList().push({id, n: `Balança ${scales().length + 1}`, f: 'w_' + id}); S.settings.u = now(); save(); render(); break;
     }
     case 'del-scale': {
-      const sc = scales().find(x => x.id === el.dataset.id); if (!sc) break;
-      if (Object.values(S.days).some(d => d[sc.f] != null)) { toast('Essa balança já tem pesagens. Renomeie em vez de remover.'); break; }
-      S.settings.scales = scales().filter(x => x !== sc); S.settings.u = now(); save(); render(); break;
+      const sc = scaleList().find(x => x.id === el.dataset.id); if (!sc) break;
+      if (hasField(sc.f)) { toast('Essa balança já tem pesagens. Renomeie em vez de remover.'); break; }
+      S.settings.scales = scaleList().filter(x => x !== sc); S.settings.u = now(); save(); render(); break;
+    }
+    case 'add-bfm': {
+      const id = 'm' + uid().slice(0, 6);
+      bfmList().push({id, n: `Método ${bfMethods().length + 1}`, f: 'bf_' + id}); S.settings.u = now(); save(); render(); break;
+    }
+    case 'del-bfm': {
+      const m = bfmList().find(x => x.id === el.dataset.id); if (!m) break;
+      if (hasField(m.f)) { toast('Esse método já tem medidas. Renomeie em vez de remover.'); break; }
+      S.settings.bfm = bfmList().filter(x => x !== m); S.settings.u = now(); save(); render(); break;
     }
     case 'comp-more': compMore.day = !compMore.day; render(); break;
     case 'comp-toggle': compOpen.day = !(compOpen.day ?? true); if (compOpen.day) animKey = 'comp:day'; render(); break;
@@ -4512,7 +4533,7 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'quick-cardio': { const m = S.settings.cardioMin || 30; editDay(date, d => (d.cardio ||= []).push({id: uid(), t: lastCardioType(), min: m})); render(); toast(`+${m} min de aeróbico`); break; }
-    case 'evo': evoSel = el.dataset.k; localStorage.setItem('diario-evo', evoSel); render(); break;
+    case 'evo': evoSel = el.dataset.k; if (evoSel !== 'tudo') cur.range = 30; render(); window.scrollTo(0, 0); break;
     case 'opts-more': el.parentElement.classList.add('all'); el.remove(); break;
     case 'toggle-meal': { const k = date + ':' + el.dataset.meal; const cur0 = el.getAttribute('aria-expanded') === 'true'; openMeals[k] = !cur0; if (!cur0) animKey = 'meal:' + el.dataset.meal; render(); break; }
     case 'toggle-subs': openSubs[el.dataset.k] = !openSubs[el.dataset.k]; if (openSubs[el.dataset.k]) animKey = 'subs:' + el.dataset.k; render(); break;
@@ -4851,13 +4872,14 @@ document.addEventListener('change', ev => {
     if (f === 'gymT') { editDay(cur.date, d => { d.gymT = t.value; delete d.gymM; }); render(); return; }
     const v = num(t.value);
     editDay(cur.date, d => { if (v == null) delete d[f]; else d[f] = v; });
-    if (scales().some(sc => sc.f === f)) render();
+    if (scales().some(sc => sc.f === f) || bfMethods().some(m => m.f === f)) render();
     toast(v == null ? 'Removido' : 'Salvo');
     return;
   }
   if (t.dataset.supp != null) { const v = t.value.trim(), old = supps()[+t.dataset.supp]; if (v) { supps()[+t.dataset.supp] = v; if (old !== v && suppR()[old] != null) { suppR()[v] = suppR()[old]; delete suppR()[old]; } S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.dataset.suppR != null) { const n = supps()[+t.dataset.suppR], v = num(t.value); if (n) { if (v) suppR()[n] = v; else delete suppR()[n]; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
-  if (t.dataset.scaleName) { const sc = scales().find(x => x.id === t.dataset.scaleName), v = t.value.trim(); if (sc && v) { sc.n = v; S.settings.u = now(); save(); toast('Salvo'); } return; }
+  if (t.dataset.scaleName) { const sc = scaleList().find(x => x.id === t.dataset.scaleName), v = t.value.trim(); if (sc && v && sc.n !== v) { sc.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
+  if (t.dataset.bfmName) { const m = bfmList().find(x => x.id === t.dataset.bfmName), v = t.value.trim(); if (m && v && m.n !== v) { m.n = v; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-fodmap') { S.settings.fodmap = t.checked; S.settings.u = now(); compMemo = {}; save(); if ($('#sheet').hidden) render(); toast(t.checked ? 'Ligado: o plano e as sugestões evitam os ricos em FODMAP' : 'Desligado'); return; }
