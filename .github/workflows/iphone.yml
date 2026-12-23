@@ -32,6 +32,15 @@ jobs:
         timeout-minutes: 15
       - run: iphone/teste/rodar.sh conferir
         if: success() || failure()
+      # as fotos também vão no registro, reduzidas, para quem só alcança o registro
+      - name: fotos no registro
+        if: always()
+        working-directory: iphone/teste/saida
+        run: |
+          for f in aberto.png fotos/*.png; do [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 480 "$f" --out /tmp/f.jpg >/dev/null
+            echo "FOTO $f $(base64 -i /tmp/f.jpg | tr -d '\n')"; done
+          cat fotos/manifest.json 2>/dev/null | grep -E "exportedFileName|suggestedHumanReadableName" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
