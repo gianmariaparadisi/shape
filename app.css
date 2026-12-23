@@ -878,3 +878,4 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .nf-sug-l .chip { border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 600; color: var(--text); }
 .nf-scan .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .nf-scan .btn svg { width: 20px; height: 20px; flex: none; }
+.swap-tag.why { display: inline-block; text-decoration: none; }
