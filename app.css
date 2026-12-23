@@ -863,3 +863,8 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .pr-row small { color: var(--muted); margin-left: 4px; }
 .supp-r { flex: 0 0 96px; }
 .wiz-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+/* trocas próximas x só pelos macros (v91) */
+.opt.near { background: var(--accent-soft); }
+.plan-subs .near b, .plan-opt.near .nm b, .search-list li.sub-r.near .nm { color: var(--sec-strong); }
+.far-tag { display: inline-block; font-size: 10.5px; font-weight: 500; border-radius: 5px; padding: 1px 6px; margin-left: 6px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; white-space: nowrap; }
+.plan-opt.sub .nm[data-action] { cursor: pointer; }

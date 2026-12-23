@@ -136,8 +136,29 @@ function spInfo(id) {
     const v = f.oba.map(i => PSP.oba[i]).filter(Boolean).sort((a, b) => a - b);
     if (v.length) return {e: v[v.length >> 1], b: v[v.length >> 1], fac: 1, how: '', ug: 0};
   }
-  return null;
+  // sem preço de partida (TACO, lanches, produto sem preço, alimento da pessoa): estimativa pelos parecidos
+  const g = food(id), e = estPrice(g);
+  return e == null ? null : {e, b: e, fac: 1, how: '', ug: 0, est: foodCat(g) || 'geral'};
 }
+// estimativa (Gian 22/12: nenhum alimento pode ficar sem preço): mediana dos alimentos da base do mesmo grupo,
+// por 100 g em frutas, legumes e bebidas; por kcal no resto (e no geral, se não tiver grupo)
+const EST_G = new Set(['fruta', 'vegetal', 'bebida']);
+let estMemo = null;
+function estPrice(f) {
+  if (!f) return null;
+  if (!estMemo) {
+    const med = a => { const v = [...a].sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; }, g = {}, k = {}, all = [];
+    for (const [id, x] of Object.entries(PSP.f)) { const b = BASE[id]; if (!b) continue; const c = foodCat(b) || '-'; (g[c] ||= []).push(x[0]); if (b.k > 20) { (k[c] ||= []).push(x[0] / b.k); all.push(x[0] / b.k); } }
+    estMemo = {g: {}, k: {}, all: med(all) || 0};
+    for (const c in g) estMemo.g[c] = med(g[c]);
+    for (const c in k) estMemo.k[c] = med(k[c]);
+  }
+  const c = foodCat(f);
+  if (c && EST_G.has(c) && estMemo.g[c] != null) return estMemo.g[c];
+  return Math.round((c && estMemo.k[c] != null ? estMemo.k[c] : estMemo.all) * (f.k || 0) * 100) / 100;
+}
+const CAT_NAME = {fruta: 'frutas', vegetal: 'verduras e legumes', bebida: 'bebidas', amido: 'arroz, batatas e massas', pao: 'pães', cereal: 'cereais', leguminosa: 'feijões', carne: 'carnes', peixe: 'peixes',
+  ovo: 'ovos', laticinio: 'leite e queijos', proteina_po: 'whey', frios: 'frios', oleo: 'óleos', oleaginosa: 'castanhas', doce: 'doces', geral: 'alimentos em geral'};
 function priceSrc(id) { // de onde vem o preço que vale agora: 'meu', 'sp' ou null
   const m = priceMode(); if (m === 'off' || !id) return null;
   const mine = myPrices()[id], sp = spInfo(id);
@@ -162,7 +183,9 @@ function cheapestOpt(it, qOf = o => o.q) {
   const c0 = costOf(it.opts[0].f, qOf(it.opts[0], 0));
   if (c0 == null) return -1;
   let best = -1, bc = c0 * 0.95;
-  it.opts.forEach((o, i) => { if (!i || !food(o.f)) return; const c = costOf(o.f, qOf(o, i)); if (c != null && c < bc) { bc = c; best = i; } });
+  const f0 = food(it.opts[0].f);
+  // só entre as trocas parecidas (não marca batata como "mais barata" no lugar de fruta)
+  it.opts.forEach((o, i) => { if (!i || !food(o.f) || (foodCat(f0) && !subNear(f0, food(o.f)))) return; const c = costOf(o.f, qOf(o, i)); if (c != null && c < bc) { bc = c; best = i; } });
   return best;
 }
 // nome do jeito que se compra: "Arroz branco cozido" + "cru (seco)" -> "arroz branco cru (seco)"
@@ -355,6 +378,50 @@ function swapQ(f, ref) {
   if (ref.key === 'k' && !subFits('k', r, macrosOf(f, q))) return null;
   return rateSwap(r, macrosOf(f, q)).cls === 'bad' ? null : q;
 }
+/* ---------- grupos de proximidade (Gian 22/12) ----------
+   Troca preferida é dentro do grupo: fruta por fruta, arroz por batata/mandioca/macarrão, carne por carne ou peixe.
+   Os vizinhos vêm depois, e o resto (que também bate nos macros) por último. Pelo nome; a TACO ajuda pelo grupo dela. */
+const CAT_RX = [
+  ['doce', /^(chocolate|bombom|brigadeiro|doce de|geleia|goiabada|sorvete|picole|bolo|pudim|mousse|mel\b|melado|acucar|achocolatado|biscoito recheado|bala\b|pacoca|rapadura|nutella|creme de avela|cocada|marmelada|arroz doce|chantilly|leite condensado|wafer|cookie|barra de cereal)/],
+  ['bebida', /^(suco|refrigerante|cerveja|vinho|cafe\b|cha\b|agua|energetico|isotonico|kombucha|refresco|bebida (?!lactea))/],
+  ['proteina_po', /^(whey|albumina|caseina|proteina (isolada|em po|do soro|vegetal)|blend proteico)/],
+  ['carne', /texturizada|^(carne de soja|hamburguer de soja|hamburguer vegetal|tofu)/],
+  ['frios', /^(peito de peru|presunto|blanquet|rosbife|salame|mortadela|apresuntado|lombo canadense|pastrami|salsicha|linguica)/],
+  ['peixe', /^(file de )?(tilapia|salmao|atum|sardinha|merluza|pescada|bacalhau|camarao|peixe|cacao|truta|linguado|polvo|lula|robalo|anchova|corvina|dourado|pintado|tambaqui|badejo|namorado|mexilhao|ostra|marisco|kani|surimi)/],
+  ['ovo', /^(ovo|ovos|clara|gema|omelete|crepioca)/],
+  ['carne', /^(peito de frango|frango|sobrecoxa|coxa|asa\b|file de frango|patinho|alcatra|carne|bife|file mignon|contra ?file|coxao|maminha|picanha|musculo|acem|fraldinha|cupim|costela|lagarto|lombo|pernil|porco|bisteca|peru\b|cordeiro|figado|hamburguer|almondega|miolo|paleta|chester|pato|cabrito|steak)/],
+  ['oleo', /^(azeite|oleo|manteiga|margarina|banha|ghee|gordura)/],
+  ['laticinio', /^(leite(?! de coco)|iogurte|queijo|requeijao|cottage|ricota|coalhada|kefir|skyr|petit suisse|creme de leite|nata|bebida lactea|danoninho|yakult|mussarela|parmesao|provolone|gorgonzola|burrata|cream cheese|labneh)/],
+  ['oleaginosa', /^(castanha|amendoa|amendoim|nozes|noz\b|pasta de (amendoim|castanha|amendoa)|avela|macadamia|pistache|baru|semente|chia|linhaca|gergelim|mix de (castanhas|nuts)|coco (seco|ralado)|pinhao|tahine)/],
+  ['leguminosa', /^(feijao|lentilha|grao[ -]de[ -]bico|ervilha(?! torta)|soja|edamame|fava|tremoco|homus|hummus|feijoada)/],
+  ['amido', /^(arroz|batata|mandioca|aipim|macaxeira|mandioquinha|inhame|cara\b|macarrao|massa|espaguete|talharim|penne|lasanha|nhoque|cuscuz|polenta|milho|quinoa|farofa|farinha de mandioca|pure|risoto|canjica|canjiquinha|angu|fuba)/],
+  ['pao', /^(pao|torrada|tapioca|goma|wrap|rap ?10|tortilha|biscoito de (arroz|polvilho)|bolacha|biscoito|cream cracker|panqueca|beiju|sanduiche|bisnaguinha|croissant)/],
+  ['cereal', /^(aveia|granola|farelo|cereal|flocos|muesli|sucrilhos|corn flakes)/],
+  ['fruta', /^(banana|maca\b|pera\b|mamao|melao|melancia|abacaxi|manga\b|uva|laranja|tangerina|mexerica|bergamota|ponca|morango|kiwi|goiaba|ameixa|pessego|caqui|pitaia|pitaya|acerola|acai|maracuja|limao|lima\b|figo|damasco|tamara|jabuticaba|carambola|cereja|framboesa|mirtilo|blueberry|amora|nectarina|lichia|graviola|cupuacu|jaca|caju|abacate|coco verde|polpa|salada de frutas|frutas|seriguela|pinha|fruta|atemoia|nespera|passas?\b|roma\b)/],
+  ['vegetal', /^(alface|rucula|agriao|couve|espinafre|acelga|chicoria|almeirao|repolho|brocolis|abobrinha|abobora|berinjela|cenoura|beterraba|chuchu|vagem|quiabo|jilo|pepino|tomate|pimentao|cebola|alho|aspargo|rabanete|broto|palmito|cogumelo|champignon|shimeji|shiitake|salada|bertalha|maxixe|nabo|salsao|aipo|mostarda|escarola|endivia|legumes|mix de folhas|folhas|ervilha torta)/],
+];
+const CAT_TACO = {'Frutas e derivados': 'fruta', 'Verduras, hortaliças e derivados': 'vegetal', 'Cereais e derivados': 'amido', 'Pescados e frutos do mar': 'peixe', 'Carnes e derivados': 'carne',
+  'Leite e derivados': 'laticinio', 'Ovos e derivados': 'ovo', 'Gorduras e óleos': 'oleo', 'Leguminosas e derivados': 'leguminosa', 'Nozes e sementes': 'oleaginosa', 'Produtos açucarados': 'doce', 'Bebidas (alcoólicas e não alcoólicas)': 'bebida'};
+const CAT_NEAR = {amido: ['pao', 'cereal', 'leguminosa'], pao: ['cereal', 'amido'], cereal: ['pao', 'amido'], leguminosa: ['amido'], carne: ['peixe', 'ovo', 'frios'], peixe: ['carne', 'ovo'],
+  ovo: ['carne', 'peixe', 'laticinio'], laticinio: ['proteina_po', 'ovo'], proteina_po: ['laticinio', 'ovo'], frios: ['carne', 'laticinio'], oleo: ['oleaginosa'], oleaginosa: ['oleo']};
+const catMemo = {};
+function foodCat(f) {
+  if (!f) return null;
+  const k = f.id + '|' + f.n; if (k in catMemo) return catMemo[k];
+  const n = norm(f.n).replace(/^(file|fatia|porcao|pote|lata) de /, m => /^file de$/.test(m.trim()) ? m : '');
+  let c = null;
+  for (const [cat, rx] of CAT_RX) if (rx.test(n)) { c = cat; break; }
+  if (!c && f.fam) { const fn = norm(f.fam); for (const [cat, rx] of CAT_RX) if (rx.test(fn)) { c = cat; break; } }
+  if (!c && f.grp) c = CAT_TACO[f.grp] || null;
+  return (catMemo[k] = c);
+}
+// 0 = mesmo grupo, 1 = vizinho, 2 = outro
+const catTier = (a, b) => !a || !b ? 2 : a === b ? 0 : (CAT_NEAR[a] || []).includes(b) ? 1 : 2;
+// troca "próxima" (destaque na cor do tema): mesmo grupo, ou carne e peixe, iogurte/queijo e whey, pão e aveia
+const CAT_CLOSE = new Set(['carne|peixe', 'peixe|carne', 'laticinio|proteina_po', 'proteina_po|laticinio', 'pao|cereal', 'cereal|pao']);
+const subNear = (a, b) => { const x = foodCat(a), y = foodCat(b); return !!x && !!y && (x === y || CAT_CLOSE.has(x + '|' + y)); };
+const FAR_TAG = '<span class="far-tag">só pelos macros</span>';
+
 // principais trocas de uma opção do plano: as que chegam mais perto na quantidade certa. Primeiro o que ele já
 // usa (plano, diário, alimentos dele), depois a base comum do app; sem lanches nem variações de preparo
 function topSwaps(ref, it) {
@@ -364,7 +431,7 @@ function topSwaps(ref, it) {
   for (const d of Object.values(S.days)) for (const arr of Object.values(d.meals || {})) for (const e of arr) known.add(e.f);
   const pool = new Set([...known, ...window.BASE_FOODS.map(f => 'b:' + slug(f.n))]);
   const prof = x => { const e = [x.p * 4, x.c * 4, x.g * 9], t = e[0] + e[1] + e[2] || 1; return e.map(v => v / t); };
-  const pr = prof(ref.m), have = new Set(it.opts.map(o => o.f)), main = food(it.opts[0].f), out = [];
+  const pr = prof(ref.m), have = new Set(it.opts.map(o => o.f)), main = food(it.opts[0].f), out = [], c0 = foodCat(main);
   const sweet = x => x.c > 60 && x.p < 4 && x.g < 3 && !/arroz|mandioca|tapioca|macarr|aveia|farinha|pão|biscoito|bolacha|cuscuz|milho/i.test(x.n);
   const rq = ref.q || 100, dens = ref.m.k / rq * 100; // kcal por 100 g da opção do plano
   for (const id of pool) {
@@ -381,9 +448,9 @@ function topSwaps(ref, it) {
     const rt = rateSwap(ref.m, macrosOf(f, q));
     // parecido no perfil de macros e na densidade (arroz ↔ batata, mandioca, macarrão; não fruta ou legume)
     const dd = !vegLike(ref.m.k, rq) && f.k > 0 ? Math.abs(Math.log(f.k / dens)) * 0.35 : 0;
-    out.push({f, s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
+    out.push({f, t: catTier(c0, foodCat(f)), s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
   }
-  return out.sort((a, b) => a.s - b.s).slice(0, 10).map(x => x.f);
+  return out.sort((a, b) => a.t - b.t || a.s - b.s).slice(0, 10).map(x => x.f);
 }
 function deltaText(ref, cand) {
   const part = (lab, a, b, unit = 'g') => {
@@ -1219,9 +1286,11 @@ function pickFood(title, onPick, opts = {}) {
       for (const f of allFoods()) if (f.fam && !have.has(f.id) && words.every(w => norm(f.fam + ' ' + f.n).includes(w))) list.push(f);
     }
     if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
+    if (sheetCtx.ref && sheetCtx.ref.f && !t && !sheetCtx.sub) { const c0 = foodCat(food(sheetCtx.ref.f)); list = list.map((f, i) => ({f, i, t: catTier(c0, foodCat(f))})).sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.f); }
     const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1282,7 +1351,7 @@ function quantityStep(foodId, initialQ) {
 // (cru, seco, com casca). O app converte para 100 g no prato e mostra a conta, para não ter dúvida.
 function priceSheet(id) {
   const f = food(id); if (!f) return;
-  const sp = spInfo(id), mine = myPrices()[id];
+  const sp0 = spInfo(id), mine = myPrices()[id], sp = sp0;
   const fac = sp ? sp.fac : 1, unitG = sp && !sp.fac ? sp.ug : f.u || 0, how = sp ? sp.how : '';
   const unitL = sp && !sp.fac ? (sp.how === 'ovo' ? 'ovos' : sp.how === 'maço' ? 'maços' : 'unidades') : f.u && (!sp || (sp.fac === 1 && !how)) ? `${f.un || 'porção'} (${fmt0(f.u)} g)` : '';
   const bn = boughtName(f, sp && sp.fac ? how : ''), cooked = /\b(cozid|assad|grelhad|refogad|frit|mexid)/i.test(f.n);
@@ -1296,7 +1365,8 @@ function priceSheet(id) {
     : cooked ? `O preço vale para o alimento do jeito que está no nome (${esc(f.n.toLowerCase())}), já pronto. Se você compra cru, informe o preço de um prato pronto ou use o alimento cru no plano.`
     : `Do jeito que vem na embalagem.`;
   openSheet(`<h2>Preço: ${esc(f.n)}</h2>
-    ${sp ? `<div class="small muted" style="margin-bottom:10px">Preço de SP (site do Oba, ${shortDateFull(PSP.data)}): ${spTxt}.</div>` : ''}
+    ${!sp ? '' : sp.est ? `<div class="small muted" style="margin-bottom:10px">Estimado pela média de ${CAT_NAME[sp.est] || 'alimentos parecidos'}: <b>${fmtR(sp.e)}</b> por 100 g. Ponha o que você paga para ficar certo.</div>`
+      : `<div class="small muted" style="margin-bottom:10px">Preço de SP (${/^parecido/.test((PSP.src || {})[id] || '') ? `estimado pelo de ${esc(PSP.src[id].slice(10).toLowerCase())}` : `site do ${(PSP.src || {})[id] || 'Oba'}`}, ${shortDateFull(PSP.data)}): ${spTxt}.</div>`}
     <div class="field"><label for="pr-r">Quanto você paga${sp && sp.fac && how ? `: <b>${esc(bn)}</b>, como vem na embalagem` : ''}</label>
       <div class="row price-in"><span>R$</span><input class="input" id="pr-r" inputmode="decimal" value="${mine ? dec(mine.r) : ''}" placeholder="${sp ? dec(sp.fac ? Math.round(sp.b * 1000) / 100 : sp.b) : '0,00'}">
         <span>por</span><input class="input" id="pr-q" inputmode="decimal" value="${mine ? dec(mine.q) : sp && !sp.fac ? (sp.how === 'ovo' ? 12 : 1) : 1}">
@@ -1336,9 +1406,9 @@ function priceCfg() {
   return `<div class="cfg-sec"><h3>Preços</h3>
     <div class="small muted" style="margin-bottom:8px">Mostra quanto custa cada alimento, refeição e troca, e o gasto do mês. É só informação: o app não troca nada sozinho.</div>
     <div class="chips">${chips.map(([v, l]) => `<button class="chip ${m === v ? 'on' : ''}" data-action="price-mode" data-v="${v}">${l}</button>`).join('')}</div>
-    ${m === 'off' ? '' : `<div class="small muted" style="margin-top:8px">${m === 'mine' ? 'Só valem os preços que você puser.' : `Preço de SP: site do Oba Hortifruti, São Paulo, ${shortDateFull(PSP.data)}, pelas opções mais em conta da loja. O Oba costuma ser mais caro que mercado de bairro e atacarejo. ${m === 'both' ? 'Onde você puser o seu, vale o seu.' : 'Para usar os seus, escolha “SP + os meus”.'}`}</div>
+    ${m === 'off' ? '' : `<div class="small muted" style="margin-top:8px">${m === 'mine' ? 'Só valem os preços que você puser.' : `Preço de SP: site do Oba Hortifruti (e do Pão de Açúcar no que o Oba não vende), São Paulo, ${shortDateFull(PSP.data)}, pelas opções mais em conta. O Oba costuma ser mais caro que mercado de bairro e atacarejo. O que não está na lista tem preço estimado pelos parecidos. ${m === 'both' ? 'Onde você puser o seu, vale o seu.' : 'Para usar os seus, escolha “SP + os meus”.'}`}</div>
     ${items.length ? `<details class="more-d" data-keep="prlist" ${keepOpen.has('prlist') ? 'open' : ''} style="margin-top:8px"><summary>Alimentos do plano (${items.length})</summary>
-      <div class="pr-list">${items.map(({f: id}) => { const f = food(id), v = price100(id), src = priceSrc(id); return `<button class="pr-row" data-action="price-edit" data-id="${esc(id)}"><span class="nm">${esc(f.n)}</span><span>${v != null ? `${fmtR(v)}<small>/100 g · ${src === 'meu' ? 'meu' : 'SP'}</small>` : '<small>sem preço</small>'}</span></button>`; }).join('')}</div>
+      <div class="pr-list">${items.map(({f: id}) => { const f = food(id), v = price100(id), src = priceSrc(id); return `<button class="pr-row" data-action="price-edit" data-id="${esc(id)}"><span class="nm">${esc(f.n)}</span><span>${v != null ? `${fmtR(v)}<small>/100 g · ${src === 'meu' ? 'meu' : spInfo(id).est ? 'estimado' : 'SP'}</small>` : '<small>pôr o meu</small>'}</span></button>`; }).join('')}</div>
       <div class="small muted" style="margin-top:6px">Toque para pôr o preço que você paga. Outros alimentos: Dieta › Alimentos, toque no alimento.</div></details>` : ''}`}
   </div>`;
 }
@@ -1361,7 +1431,7 @@ function newFoodForm(prefill = {}, onSaved) {
     </div>
     ${prefill.id && !String(prefill.id).startsWith('c:') ? '' : acct() && !acct().out ? `<label class="row share-row"><input type="checkbox" id="nf-share" ${!prefill.id || prefill.share || prefill.pub ? 'checked' : ''}><span>Compartilhar com todos que usam o Shape<br><span class="small muted">Aparece na busca de todo mundo. As calorias precisam bater com proteína, carbo e gordura.</span></span></label>`
       : `<div class="small muted" style="margin-top:12px">Para compartilhar este alimento com todos que usam o Shape, <button class="linkish small" data-action="acct-open">entre na sua conta</button>.</div>`}
-    ${prefill.id && pricesOn() ? `<div class="price-line"><span>Preço: ${price100(prefill.id) != null ? `<b>${fmtR(price100(prefill.id))}</b> por 100 g (${priceSrc(prefill.id) === 'meu' ? 'o seu' : 'SP'})` : 'sem preço'}</span><button class="linkish small" data-action="price-edit" data-id="${esc(prefill.id)}">${myPrices()[prefill.id] ? 'Mudar o meu' : 'Pôr o que eu pago'}</button></div>` : ''}
+    ${prefill.id && pricesOn() ? `<div class="price-line"><span>Preço: ${price100(prefill.id) != null ? `<b>${fmtR(price100(prefill.id))}</b> por 100 g (${priceSrc(prefill.id) === 'meu' ? 'o seu' : spInfo(prefill.id).est ? 'estimado' : 'SP'})` : 'ainda sem o seu'}</span><button class="linkish small" data-action="price-edit" data-id="${esc(prefill.id)}">${myPrices()[prefill.id] ? 'Mudar o meu' : 'Pôr o que eu pago'}</button></div>` : ''}
     <div class="row" style="margin-top:14px">
       ${prefill.id ? `<button class="btn danger" data-action="delete-food" data-id="${esc(prefill.id)}">${BASE[prefill.id] ? 'Restaurar original' : 'Excluir'}</button>` : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
       <div class="spacer"></div><button class="btn primary" data-action="save-food">Salvar</button></div>`);
@@ -1627,7 +1697,7 @@ function autoSubs(f, q) {
   const pf = prof(f), mi = pf.indexOf(Math.max(...pf)), key = pf[mi] >= 0.5 ? ['p', 'c', 'g'][mi] : 'k';
   const target = f[key] * q / 100;
   if (!target) return [];
-  const ids = new Set();
+  const ids = new Set(), c0 = foodCat(f);
   for (const d of Object.values(S.days)) for (const arr of Object.values(d.meals || {})) for (const e of arr) ids.add(e.f);
   for (const d of Object.values(S.days)) for (const arr of Object.values(d.extra || {})) for (const x of arr) ids.add(x.f);
   for (const its of Object.values(S.plan.meals || {})) for (const it of its) for (const o of it.opts) ids.add(o.f);
@@ -1638,13 +1708,13 @@ function autoSubs(f, q) {
     if (dist > 0.4) continue;
     let gq = target / g[key] * 100; gq = gq >= 20 ? Math.round(gq / 5) * 5 : Math.max(1, Math.round(gq));
     if (gq > 600) continue;
-    out.push({f: g, q: gq, dist});
+    out.push({f: g, q: gq, dist, t: catTier(c0, foodCat(g)), from: f});
   }
-  return out.sort((a, b) => a.dist - b.dist).slice(0, 12);
+  return out.sort((a, b) => a.t - b.t || a.dist - b.dist).slice(0, 12);
 }
 function autoSubsHtml(subs, attrs) {
-  return subs.map((x, i) => { const om = macrosOf(x.f, x.q); return `<button class="opt ${i >= 4 ? 'more' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
-    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b></div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
+  return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
+    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 /* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
@@ -1755,8 +1825,9 @@ function planOptsHtml(pi, currentOi, action, extra = '') {
     const om = macrosOf(f, o.q);
     const rt = i === 0 ? null : rateSwap(refM, om);
     const more = pos >= SHOW && i !== currentOi;
-    return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">prescrito</span>' : ''}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+    const nr = i && refF ? subNear(refF, f) : false;
+    return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
+      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">prescrito</span>' : nr || !refF ? '' : FAR_TAG}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
@@ -2139,7 +2210,7 @@ function planGenPreview() {
   openSheet(`<h2>Seu plano</h2>
     <div class="plan-sum"><b>${fmt0(tot.k)}</b> kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g</div>
     ${(() => { let t = 0, miss = 0; for (const its of Object.values(v.meals)) for (const it of its) { const pr = genPrice(it.opts[0].f); if (pr == null) miss++; else t += pr * it.opts[0].q / 100; }
-      return t ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês${miss ? ` (${miss} ${miss === 1 ? 'item' : 'itens'} sem preço)` : ''}. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
+      return t ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
     ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta: as porções já estão no limite do que cabe num prato. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque no × de um alimento que você não come: ele sai e o plano é refeito. Cada item vem com trocas equivalentes.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); return f ? `<div class="gp-it"><span>${esc(f.n)}</span><b>${fmt0(it.opts[0].q)} g</b>${it.opts.length > 1 ? `<small>⇆ ${it.opts.length - 1}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>` : ''; }).join('')}</div>`).join('')}
@@ -2169,8 +2240,8 @@ function mealCostTxt(items) {
 function costLine(P) {
   if (!pricesOn()) return '';
   const {t, miss} = planCost(P), sm = suppMonth();
-  if (!t && !sm) return `<div class="small muted plan-cost">Nenhum alimento do plano tem preço ainda. Ponha os seus em Configurações › Preços, no fim desta tela.</div>`;
-  return `<div class="plan-cost"><b>${fmtR(t)}</b> por dia · <b>${fmtR(t * 30 + sm, 0)}</b> por mês${sm ? ` (com ${fmtR(sm, 0)} de suplementos)` : ''}${miss ? `<span class="small muted"> · ${miss} ${miss === 1 ? 'item' : 'itens'} sem preço</span>` : ''}</div>`;
+  if (!t && !sm) return `<div class="small muted plan-cost">Ponha o preço que você paga em Configurações › Preços, no fim desta tela.</div>`;
+  return `<div class="plan-cost"><b>${fmtR(t)}</b> por dia · <b>${fmtR(t * 30 + sm, 0)}</b> por mês${sm ? ` (com ${fmtR(sm, 0)} de suplementos)` : ''}${miss && priceMode() === 'mine' ? '<span class="small muted"> · conta só os seus preços</span>' : ''}</div>`;
 }
 function renderPlan() {
   const P = editPlan(), vers = allPlans(), t0 = todayISO(), meals = pmeals(P);
@@ -2204,21 +2275,21 @@ function renderPlan() {
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
           return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
-            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; return `<div><b>${esc(g.n)}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
+            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : `<div class="small muted" style="margin:6px 0">Sem alimentos.</div><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button>`}
       </section>`;
       continue;
     }
     html += `<section class="card editing" data-anim="pm:${m.id}"><div class="meal-head"><div class="row" style="flex:1;gap:4px"><input class="input plan-mname" data-meal-name="${mi}" value="${esc(m.name)}" aria-label="Horário e nome da refeição"><button class="x-btn" data-action="del-meal" data-i="${mi}" aria-label="Remover refeição">×</button></div>
       <button class="btn primary sm" data-action="plan-edit" data-meal="${m.id}">Pronto</button></div>
-      <div class="small muted" style="margin:-2px 0 8px">Formato do nome: 08:00 · Café da manhã. A primeira opção de cada alimento é a principal; as de baixo são trocas.</div>`;
+      <div class="small muted" style="margin:-2px 0 8px">Formato do nome: 08:00 · Café da manhã. A primeira opção de cada alimento é a principal; as de baixo são trocas (toque numa para ela virar a principal). Na cor do tema, as trocas parecidas; as outras batem só pelos macros.</div>`;
     for (const it of items) {
       html += `<div class="plan-item">` + it.opts.map((o, i) => {
         const f = food(o.f);
         if (!f) return `<div class="plan-opt ${i ? 'sub' : ''}"><span class="nm muted">(alimento apagado)</span><button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}">×</button></div>`;
-        const om = macrosOf(f, o.q);
-        return `<div class="plan-opt ${i ? 'sub' : ''}">
-          <div class="nm"><b>${esc(f.n)}</b><br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
+        const om = macrosOf(f, o.q), f0 = food(it.opts[0].f), nr = i && f0 ? subNear(f0, f) : false;
+        return `<div class="plan-opt ${i ? 'sub' : ''} ${nr ? 'near' : ''}">
+          <div class="nm" ${i ? `data-action="plan-main" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" role="button" aria-label="Tornar ${esc(f.n)} a opção principal"` : ''}><b>${esc(f.n)}</b>${i && f0 && !nr ? ' ' + FAR_TAG : ''}<br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
           <input class="input plan-q" inputmode="decimal" data-plan-q="${m.id}|${it.id}|${i}" value="${dec(o.q)}" aria-label="Gramas"><span class="muted small">g</span>
           <button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" aria-label="Remover">×</button></div>`;
       }).join('') + `<button class="linkish small" data-action="plan-add-sub" data-meal="${m.id}" data-item="${it.id}">+ troca</button></div>`;
@@ -3663,10 +3734,10 @@ function renderSettings() {
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 90 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 91 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>
-  <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: site do Oba Hortifruti, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
 }
 const shortDateFull = s => { const d = parseISO(s); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 function parseBrDate(s) {
@@ -4470,7 +4541,7 @@ document.addEventListener('click', ev => {
       pickFood('O que você comeu no lugar?', (fid, q) => {
         editDay(date, d => (d.meals[mealId] ||= []).push(makeEntry(fid, q, {pl: it.id, oi: -1})));
         closeSheet(); render();
-      }, {ref: {m: macrosOf(f0, it.opts[0].q), label: `${f0.n} ${fmt0(it.opts[0].q)} g`}});
+      }, {ref: {m: macrosOf(f0, it.opts[0].q), f: f0.id, label: `${f0.n} ${fmt0(it.opts[0].q)} g`}});
       sheetCtx.confirmLabel = 'Adicionar';
       break;
     }
@@ -4559,8 +4630,15 @@ document.addEventListener('click', ev => {
       pickFood('Substituição', (fid, q) => {
         it.opts.push({f: fid, q});
         S.plan.u = now(); save(); closeSheet(); render();
-      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, key: subKey(it), label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null, sub: f0 ? it : null});
+      }, {ref: f0 ? {m: macrosOf(f0, it.opts[0].q), q: it.opts[0].q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(it.opts[0].q)} g`} : null, sub: f0 ? it : null});
       sheetCtx.confirmLabel = 'Adicionar substituição';
+      break;
+    }
+    case 'plan-main': { // a troca tocada vira a principal (as gramas de cada uma ficam como estão: já são equivalentes)
+      const it = (editPlan().meals[el.dataset.meal] || []).find(i => i.id === el.dataset.item), oi = +el.dataset.oi;
+      if (!it || !oi || !it.opts[oi]) break;
+      const [o] = it.opts.splice(oi, 1); it.opts.unshift(o);
+      S.plan.u = now(); save(); render(); toast(`${food(o.f) ? food(o.f).n : 'Troca'} agora é a principal`);
       break;
     }
     case 'plan-del-opt': {
