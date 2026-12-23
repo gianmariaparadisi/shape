@@ -1051,6 +1051,7 @@ function renderMinor() {
     <div class="small muted" style="margin-bottom:10px">Você pode guardar uma cópia ou apagar tudo o que está aqui${acct() ? ' e na sua conta' : ''}.</div>
     <button class="btn soft wide" data-action="export">Exportar meus dados</button>
     <button class="btn soft wide" style="margin-top:8px" data-action="age-del">Apagar meus dados</button>
+    ${acct() ? '<button class="btn soft wide" style="margin-top:8px" data-action="acct-del">Apagar a conta</button>' : ''}
   </section>
   <button class="linkish small" data-action="age-fix" style="margin:4px 6px">Corrigir a data de nascimento</button>`;
 }
@@ -1063,9 +1064,7 @@ async function wipeAll() {
       if (writes.length) await fsReq(':commit', {method: 'POST', body: {writes}});
     } catch (e) { toast('Não consegui apagar da conta: ' + errTxt(e) + '. Tente de novo.'); return; }
   }
-  wiped = true; clearTimeout(acctTimer); setAcct(null); setCloud(null);
-  localStorage.removeItem(STORE_KEY); localStorage.removeItem('shape-conta-ask');
-  location.reload();
+  return wipeLocal();
 }
 
 /* ---------- primeira vez: passo a passo ---------- */
@@ -4958,7 +4957,7 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 113 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 114 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5341,7 +5340,7 @@ function wipeSheet() {
 }
 async function wipeLocal() {
   clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
-  S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
+  wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
   for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
   if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
@@ -5380,7 +5379,7 @@ function natReminders(at = new Date()) {
   }
   return out.slice(0, 60); // o iPhone guarda no máximo 64
 }
-async function natRemind() { await NAT.lembretes(natCfg().lemb ? natReminders() : []); }
+async function natRemind() { await NAT.lembretes(natCfg().lemb && !ageGate() ? natReminders() : []); }
 
 // o que vai para o app Saúde num dia: {id: [tipo, valor, minuto do dia]}. A fonte 'saude' veio de lá e não volta
 function natDayOut(date) {
@@ -5448,7 +5447,7 @@ async function natPull() {
 }
 function natHealth() {
   if (natBusy) return natBusy;
-  const c = natCfg(); if (!NAT || S.demo || !(c.le || c.esc)) return Promise.resolve();
+  const c = natCfg(); if (!NAT || S.demo || ageGate() || !(c.le || c.esc)) return Promise.resolve();
   natBusy = (async () => { if (c.le) await natPull(); if (natCfg().esc) await natSend(); })().finally(() => { natBusy = null; });
   return natBusy;
 }
