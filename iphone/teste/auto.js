@@ -35,7 +35,8 @@
     const c = JSON.parse(localStorage.getItem('shape-celular') || '{}'), s = JSON.parse(localStorage.getItem(CHAVE) || '{}'), x = (s.days || {})[hoje] || {};
     const marca = (nome, ok, extra) => { if (ok && !visto[nome]) { visto[nome] = 1; diz(nome, true, extra); } };
     if (c.lemb) { const n = (await N.lembretesMarcados()).length; marca('lembretes marcados', n > 0, n + ''); }
-    const env = (c.env || {})[hoje] || {}; marca('saude recebeu', Object.keys(env).length >= 6, JSON.stringify(env));
+    const env = (c.env || {})[hoje] || {}, jenv = JSON.stringify(env); if (jenv !== visto.env) { visto.env = jenv; console.log('TESTE info enviado ao Saúde ' + jenv); }
+    marca('saude recebeu', Object.keys(env).length >= 6, jenv);
     marca('peso veio do saude', x.w_saude != null, x.w_saude + ' kg, gordura ' + x.bf_saude + '%');
     marca('treino veio do saude', (x.cardio || []).length > 0, JSON.stringify(x.cardio));
     await dorme(500);

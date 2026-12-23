@@ -35,10 +35,16 @@ abrir() {
   hora "aberto"; grep -ah "TESTE" "$SAIDA"/console*.txt || true
 }
 tocar() {
-  S=$(sim); hora "tocando"; rm -rf "$SAIDA/toques.xcresult"; R=0
-  xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
-  hora "fim (resultado $R)"
-  grep -E "error:|Test Case|TEST " "$SAIDA/toques.txt" | cut -c1-600 || tail -c 3000 "$SAIDA/toques.txt"
+  S=$(sim)
+  # segunda tentativa só se o Xcode nem conseguiu começar o teste; teste que começou e falhou não se repete
+  for vez in 1 2; do
+    hora "tocando ($vez)"; rm -rf "$SAIDA/toques.xcresult"; R=0
+    xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
+    hora "fim (resultado $R)"
+    grep -E "error:|Test Case|TEST " "$SAIDA/toques.txt" | cut -c1-600 || true
+    if grep -q "Test Case" "$SAIDA/toques.txt"; then break; fi
+    echo "O teste nem começou:"; tail -c 3000 "$SAIDA/toques.txt"
+  done
   sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" > /dev/null || true
   return $R
 }
