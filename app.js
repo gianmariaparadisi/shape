@@ -110,7 +110,67 @@ for (const [n, grp, k, p, c, g] of (window.TACO_FOODS || [])) {
   const id = 'b:' + slug(n);
   if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: null, un: '', base: true, taco: true, grp};
 }
+// Produtos de marca do Oba (Open Food Facts, Pão de Açúcar e rótulos): só na busca. O gerador e as sugestões
+// não usam sozinhos (entram nas sugestões só se a pessoa já comeu), e na busca vêm depois dos genéricos.
+for (const [n, k, p, c, g, u, un, ids] of (window.OBA_FOODS || [])) {
+  const id = 'o:' + slug(n);
+  if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: u || null, un: u ? un || 'porção' : '', base: true, oba: ids || []};
+}
 const food = id => (S.foods[id] && !S.foods[id].del ? S.foods[id] : null) || BASE[id] || null;
+
+/* ---------- preços (opcional, Gian 22/12) ----------
+   Preço de partida "como se fosse em SP" (site do Oba, precos.js) e/ou o preço que a pessoa paga.
+   Modos: off (padrão), sp (só o de SP), mine (só os meus), both (SP + os meus por cima).
+   Tudo em R$ por 100 g no prato; o preço digitado é do jeito que se compra (cru, com casca) e o fator converte.
+   Só informa: nunca troca nada sozinho. */
+const PSP = window.PRICE_SP || {f: {}, oba: {}};
+const priceMode = () => S.settings.priceMode || 'off';
+const pricesOn = () => priceMode() !== 'off';
+const myPrices = () => S.settings.prices || (S.settings.prices = {});
+// preço de partida: {e: R$/100 g no prato, b: R$ como se compra (100 g, ou 1 unidade se fac 0), fac, how, ug: g por unidade}
+function spInfo(id) {
+  const x = PSP.f[id];
+  if (x) return {e: x[0], b: x[1], fac: x[2], how: x[3] || '', ug: x[4] || 0};
+  const f = BASE[id];
+  if (f && f.oba) {
+    const v = f.oba.map(i => PSP.oba[i]).filter(Boolean).sort((a, b) => a - b);
+    if (v.length) return {e: v[v.length >> 1], b: v[v.length >> 1], fac: 1, how: '', ug: 0};
+  }
+  return null;
+}
+function priceSrc(id) { // de onde vem o preço que vale agora: 'meu', 'sp' ou null
+  const m = priceMode(); if (m === 'off' || !id) return null;
+  const mine = myPrices()[id], sp = spInfo(id);
+  if (m === 'mine') return mine ? 'meu' : null;
+  if (m === 'sp') return sp ? 'sp' : null;
+  return mine ? 'meu' : sp ? 'sp' : null;
+}
+function price100(id) { const s = priceSrc(id); return s === 'meu' ? myPrices()[id].e : s === 'sp' ? spInfo(id).e : null; }
+const costOf = (id, q) => { const v = price100(id); return v == null ? null : v * q / 100; };
+const fmtR = (v, d = 2) => 'R$ ' + v.toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
+const fmtRd = v => (v < 0 ? '−' : '+') + fmtR(Math.abs(v));
+// custo de um dia do plano (opção principal de cada item)
+function planCost(P) {
+  let t = 0, miss = 0;
+  for (const m of pmeals(P)) for (const it of (P.meals[m.id] || [])) { const o = it.opts[0]; if (!o || !food(o.f)) continue; const c = costOf(o.f, o.q); if (c == null) miss++; else t += c; }
+  return {t, miss};
+}
+const suppR = () => S.settings.suppR || (S.settings.suppR = {});
+const suppMonth = () => supps().reduce((a, n) => a + (suppR()[n] || 0), 0);
+// das trocas de um item, qual sai mais barata que a principal (pelo menos 5%); só marca, não troca
+function cheapestOpt(it, qOf = o => o.q) {
+  const c0 = costOf(it.opts[0].f, qOf(it.opts[0], 0));
+  if (c0 == null) return -1;
+  let best = -1, bc = c0 * 0.95;
+  it.opts.forEach((o, i) => { if (!i || !food(o.f)) return; const c = costOf(o.f, qOf(o, i)); if (c != null && c < bc) { bc = c; best = i; } });
+  return best;
+}
+// nome do jeito que se compra: "Arroz branco cozido" + "cru (seco)" -> "arroz branco cru (seco)"
+function boughtName(f, how) {
+  let n = f.n.replace(/\s+(cozid[oa]s?|assad[oa]s?|grelhad[oa]s?|refogad[oa]s?|frit[oa]s?|mexid[oa]s?)$/i, '');
+  n = n[0].toLowerCase() + n.slice(1);
+  return how ? `${n} ${how}` : n;
+}
 const allFoods = () => {
   const out = {};
   for (const id in BASE) if (!BASE[id].hide) out[id] = BASE[id];
@@ -658,7 +718,7 @@ function wizSteps() {
   // treino antes da dieta: o gasto e o horário do treino entram no plano alimentar
   const st = ['about', 'mods'];
   if (mod('gym') || mod('cardio')) st.push('train');
-  if (mod('diet')) st.push('diet');
+  if (mod('diet')) st.push('diet', 'carry');
   if (mod('water')) st.push('water');
   if (mod('body')) st.push('body');
   if (mod('supps')) st.push('supps');
@@ -688,6 +748,16 @@ function renderWizard() {
       <button class="linkish small" data-action="wiz-man" data-k="diet" data-v="" style="margin-top:8px">Prefiro gerar um</button>${nav()}`
     : `<div class="small muted" style="margin-bottom:12px">Você já tem um plano (de nutricionista, por exemplo)?</div>
       <div class="choice"><button class="btn primary wide" data-action="plan-gen">Não, gere um para mim</button><button class="btn wide" data-action="wiz-man" data-k="diet" data-v="1">Sim, vou cadastrar o meu</button></div>${nav('Pular')}`}`;
+  else if (k === 'carry') body = `<h2>Equilibrar entre dias</h2>
+    <div class="small" style="margin-bottom:10px">Ninguém acerta a dieta certinha todo dia. Com isto ligado, o que passou ou faltou de carbo e gordura num dia é compensado nos dias seguintes, e a média de até 3 dias fica perto do plano.</div>
+    <ul class="wiz-list small">
+      <li>Diferença pequena vai inteira para o dia seguinte (até 20% da meta). Maior que isso se divide em 2 ou 3 dias.</li>
+      <li>A proteína não cai: se você passar, a meta de proteína do dia seguinte continua a mesma e o ajuste sai do carbo e da gordura. Se faltar, ela volta no dia seguinte. Assim a ingestão de proteína de todo dia fica garantida.</li>
+      <li>Exemplo: comeu 300 kcal a mais no sábado, a meta de domingo fica 300 kcal menor.</li>
+    </ul>
+    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-carry" data-v="1">${st.carry ? '✓ Ligado' : 'Ligar'}</button><button class="btn wide" data-action="wiz-carry" data-v="">${st.carry ? 'Desligar' : 'Agora não'}</button></div>
+    <div class="small muted" style="margin-top:8px">Dá para mudar depois em Dieta › Plano › Configurações.</div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
     const spTxt = [1, 2, 3, 4, 5, 6, 0].filter(d => (st.split || {})[d]).map(d => `${WEEKDAYS[d].slice(0, 3)} ${esc(st.split[d])}`).join(' · ');
@@ -1142,7 +1212,7 @@ function pickFood(title, onPick, opts = {}) {
     else {
       const words = t.split(/\s+/);
       list = allFoods().filter(f => words.every(w => norm(f.n).includes(w)))
-        .sort((a, b) => (norm(a.n).indexOf(words[0]) - norm(b.n).indexOf(words[0])) || ((a.taco ? 1 : 0) + (a.ibge ? 2 : 0)) - ((b.taco ? 1 : 0) + (b.ibge ? 2 : 0)) || a.n.length - b.n.length);
+        .sort((a, b) => ((a.oba ? 1 : 0) - (b.oba ? 1 : 0)) || (norm(a.n).indexOf(words[0]) - norm(b.n).indexOf(words[0])) || ((a.taco ? 1 : 0) + (a.ibge ? 2 : 0)) - ((b.taco ? 1 : 0) + (b.ibge ? 2 : 0)) || a.n.length - b.n.length);
     }
     if (t) { // família: o nome do grupo também acha as variações (ex.: "pizza", "mc")
       const words = t.split(/\s+/), have = new Set(list.map(f => f.id));
@@ -1151,7 +1221,7 @@ function pickFood(title, onPick, opts = {}) {
     if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
     const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1208,6 +1278,70 @@ function quantityStep(foodId, initialQ) {
   setTimeout(() => { inp.focus(); inp.select(); }, 50);
 }
 
+// "Quanto você paga": preço como vem na embalagem (R$ por tantos g/kg ou unidades), do jeito que se compra
+// (cru, seco, com casca). O app converte para 100 g no prato e mostra a conta, para não ter dúvida.
+function priceSheet(id) {
+  const f = food(id); if (!f) return;
+  const sp = spInfo(id), mine = myPrices()[id];
+  const fac = sp ? sp.fac : 1, unitG = sp && !sp.fac ? sp.ug : f.u || 0, how = sp ? sp.how : '';
+  const unitL = sp && !sp.fac ? (sp.how === 'ovo' ? 'ovos' : sp.how === 'maço' ? 'maços' : 'unidades') : f.u && (!sp || (sp.fac === 1 && !how)) ? `${f.un || 'porção'} (${fmt0(f.u)} g)` : '';
+  const bn = boughtName(f, sp && sp.fac ? how : ''), cooked = /\b(cozid|assad|grelhad|refogad|frit|mexid)/i.test(f.n);
+  const pq = (planItemsAll().find(x => x.f === id) || {}).q;
+  sheetCtx = {priceId: id, fac: fac || 1, unitG};
+  const spTxt = !sp ? '' : sp.fac ? `${fmtR(sp.b * 10)} o kg ${sp.fac === 1 && !how ? '' : `de ${esc(bn)} `}= <b>${fmtR(sp.e)}</b> por 100 g${sp.fac === 1 ? '' : ' no prato'}` : `${fmtR(sp.b)} por ${sp.how} (~${fmt0(sp.ug)} g) = <b>${fmtR(sp.e)}</b> por 100 g`;
+  const why = [/casca|inteir/.test(how) && 'a casca e o que se descarta saem', /\bcru/.test(how) && 'perde água ao cozinhar'].filter(Boolean).join(' e ') || 'o que se descarta (talo, folhas de fora) sai';
+  const conv = fac && fac < 1 ? `100 g de ${esc(f.n.toLowerCase())} usam ${fmt0(fac * 100)} g de ${esc(bn)}, porque ganha água ao cozinhar. O app faz a conta.`
+    : fac > 1 ? `Para 100 g no prato você compra uns ${fmt0(fac * 100)} g${how ? ' ' + esc(how) : ''}, porque ${why}. O app faz a conta.`
+    : sp && !sp.fac ? `Um ${sp.how} rende uns ${fmt0(sp.ug)} g. O app faz a conta.`
+    : cooked ? `O preço vale para o alimento do jeito que está no nome (${esc(f.n.toLowerCase())}), já pronto. Se você compra cru, informe o preço de um prato pronto ou use o alimento cru no plano.`
+    : `Do jeito que vem na embalagem.`;
+  openSheet(`<h2>Preço: ${esc(f.n)}</h2>
+    ${sp ? `<div class="small muted" style="margin-bottom:10px">Preço de SP (site do Oba, ${shortDateFull(PSP.data)}): ${spTxt}.</div>` : ''}
+    <div class="field"><label for="pr-r">Quanto você paga${sp && sp.fac && how ? `: <b>${esc(bn)}</b>, como vem na embalagem` : ''}</label>
+      <div class="row price-in"><span>R$</span><input class="input" id="pr-r" inputmode="decimal" value="${mine ? dec(mine.r) : ''}" placeholder="${sp ? dec(sp.fac ? Math.round(sp.b * 1000) / 100 : sp.b) : '0,00'}">
+        <span>por</span><input class="input" id="pr-q" inputmode="decimal" value="${mine ? dec(mine.q) : sp && !sp.fac ? (sp.how === 'ovo' ? 12 : 1) : 1}">
+        <select class="input" id="pr-un">${[['kg', 'kg'], ['g', 'g'], ...(unitL ? [['un', unitL]] : [])].map(([v, l]) => `<option value="${v}" ${(mine ? mine.un : sp && !sp.fac ? 'un' : 'kg') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div></div>
+    <div class="small muted" style="margin-top:8px">${conv}</div>
+    <div class="daystat" id="pr-out" style="margin-top:10px"></div>
+    ${priceMode() === 'sp' ? '<div class="small muted" style="margin-top:8px">Ao salvar, o app passa a usar “SP + os meus”: o seu preço vale por cima do de SP.</div>' : ''}
+    <div class="row" style="margin-top:14px">${mine ? '<button class="btn danger" data-action="price-del">Apagar o meu</button>' : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
+      <div class="spacer"></div><button class="btn primary" data-action="price-save">Salvar</button></div>`);
+  sheetCtx.pq = pq;
+  priceCalc();
+}
+function priceRead() {
+  const r = num($('#pr-r')?.value), q = num($('#pr-q')?.value), un = $('#pr-un')?.value, c = sheetCtx || {};
+  if (r == null || !q || r < 0) return null;
+  const g = un === 'kg' ? q * 1000 : un === 'g' ? q : q * (c.unitG || 0);
+  if (!g) return null;
+  return {r, q, un, e: Math.round(r / g * 100 * (un === 'un' ? 1 : c.fac) * 10000) / 10000};
+}
+function priceCalc() {
+  const out = $('#pr-out'); if (!out) return;
+  const x = priceRead(), pq = (sheetCtx || {}).pq;
+  out.innerHTML = x ? `= <b>${fmtR(x.e)}</b> por 100 g no prato${pq ? ` · ${fmt0(pq)} g do seu plano: ${fmtR(x.e * pq / 100)}` : ''}` : 'Digite o preço e o tamanho da embalagem.';
+}
+document.addEventListener('input', ev => { if (/^pr-(r|q)$/.test(ev.target.id)) priceCalc(); });
+document.addEventListener('change', ev => { if (ev.target.id === 'pr-un') priceCalc(); });
+// alimentos do plano que vale (principal e trocas), para a lista de preços
+function planItemsAll(P = S.plan) {
+  const out = [], seen = new Set();
+  for (const m of pmeals(P)) for (const it of (P.meals[m.id] || [])) for (const o of it.opts) if (food(o.f) && !seen.has(o.f)) { seen.add(o.f); out.push({f: o.f, q: o.q}); }
+  return out;
+}
+function priceCfg() {
+  const m = priceMode();
+  const chips = [['off', 'Desligado'], ['sp', 'Preço de SP'], ['mine', 'Só os meus'], ['both', 'SP + os meus']];
+  const items = m === 'off' ? [] : planItemsAll();
+  return `<div class="cfg-sec"><h3>Preços</h3>
+    <div class="small muted" style="margin-bottom:8px">Mostra quanto custa cada alimento, refeição e troca, e o gasto do mês. É só informação: o app não troca nada sozinho.</div>
+    <div class="chips">${chips.map(([v, l]) => `<button class="chip ${m === v ? 'on' : ''}" data-action="price-mode" data-v="${v}">${l}</button>`).join('')}</div>
+    ${m === 'off' ? '' : `<div class="small muted" style="margin-top:8px">${m === 'mine' ? 'Só valem os preços que você puser.' : `Preço de SP: site do Oba Hortifruti, São Paulo, ${shortDateFull(PSP.data)}, pelas opções mais em conta da loja. O Oba costuma ser mais caro que mercado de bairro e atacarejo. ${m === 'both' ? 'Onde você puser o seu, vale o seu.' : 'Para usar os seus, escolha “SP + os meus”.'}`}</div>
+    ${items.length ? `<details class="more-d" data-keep="prlist" ${keepOpen.has('prlist') ? 'open' : ''} style="margin-top:8px"><summary>Alimentos do plano (${items.length})</summary>
+      <div class="pr-list">${items.map(({f: id}) => { const f = food(id), v = price100(id), src = priceSrc(id); return `<button class="pr-row" data-action="price-edit" data-id="${esc(id)}"><span class="nm">${esc(f.n)}</span><span>${v != null ? `${fmtR(v)}<small>/100 g · ${src === 'meu' ? 'meu' : 'SP'}</small>` : '<small>sem preço</small>'}</span></button>`; }).join('')}</div>
+      <div class="small muted" style="margin-top:6px">Toque para pôr o preço que você paga. Outros alimentos: Dieta › Alimentos, toque no alimento.</div></details>` : ''}`}
+  </div>`;
+}
 function newFoodForm(prefill = {}, onSaved) {
   sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null});
   const v = k => prefill[k] ?? '';
@@ -1227,6 +1361,7 @@ function newFoodForm(prefill = {}, onSaved) {
     </div>
     ${prefill.id && !String(prefill.id).startsWith('c:') ? '' : acct() && !acct().out ? `<label class="row share-row"><input type="checkbox" id="nf-share" ${!prefill.id || prefill.share || prefill.pub ? 'checked' : ''}><span>Compartilhar com todos que usam o Shape<br><span class="small muted">Aparece na busca de todo mundo. As calorias precisam bater com proteína, carbo e gordura.</span></span></label>`
       : `<div class="small muted" style="margin-top:12px">Para compartilhar este alimento com todos que usam o Shape, <button class="linkish small" data-action="acct-open">entre na sua conta</button>.</div>`}
+    ${prefill.id && pricesOn() ? `<div class="price-line"><span>Preço: ${price100(prefill.id) != null ? `<b>${fmtR(price100(prefill.id))}</b> por 100 g (${priceSrc(prefill.id) === 'meu' ? 'o seu' : 'SP'})` : 'sem preço'}</span><button class="linkish small" data-action="price-edit" data-id="${esc(prefill.id)}">${myPrices()[prefill.id] ? 'Mudar o meu' : 'Pôr o que eu pago'}</button></div>` : ''}
     <div class="row" style="margin-top:14px">
       ${prefill.id ? `<button class="btn danger" data-action="delete-food" data-id="${esc(prefill.id)}">${BASE[prefill.id] ? 'Restaurar original' : 'Excluir'}</button>` : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
       <div class="spacer"></div><button class="btn primary" data-action="save-food">Salvar</button></div>`);
@@ -1509,7 +1644,7 @@ function autoSubs(f, q) {
 }
 function autoSubsHtml(subs, attrs) {
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q); return `<button class="opt ${i >= 4 ? 'more' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
-    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b></div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}</div></button>`; }).join('')
+    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b></div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 /* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
@@ -1614,14 +1749,15 @@ function planOptsHtml(pi, currentOi, action, extra = '') {
   }).filter(Boolean).sort((a, b) => a.sc - b.sc).map(x => x.i);
   const SHOW = 4;
   const hidden = order.length - SHOW;
+  const pOn = pricesOn(), c0 = pOn ? costOf(pi.opts[0].f, pi.opts[0].q) : null, cheap = pOn ? cheapestOpt(pi) : -1;
   return order.map((i, pos) => {
     const o = pi.opts[i], f = food(o.f);
     const om = macrosOf(f, o.q);
     const rt = i === 0 ? null : rateSwap(refM, om);
     const more = pos >= SHOW && i !== currentOi;
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">prescrito</span>' : ''}</div>
-      <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}</div></button>`;
+      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">prescrito</span>' : ''}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 
@@ -1999,6 +2135,20 @@ function planGenUse() {
   toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
 }
 const planEdit = {};
+// custo do plano: dia, mês e suplementos (só com preços ligados)
+const costTxt = (id, q) => { const c = pricesOn() ? costOf(id, q) : null; return c != null ? ' · ' + fmtR(c) : ''; };
+function mealCostTxt(items) {
+  if (!pricesOn()) return '';
+  let t = 0, any = false;
+  for (const it of items) { const o = it.opts[0]; const c = o && food(o.f) ? costOf(o.f, o.q) : null; if (c != null) { t += c; any = true; } }
+  return any ? `<br>${fmtR(t)}` : '';
+}
+function costLine(P) {
+  if (!pricesOn()) return '';
+  const {t, miss} = planCost(P), sm = suppMonth();
+  if (!t && !sm) return `<div class="small muted plan-cost">Nenhum alimento do plano tem preço ainda. Ponha os seus em Configurações › Preços, no fim desta tela.</div>`;
+  return `<div class="plan-cost"><b>${fmtR(t)}</b> por dia · <b>${fmtR(t * 30 + sm, 0)}</b> por mês${sm ? ` (com ${fmtR(sm, 0)} de suplementos)` : ''}${miss ? `<span class="small muted"> · ${miss} ${miss === 1 ? 'item' : 'itens'} sem preço</span>` : ''}</div>`;
+}
 function renderPlan() {
   const P = editPlan(), vers = allPlans(), t0 = todayISO(), meals = pmeals(P);
   const optM = it => { const f = food(it.opts[0]?.f); return f ? macrosOf(f, it.opts[0].q) : ZERO; };
@@ -2007,7 +2157,7 @@ function renderPlan() {
   const state = P === S.plan ? 'Valendo hoje' : (P.from || '') > t0 ? 'Começa ' + shortDate(P.from) : 'Versão antiga';
   let html = `<section class="card"><div class="eyebrow">${state}</div><h2 style="margin-top:2px">${esc(P.name || 'Meu plano alimentar')}</h2>
     ${vers.length > 1 ? `<div class="chips" style="margin-bottom:10px">${vers.map(v => `<button class="chip ${v === P ? 'on' : ''}" data-action="plan-ver" data-id="${v.id}">${vlabel(v)}${v === S.plan ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
-    ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${P.gen ? `<div class="small muted">Gerado para ${fmt0(P.gen.k)} kcal · P ${fmt0(P.gen.p)} · C ${fmt0(P.gen.c)} · G ${fmt0(P.gen.g)} g</div>` : ''}
+    ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${costLine(P)}${P.gen ? `<div class="small muted">Gerado para ${fmt0(P.gen.k)} kcal · P ${fmt0(P.gen.p)} · C ${fmt0(P.gen.c)} · G ${fmt0(P.gen.g)} g</div>` : ''}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
       <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Gerar meu plano</button></div>`}
@@ -2024,13 +2174,14 @@ function renderPlan() {
     const tot = items.reduce((a, it) => addM(a, optM(it)), ZERO);
     if (!ed) {
       html += `<section class="card" data-anim="pv:${m.id}"><div class="meal-head"><h2 style="flex:1;margin:0">${esc(m.name)}</h2>
-        ${items.length ? `<div class="meal-tot"><b>${fmt0(tot.k)} kcal</b><br>P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)}</div>` : ''}
+        ${items.length ? `<div class="meal-tot"><b>${fmt0(tot.k)} kcal</b><br>P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)}${mealCostTxt(items)}</div>` : ''}
         <button class="btn sm" data-action="plan-edit" data-meal="${m.id}">Editar</button></div>
         ${items.length ? items.map(it => {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
-          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b></div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
+          const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
+          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
-            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map(o => { const g = food(o.f); return g ? `<div><b>${esc(g.n)}</b><span>${fmt0(o.q)} g</span></div>` : ''; }).join('')}</div>` : ''}`;
+            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; return `<div><b>${esc(g.n)}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : `<div class="small muted" style="margin:6px 0">Sem alimentos.</div><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button>`}
       </section>`;
       continue;
@@ -2044,7 +2195,7 @@ function renderPlan() {
         if (!f) return `<div class="plan-opt ${i ? 'sub' : ''}"><span class="nm muted">(alimento apagado)</span><button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}">×</button></div>`;
         const om = macrosOf(f, o.q);
         return `<div class="plan-opt ${i ? 'sub' : ''}">
-          <div class="nm"><b>${esc(f.n)}</b><br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}</span></div>
+          <div class="nm"><b>${esc(f.n)}</b><br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
           <input class="input plan-q" inputmode="decimal" data-plan-q="${m.id}|${it.id}|${i}" value="${dec(o.q)}" aria-label="Gramas"><span class="muted small">g</span>
           <button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" aria-label="Remover">×</button></div>`;
       }).join('') + `<button class="linkish small" data-action="plan-add-sub" data-meal="${m.id}" data-item="${it.id}">+ troca</button></div>`;
@@ -3410,10 +3561,13 @@ function renderFoods() {
   view.innerHTML = `<section class="card"><h2>Alimentos <span class="sub">valores por 100 g</span></h2>
     <div class="row"><input class="input" id="foods-q" placeholder="Buscar…" value="${esc(foodFilter)}"><button class="btn primary" data-action="new-food">+ Novo</button></div>
     <ul class="search-list" id="foods-list" style="max-height:none"></ul>
-    <div class="small muted" style="margin-top:10px">Fontes: TACO (NEPA/UNICAMP, 4ª ed.), IBGE (POF 2008-09) e porções de lanches. Toque num alimento para corrigir os valores.</div></section>`;
+    <div class="small muted" style="margin-top:10px">Fontes: TACO (NEPA/UNICAMP, 4ª ed.), IBGE (POF 2008-09), porções de lanches e produtos de marca vendidos no Oba (tabelas da Open Food Facts, licença ODbL, do site do Pão de Açúcar e de rótulos). Toque num alimento para corrigir os valores.</div></section>`;
   const draw = () => {
     const t = norm(foodFilter.trim());
-    const all = allFoods(), list = t.length < 2 ? all.filter(f => !f.base) : all.filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w)));
+    const all = allFoods(), w0 = t.split(/\s+/)[0];
+    // produtos de marca do Oba vêm depois dos genéricos
+    const list = t.length < 2 ? all.filter(f => !f.base) : all.filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w)))
+      .sort((a, b) => ((a.oba ? 1 : 0) - (b.oba ? 1 : 0)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
     $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li data-action="edit-food" data-id="${esc(f.id)}"><span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
   };
@@ -3441,12 +3595,14 @@ function cfgDiet() { const st = S.settings; return cfgBox('diet', `
     <div class="small muted" style="margin-top:6px">Calorias e macros seguem o plano acima.</div>
     <label class="row" style="margin-top:12px;gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
       <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Se passar disso, divide em 2 dias; se ainda passar, em 3. Proteína é piso: se passar, a meta de proteína não cai, e as kcal a mais saem do carbo e da gordura. A refeição livre entra na conta quando os macros dela estiverem preenchidos.</span></span></label></div>
+  ${priceCfg()}
   <div class="cfg-sec"><h3>Restrições e não gosto</h3>
     <div class="small muted" style="margin-bottom:6px">Saem do plano gerado e das sugestões. Também dá para segurar o dedo num alimento do dia.</div>
     ${avoidChips(true)}<button class="linkish" data-action="avoid-add">+ Adicionar</button></div>
   <div class="cfg-sec"><h3>Suplementos</h3>
     <div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
-    ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
+    ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}">${pricesOn() ? `<input class="input supp-r" data-supp-r="${i}" inputmode="decimal" value="${suppR()[sp] ? dec(suppR()[sp]) : ''}" placeholder="R$/mês" aria-label="Quanto gasta por mês com ${esc(sp)}">` : ''}<button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
+    ${pricesOn() && supps().length ? '<div class="small muted" style="margin-bottom:6px">R$/mês: quanto você gasta por mês com cada um. Entra no custo do mês do plano.</div>' : ''}
     <button class="linkish" data-action="add-supp">+ Suplemento</button></div>
 `); }
 function cfgBody() { const st = S.settings; return cfgBox('body', `
@@ -3484,9 +3640,10 @@ function renderSettings() {
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 88 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 89 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
+  <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>
+  <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: site do Oba Hortifruti, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
 }
 const shortDateFull = s => { const d = parseISO(s); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 function parseBrDate(s) {
@@ -4002,6 +4159,12 @@ document.addEventListener('click', ev => {
     }
     case 'wiz-man': wizManual[el.dataset.k] = !!el.dataset.v; render(); break;
     case 'wiz-back': S.settings.wiz = Math.max(0, S.settings.wiz - 1); save(); render(); scrollTo(0, 0); break;
+    case 'wiz-carry': {
+      const on = !!el.dataset.v;
+      S.settings.carry = on; if (on) S.settings.carryFrom = addDays(todayISO(), -1); carryMemo = {};
+      S.settings.wiz++; S.settings.u = now(); save(); render(); scrollTo(0, 0);
+      break;
+    }
     case 'wiz-next': {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       const n = wizSteps().length;
@@ -4027,6 +4190,17 @@ document.addEventListener('click', ev => {
     case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Backup › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
     case 'acct-open': acctSheet(); break;
+    case 'price-mode': S.settings.priceMode = el.dataset.v; S.settings.u = now(); save(); render(); if (el.dataset.v !== 'off' && !S.settings.priceSeen) { S.settings.priceSeen = 1; toast('Os custos aparecem no plano e nas trocas'); } break;
+    case 'price-edit': priceSheet(el.dataset.id); break;
+    case 'price-save': {
+      const x = priceRead(), id = sheetCtx && sheetCtx.priceId;
+      if (!id) break;
+      if (!x) { toast('Digite o preço e o tamanho da embalagem'); break; }
+      myPrices()[id] = {...x, u: now()};
+      if (priceMode() === 'sp') S.settings.priceMode = 'both';
+      S.settings.u = now(); save(); closeSheet(); render(); toast('Preço salvo'); break;
+    }
+    case 'price-del': { const id = sheetCtx && sheetCtx.priceId; if (id) { delete myPrices()[id]; S.settings.u = now(); save(); } closeSheet(); render(); toast('Preço apagado'); break; }
     case 'acct-google': googleLogin(); break;
     case 'acct-email': acctEmail(el.dataset.v); break;
     case 'acct-reset': acctReset(); break;
@@ -4439,7 +4613,8 @@ document.addEventListener('change', ev => {
     toast(v == null ? 'Removido' : 'Salvo');
     return;
   }
-  if (t.dataset.supp != null) { const v = t.value.trim(); if (v) { supps()[+t.dataset.supp] = v; S.settings.u = now(); save(); toast('Salvo'); } return; }
+  if (t.dataset.supp != null) { const v = t.value.trim(), old = supps()[+t.dataset.supp]; if (v) { supps()[+t.dataset.supp] = v; if (old !== v && suppR()[old] != null) { suppR()[v] = suppR()[old]; delete suppR()[old]; } S.settings.u = now(); save(); toast('Salvo'); } return; }
+  if (t.dataset.suppR != null) { const n = supps()[+t.dataset.suppR], v = num(t.value); if (n) { if (v) suppR()[n] = v; else delete suppR()[n]; S.settings.u = now(); save(); render(); toast('Salvo'); } return; }
   if (t.dataset.scaleName) { const sc = scales().find(x => x.id === t.dataset.scaleName), v = t.value.trim(); if (sc && v) { sc.n = v; S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
