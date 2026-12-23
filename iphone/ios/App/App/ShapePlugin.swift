@@ -33,12 +33,31 @@ class ShapePlugin: CAPInstancePlugin, CAPBridgedPlugin {
         return pasta.appendingPathComponent("shape.json")
     }
 
+    /// Dado de saúde não pode ir para o iCloud (regra 5.1.3 da Apple): a cópia em arquivo e o armazenamento das telas
+    /// ficam fora do backup do iPhone. Para trocar de aparelho, a pessoa usa a conta ou exporta os dados.
+    private func foraDoBackup(_ url: URL) throws {
+        var url = url, valores = URLResourceValues()
+        valores.isExcludedFromBackup = true
+        try url.setResourceValues(valores)
+    }
+
+    override func load() {
+        disco.async {
+            guard let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+            let telas = library.appendingPathComponent("WebKit", isDirectory: true)
+            try? FileManager.default.createDirectory(at: telas, withIntermediateDirectories: true)
+            try? self.foraDoBackup(telas)
+        }
+    }
+
     @objc func guardar(_ call: CAPPluginCall) {
         guard let texto = call.getString("texto") else { return call.reject("faltou o texto") }
         disco.async {
             do {
                 // criptografado pelo iPhone; só abre depois do primeiro desbloqueio (o app pode estar salvando ao bloquear a tela)
-                try Data(texto.utf8).write(to: self.arquivo(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                let url = try self.arquivo()
+                try Data(texto.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                try self.foraDoBackup(url) // cada gravação cria um arquivo novo, que nasce dentro do backup
                 call.resolve()
             } catch { call.reject("não consegui guardar a cópia", nil, error) }
         }

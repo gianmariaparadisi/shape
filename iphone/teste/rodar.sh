@@ -27,6 +27,11 @@ abrir() {
   # espera o teste automático chegar ao fim da primeira parte
   for _ in $(seq 60); do grep -aq "TESTE.*camera" "$SAIDA"/console*.txt 2>/dev/null && break; sleep 3; done
   xcrun simctl io "$S" screenshot "$SAIDA/aberto.png"
+  # nada de saúde no backup do iCloud
+  D=$(xcrun simctl get_app_container "$S" app.shape.dieta data)
+  for f in "Library/Application Support/shape.json" "Library/WebKit"; do
+    if xattr "$D/$f" | grep -q com.apple.metadata:com_apple_backup_excludeItem; then echo "TESTE ok fora do backup $f"; else echo "TESTE falhou fora do backup $f"; fi
+  done | tee "$SAIDA/console-backup.txt"
   hora "aberto"; grep -ah "TESTE" "$SAIDA"/console*.txt || true
 }
 tocar() {
@@ -39,7 +44,7 @@ tocar() {
 conferir() {
   grep -ah "TESTE" "$SAIDA"/console*.txt || true
   R=0
-  for t in "arquivo" "saude sem permissao" "nuvem responde" "dados voltaram do arquivo" "leitor de tabela" "camera disponivel" "lembretes marcados" "saude recebeu" "peso veio do saude" "treino veio do saude"; do
+  for t in "arquivo" "saude sem permissao" "nuvem responde" "dados voltaram do arquivo" "leitor de tabela" "camera disponivel" "fora do backup Library/App" "fora do backup Library/WebKit" "lembretes marcados" "saude recebeu" "peso veio do saude" "treino veio do saude"; do
     grep -aq "TESTE ok $t" "$SAIDA"/console*.txt || { echo "FALTOU: $t"; R=1; }
   done
   if grep -aq "TESTE falhou" "$SAIDA"/console*.txt; then R=1; fi
