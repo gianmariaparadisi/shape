@@ -994,3 +994,5 @@ body.demo #view { padding-bottom: 200px; }
 .hq-l li { line-height: 1.35; }
 .est-block { color: var(--text); line-height: 1.4; }
 .gen-note { margin: 8px 0 10px; line-height: 1.4; }
+/* alérgenos (v113): aviso geral junto dos ingredientes a evitar */
+.alg-note { background: var(--bg); color: var(--muted); border-radius: 8px; padding: 8px 10px; line-height: 1.4; }
