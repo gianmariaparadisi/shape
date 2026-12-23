@@ -869,3 +869,12 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .far-tag { display: inline-block; font-size: 10.5px; font-weight: 500; border-radius: 5px; padding: 1px 6px; margin-left: 6px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; white-space: nowrap; }
 .plan-opt.sub .nm[data-action] { cursor: pointer; }
 .evo-top { margin: 0 0 10px; }
+.scan.code .scan-box { top: 30%; bottom: 30%; left: 7%; right: 7%; }
+.par-chip { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--sec-strong); font-size: 14px; }
+.par-chip b { flex: 1; }
+.nf-sug { margin-top: 8px; }
+.nf-sug:empty { display: none; }
+.nf-sug-l { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.nf-sug-l .chip { border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 600; color: var(--text); }
+.nf-scan .btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.nf-scan .btn svg { width: 20px; height: 20px; flex: none; }

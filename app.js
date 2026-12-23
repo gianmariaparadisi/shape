@@ -84,7 +84,7 @@ S.settings = Object.assign(defaultState().settings, S.settings);
 if (!FIRST_RUN && !S.settings.owner) S.settings.owner = 'eu';
 
 function save() {
-  carryMemo = {}; fieldMemo = {};
+  carryMemo = {}; fieldMemo = {}; parMemo = null;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
   cloudSoon(); acctSoon();
@@ -117,6 +117,34 @@ for (const [n, k, p, c, g, u, un, ids] of (window.OBA_FOODS || [])) {
   if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: u || null, un: u ? un || 'porção' : '', base: true, oba: ids || []};
 }
 const food = id => (S.foods[id] && !S.foods[id].del ? S.foods[id] : null) || BASE[id] || null;
+// "tipo de" (Gian 22/12): produto de marca (Oba, de outro usuário ou meu) fica junto do alimento comum na busca:
+// "Queijo cottage" abre e mostra "Comum", "Light Orgos", "Tradicional Verde Campo"..., em vez de parecerem
+// alimentos diferentes. Quem cria escolhe o comum (campo pai); os outros ligam pelo começo do nome.
+const normW = s => norm(String(s || '')).replace(/[^a-z0-9% ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const PAR_NO = /liofiliz|desidrat|chips|conserva|pelad|cubos|molho|crocante|goiabada|margarina|extrato|polpa|suco|geleia/;
+const isGeneric = f => !!f && String(f.id).startsWith('b:') && !f.fam && !f.taco && !f.ibge;
+let parMemo = null;
+function parIndex() {
+  if (parMemo) return parMemo;
+  const gen = Object.values(BASE).filter(isGeneric).map(f => ({id: f.id, k: normW(f.n)})).sort((a, b) => b.k.length - a.k.length);
+  const of = {}, kids = {};
+  for (const f of allFoods()) {
+    if (!/^[omc]:/.test(f.id)) continue;
+    let pid = f.pai && BASE[f.pai] ? f.pai : null;
+    if (!pid) { const k = normW(f.n); if (!PAR_NO.test(k)) { const g = gen.find(x => k.startsWith(x.k + ' ')); if (g) pid = g.id; } }
+    if (pid) { of[f.id] = pid; kids[pid] = (kids[pid] || 0) + 1; }
+  }
+  return (parMemo = {of, kids});
+}
+// nome do grupo na busca: família (lanches, IBGE) ou o alimento comum de que este é um tipo
+function famOf(f) {
+  if (f.fam) return f.fam;
+  const P = parIndex(), pid = P.of[f.id];
+  if (pid && food(pid)) return food(pid).n;
+  return P.kids[f.id] ? f.n : null;
+}
+// o que vem depois do nome do comum ("Queijo cottage light Orgos" → "light Orgos")
+const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsWith(b)) return n; const w = b.split(' ').length; return String(n).trim().split(/\s+/).slice(w).join(' '); };
 
 /* ---------- preços (opcional, Gian 22/12) ----------
    Preço de partida "como se fosse em SP" (site do Oba, precos.js) e/ou o preço que a pessoa paga.
@@ -677,6 +705,7 @@ const ICONS = {
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
   evo: '<path d="M4 19.5h16M5 15.5l4.5-4.5 3.5 3.5L19 8.5M15 8.5h4v4"/>',
   ajustes: '<path d="M4 7h9M17 7h3M15 5v4M4 12h3M11 12h9M9 10v4M4 17h11M19 17h1M17 15v4"/>',
+  barcode: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7.5 8v8M10 8v8M13 8v8M16.5 8v8M11.5 8v8"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
@@ -1294,7 +1323,7 @@ function pickFood(title, onPick, opts = {}) {
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
     <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
-    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
+    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline">Código de barras</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
   const q = $('#food-q');
   const draw = () => {
     const t = norm(q.value.trim());
@@ -1307,24 +1336,26 @@ function pickFood(title, onPick, opts = {}) {
     }
     if (t) { // família: o nome do grupo também acha as variações (ex.: "pizza", "mc")
       const words = t.split(/\s+/), have = new Set(list.map(f => f.id));
-      for (const f of allFoods()) if (f.fam && !have.has(f.id) && words.every(w => norm(f.fam + ' ' + f.n).includes(w))) list.push(f);
+      for (const f of allFoods()) { if (have.has(f.id)) continue; const fm = famOf(f); if (fm && words.every(w => norm(fm + ' ' + f.n).includes(w))) list.push(f); }
     }
     if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
     if (sheetCtx.ref && sheetCtx.ref.f && !t && !sheetCtx.sub) { const c0 = foodCat(food(sheetCtx.ref.f)); list = list.map((f, i) => ({f, i, t: catTier(c0, foodCat(f))})).sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.f); }
-    const short = f => { const fn = norm(f.n), ff = norm(f.fam); const r = fn.startsWith(ff) ? f.n.slice(f.fam.length).replace(/^[\s,]+/, '') : f.n; return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
+    const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
     const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
-      if (!f.fam) { out.push(row(f)); continue; }
-      if (seen[f.fam]) continue;
-      const vs = list.filter(x => x.fam === f.fam);
-      seen[f.fam] = 1;
+      const fm = famOf(f);
+      if (!fm) { out.push(row(f)); continue; }
+      if (seen[fm]) continue;
+      // o comum primeiro, depois as marcas
+      const vs = list.filter(x => famOf(x) === fm).sort((a, b) => (normW(b.n) === normW(fm)) - (normW(a.n) === normW(fm)));
+      seen[fm] = 1;
       if (vs.length < 2) { out.push(row(f)); continue; }
-      const open = famOpen[f.fam];
-      out.push(`<li data-action="fam-toggle" data-fam="${esc(f.fam)}" class="fam"><span class="nm"><b>${esc(f.fam)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`);
+      const open = famOpen[fm];
+      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam"><span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`);
       if (open) out.push(...vs.map(v => row(v, true)));
     }
     $('#food-results').innerHTML = (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') +
@@ -1437,11 +1468,17 @@ function priceCfg() {
   </div>`;
 }
 function newFoodForm(prefill = {}, onSaved) {
-  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null});
+  const own = !prefill.id || String(prefill.id).startsWith('c:'), par = own && prefill.pai ? food(prefill.pai) : null;
+  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null, nfPai: par ? par.id : null, nfEan: prefill.ean || null});
   const v = k => prefill[k] ?? '';
+  const nm = par ? parDetail(v('n'), par.n) : v('n');
   openSheet(`<h2>${prefill.id ? 'Editar alimento' : 'Novo alimento'}</h2>
-    <div class="field"><label for="nf-n">Nome</label><input class="input" id="nf-n" value="${esc(v('n'))}" placeholder="ex.: Iogurte proteico marca X"></div>
-    ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : prefill.id ? '' : `<button class="btn soft wide" data-action="scan-label" style="margin-top:12px">${icon('scan')} Ler a tabela nutricional com a câmera</button>`}
+    ${par ? `<div class="par-chip">Tipo de <b>${esc(par.n)}</b><button class="x-btn" data-action="nf-par-x" aria-label="Não é um tipo de ${esc(par.n)}">×</button></div>` : ''}
+    <div class="field"><label for="nf-n">${par ? 'Marca ou detalhe' : 'Nome'}</label><input class="input" id="nf-n" value="${esc(nm)}" placeholder="${par ? 'ex.: light Orgos' : 'ex.: Queijo cottage Orgos'}" autocomplete="off"></div>
+    ${own && !par ? '<div class="nf-sug" id="nf-sug"></div>' : ''}
+    ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : ''}
+    ${prefill.ean ? `<div class="small muted" style="margin-top:6px">Código de barras ${esc(prefill.ean)}</div>` : ''}
+    ${prefill.id || prefill.read ? '' : `<div class="grid2 nf-scan" style="margin-top:12px"><button class="btn soft" data-action="scan-label">${icon('scan')} Ler a tabela</button><button class="btn soft" data-action="scan-code">${icon('barcode')} Ler o código</button></div>`}
     <div class="small muted" style="margin:12px 0 6px">Valores por <b>100 g</b> (no rótulo, use a coluna de 100 g ou converta a porção).</div>
     <div class="grid4">
       <div class="field"><label for="nf-p">Proteína</label><input class="input" id="nf-p" inputmode="decimal" value="${v('p')}"></div>
@@ -1453,13 +1490,28 @@ function newFoodForm(prefill = {}, onSaved) {
       <div class="field"><label for="nf-u">1 porção tem (g) <span class="muted">opcional</span></label><input class="input" id="nf-u" inputmode="decimal" value="${v('u')}"></div>
       <div class="field"><label for="nf-un">Nome da porção</label><input class="input" id="nf-un" value="${esc(v('un'))}" placeholder="unidade, fatia…"></div>
     </div>
-    ${prefill.id && !String(prefill.id).startsWith('c:') ? '' : acct() && !acct().out ? `<label class="row share-row"><input type="checkbox" id="nf-share" ${!prefill.id || prefill.share || prefill.pub ? 'checked' : ''}><span>Compartilhar com todos que usam o Shape<br><span class="small muted">Aparece na busca de todo mundo. As calorias precisam bater com proteína, carbo e gordura.</span></span></label>`
-      : `<div class="small muted" style="margin-top:12px">Para compartilhar este alimento com todos que usam o Shape, <button class="linkish small" data-action="acct-open">entre na sua conta</button>.</div>`}
     ${prefill.id && pricesOn() ? `<div class="price-line"><span>Preço: ${price100(prefill.id) != null ? `<b>${fmtR(price100(prefill.id))}</b> por 100 g (${priceSrc(prefill.id) === 'meu' ? 'o seu' : spInfo(prefill.id).est ? 'estimado' : 'SP'})` : 'ainda sem o seu'}</span><button class="linkish small" data-action="price-edit" data-id="${esc(prefill.id)}">${myPrices()[prefill.id] ? 'Mudar o meu' : 'Pôr o que eu pago'}</button></div>` : ''}
     <div class="row" style="margin-top:14px">
       ${prefill.id ? `<button class="btn danger" data-action="delete-food" data-id="${esc(prefill.id)}">${BASE[prefill.id] ? 'Restaurar original' : 'Excluir'}</button>` : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
       <div class="spacer"></div><button class="btn primary" data-action="save-food">Salvar</button></div>`);
-  if (!prefill.note) setTimeout(() => $('#nf-n').focus(), 50);
+  if (!prefill.note) setTimeout(() => $('#nf-n')?.focus(), 50);
+  // "é um tipo de...?": ao digitar, sugere o alimento comum (toque e fica só a marca ou o detalhe)
+  const box = $('#nf-sug'), inp = $('#nf-n');
+  if (box && inp) { const draw = () => { box.innerHTML = parSugHtml(inp.value); }; inp.addEventListener('input', draw); draw(); }
+}
+function parSugHtml(q) {
+  const t = normW(q); if (t.length < 3) return '';
+  const words = t.split(' ');
+  // pontua pelas palavras digitadas que aparecem no nome; o nome comum inteiro dentro do digitado vale mais
+  // ("Queijo cottage light Orgos" → Queijo cottage, sem trazer todos os queijos)
+  const all = Object.values(BASE).filter(f => isGeneric(f) || f.taco).map(f => ({f, k: normW(f.n), ws: normW(f.n).split(' ')}))
+    .map(x => ({...x, m: words.filter(w => w.length >= 3 && x.ws.some(y => y.startsWith(w))).length}))
+    .filter(x => x.m > 0)
+    .map(x => ({...x, sc: x.m * 10 + (x.ws.every(y => y.length < 3 || words.includes(y)) ? 15 : 0) - (x.f.taco ? 5 : 0) - x.k.length / 20}))
+    .sort((a, b) => b.sc - a.sc);
+  const top = all.length ? all[0].sc : 0, hits = all.filter(x => x.sc > top - 10).slice(0, 4);
+  if (!hits.length) return '';
+  return `<div class="small muted">É um tipo de…? Toque e escreva só a marca ou o detalhe.</div><div class="nf-sug-l">${hits.map(x => `<button class="chip" data-action="nf-par" data-id="${esc(x.f.id)}">${esc(x.f.n)}</button>`).join('')}</div>`;
 }
 
 /* ---------- ler tabela nutricional pela câmera (no próprio celular, sem internet depois da 1ª vez) ---------- */
@@ -1478,6 +1530,13 @@ function parseLabel(txt) {
   // formato novo: coluna de 100 g, ou unidade entre parênteses no nome da linha ("Proteínas (g)")
   const fresh = /\b100\s*(g|ml|9)\b/.test(all.replace(/porc[^\n]*/g, '')) || /(?:proteinas?|carboidratos?[a-z ]*|valor energetico) \((?:g|kcal)\)/.test(all), u = r.u;
   r.per100 = fresh;
+  // ordem das colunas no cabeçalho: o normal é "100 g | porção | %VD", mas tem rótulo com a porção primeiro
+  let swap = false;
+  if (fresh && u) for (const l of lines) {
+    const a = /\b100\s*(?:g|ml|9)\b/.exec(l); if (!a) continue;
+    const b = [...l.matchAll(/(\d+(?:,\d+)?)\s*(?:g|ml|9)\b/g)].find(m => num(m[1]) === u && m.index !== a.index);
+    if (b) { swap = b.index < a.index; break; }
+  }
   // números depois do rótulo (sem %VD nem kJ), como texto
   const toks = (l, from) => {
     let s = ' ' + l.slice(from).replace(/\(\s*(g|mg|kcal|kj)\s*\)/g, ' ');
@@ -1507,9 +1566,13 @@ function parseLabel(txt) {
     const add = (v, pen) => { if (v == null || !isFinite(v) || v < 0 || v > (k === 'k' ? 905 : 100)) return; v = Math.round(v * 10) / 10; const o = list.find(x => x.v === v); if (o) o.pen = Math.min(o.pen, pen); else list.push({v, pen}); };
     if (fresh && u) {
       // 100 g na 1ª coluna e porção na 2ª: as duas têm que concordar (porção = 100 g × porção / 100)
-      const c1 = cands(t[0], false).filter(x => k !== 'k' || x.pen === 0), c2 = t[1] ? cands(t[1], false).filter(x => k !== 'k' || x.pen === 0) : [];
+      const t0 = swap ? t[1] : t[0], t1 = swap ? t[0] : t[1];
+      const c1 = t0 ? cands(t0, false).filter(x => k !== 'k' || x.pen === 0) : [], c2 = t1 ? cands(t1, false).filter(x => k !== 'k' || x.pen === 0) : [];
       for (const a of c1) { let best = c2.length ? 2.5 : 1.5; for (const b of c2) if (Math.abs(b.v - a.v * u / 100) <= Math.max(.15, b.v * .1)) best = Math.min(best, b.pen); add(a.v, a.pen + best); }
       for (const b of c2) add(b.v * 100 / u, b.pen + 1.4);
+      // o leitor pode perder o número de uma coluna numa linha: aí o único número é da outra. Fica como opção
+      // mais cara, e a conta kcal = 4p + 4c + 9g decide (misturar colunas faz a conta não fechar)
+      if (t.length === 1) for (const a of cands(t[0], false).filter(x => k !== 'k' || x.pen === 0)) add(swap ? a.v : a.v * 100 / u, a.pen + 2.2);
     } else if (fresh) for (const a of cands(t[0], false)) add(a.v, a.pen + .4);
     else if (u) for (const a of cands(t[0], glued)) add(a.v * 100 / u, a.pen);
     else for (const a of cands(t[0], glued)) add(a.v, a.pen + .4);
@@ -1629,13 +1692,13 @@ function scanLabel(prefill, onSaved) {
   }).catch(() => tip('Sem acesso à câmera: use Escolher foto'));
 }
 // recorta do vídeo o que aparece dentro do retângulo (o vídeo é cortado para cobrir a caixa)
-function scanGrab(s) {
+function scanGrab(s, maxW = 1600) {
   const v = $('#scan-v'), box = $('.scan-box'), wrap = $('#scan'); if (!v || !box || !v.videoWidth) return null;
   const W = wrap.clientWidth, H = wrap.clientHeight, vw = v.videoWidth, vh = v.videoHeight, k = Math.max(W / vw, H / vh);
   const ox = (W - vw * k) / 2, oy = (H - vh * k) / 2, b = box.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
   const sx = Math.max(0, (b.left - wr.left - ox) / k), sy = Math.max(0, (b.top - wr.top - oy) / k);
   const sw = Math.min(vw - sx, b.width / k), sh = Math.min(vh - sy, b.height / k);
-  const out = Math.min(1600, sw) / sw, cv = document.createElement('canvas'); cv.width = Math.round(sw * out); cv.height = Math.round(sh * out);
+  const out = Math.min(maxW, sw) / sw, cv = document.createElement('canvas'); cv.width = Math.round(sw * out); cv.height = Math.round(sh * out);
   cv.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
   return cv;
 }
@@ -1691,20 +1754,109 @@ async function scanFile(file) {
   } catch (e) { console.warn(e); tip('Não consegui abrir essa foto'); }
 }
 
-const foodFormVals = () => { const g = id => $('#' + id)?.value ?? ''; return {n: g('nf-n'), p: g('nf-p'), c: g('nf-c'), g: g('nf-g'), k: g('nf-k'), u: g('nf-u'), un: g('nf-un')}; };
+// nome completo: com o "tipo de" escolhido, nome do comum + o que a pessoa escreveu
+const parName = (pid, detail) => { const p = food(pid), d = String(detail || '').trim(); if (!p) return d; return d && !normW(d).startsWith(normW(p.n)) ? `${p.n} ${d}` : d || p.n; };
+/* ---------- código de barras (Gian 22/12) ----------
+   Lê pela câmera no próprio celular (BarcodeDetector quando o navegador tem; senão ZXing, Apache 2.0, em ocr/).
+   Procura primeiro na base do Shape (meus e da comunidade, id e<código>); se não tiver, no Open Food Facts
+   (base aberta, ODbL), só aquele produto. Ao salvar, entra na base compartilhada: o próximo já acha aqui. */
+const CODE_FMT = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+async function codeReader() {
+  if ('BarcodeDetector' in window) {
+    try { const ok = await BarcodeDetector.getSupportedFormats(); if (ok.includes('ean_13')) { const d = new BarcodeDetector({formats: CODE_FMT.filter(f => ok.includes(f))}); return async cv => { const r = await d.detect(cv); return r[0] ? r[0].rawValue : null; }; } } catch {}
+  }
+  await loadJs('ocr/zxing-0.23.min.js');
+  const Z = window.ZXing, hints = new Map(), r = new Z.MultiFormatReader();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true); r.setHints(hints);
+  return async cv => {
+    const W = cv.width, H = cv.height, d = cv.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data, L = new Uint8ClampedArray(W * H);
+    for (let i = 0; i < W * H; i++) L[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(L, W, H)))).getText(); } catch { return null; } finally { r.reset(); }
+  };
+}
+// abre a câmera até ler um código; onCode(código). Também dá para digitar os números.
+function scanCode(onCode, onBack) {
+  stopScan();
+  openSheet(`<h2>Código de barras</h2>
+    <div class="scan code" id="scan"><video id="scan-v" playsinline muted autoplay></video><div class="scan-box"></div><div class="scan-tip" id="scan-tip">Abrindo a câmera…</div></div>
+    <div class="row" style="margin-top:12px;gap:8px"><input class="input" id="code-in" inputmode="numeric" placeholder="ou digite os números" autocomplete="off" enterkeyhint="search"><button class="btn soft" data-action="code-go">Buscar</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-action="scan-back">Voltar</button></div>`);
+  const s = scan = {alive: true, onCode, onBack: onBack || (() => closeSheet())};
+  const tip = t => { const el = $('#scan-tip'); if (el && s.alive) el.textContent = t; };
+  $('#code-in')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-action="code-go"]')?.click(); } });
+  s.reader = codeReader().catch(e => { console.warn(e); tip('Não consegui abrir o leitor: digite os números'); return null; });
+  const v = $('#scan-v');
+  if (!navigator.mediaDevices?.getUserMedia) { tip('Sem câmera aqui: digite os números'); return; }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}).then(st => {
+    if (!s.alive) { st.getTracks().forEach(t => t.stop()); return; }
+    s.stream = st; v.srcObject = st; v.play().catch(() => {});
+    tip('Aponte para o código de barras'); s.t = setTimeout(() => codeTick(s), 500);
+  }).catch(() => tip('Sem acesso à câmera: digite os números'));
+}
+async function codeTick(s) {
+  if (!s.alive) return;
+  const rd = await s.reader; if (!s.alive || !rd) return;
+  const cv = scanGrab(s, 1000);
+  let code = null;
+  if (cv) { try { code = await rd(cv); } catch (e) { console.warn(e); } }
+  if (!s.alive) return;
+  if (code && /^\d{8,14}$/.test(code)) {
+    $('#scan')?.classList.add('done'); const el = $('#scan-tip'); if (el) el.textContent = code + ' ✓';
+    navigator.vibrate?.(40);
+    setTimeout(() => { if (!s.alive) return; stopScan(); s.onCode(code); }, 350);
+    return;
+  }
+  s.t = setTimeout(() => codeTick(s), 120);
+}
+// já está na base do Shape? (meus, depois os da comunidade)
+function codeFood(code) {
+  const mine = Object.values(S.foods).find(f => f.ean === code && !f.del); if (mine) return mine.id;
+  const m = BASE['m:e' + code]; return m && !m.hide ? m.id : null;
+}
+// Open Food Facts: só o produto lido (nada de baixar a base inteira)
+async function offProduct(code) {
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity`, {cache: 'no-store'});
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('erro ' + r.status);
+  const j = await r.json(); if (!j || j.status !== 1 || !j.product) return null;
+  const P = j.product, nu = P.nutriments || {}, v = k => { const x = nu[k + '_100g']; return x == null || x === '' || !isFinite(+x) ? null : Math.round(+x * 10) / 10; };
+  let k = v('energy-kcal'); if (k == null && v('energy') != null) k = Math.round(v('energy') / 4.184);
+  const brand = String(P.brands || '').split(',')[0].trim();
+  let n = String(P.product_name_pt || P.product_name || P.generic_name_pt || '').trim();
+  if (brand && !normW(n).includes(normW(brand))) n = (n + ' ' + brand).trim();
+  const u = +P.serving_quantity;
+  return {n, k, p: v('proteins'), c: v('carbohydrates'), g: v('fat'), u: u > 0 && u < 2000 ? Math.round(u) : null};
+}
+async function codeFlow(code, pre = {}, cb) {
+  const id = codeFood(code);
+  if (id) { toast('Achei: ' + food(id).n); if (cb) cb(id); else { sheetCtx = {}; newFoodForm({...food(id)}, null); } return; }
+  openSheet(`<h2>Código ${esc(code)}</h2><div class="muted" style="padding:18px 0">Procurando no Open Food Facts…</div>`);
+  let o = null, err = false;
+  try { o = await offProduct(code); } catch (e) { console.warn(e); err = true; }
+  const base = {...pre, ean: code};
+  for (const k of ['p', 'c', 'g', 'k']) if (base[k] === '' || base[k] == null) delete base[k];
+  if (o && o.p != null && o.c != null && o.g != null) {
+    newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || (o.u ? 'porção' : ''),
+      note: 'Do Open Food Facts (base aberta). Confira com a embalagem e salve: fica na base do Shape para todo mundo.'}, cb);
+  } else if (o) newFoodForm({...base, n: o.n || base.n || '', note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+  else newFoodForm({...base, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+}
+const foodFormVals = () => { const g = id => $('#' + id)?.value ?? '', c = sheetCtx || {}; return {n: c.nfPai ? parName(c.nfPai, g('nf-n')) : g('nf-n'), p: g('nf-p'), c: g('nf-c'), g: g('nf-g'), k: g('nf-k'), u: g('nf-u'), un: g('nf-un'), ...(c.nfPai ? {pai: c.nfPai} : {}), ...(c.nfEan ? {ean: c.nfEan} : {}), ...(c.editingId ? {id: c.editingId} : {})}; };
 function saveFoodFromForm() {
-  const n = $('#nf-n').value.trim();
+  const pai = sheetCtx.nfPai, typed = $('#nf-n').value.trim(), n = pai ? parName(pai, typed) : typed;
   const p = num($('#nf-p').value) ?? 0, c = num($('#nf-c').value) ?? 0, g = num($('#nf-g').value) ?? 0;
   let k = num($('#nf-k').value);
-  if (!n) { toast('Dê um nome ao alimento'); return; }
+  if (!typed) { toast(pai ? 'Escreva a marca ou o detalhe' : 'Dê um nome ao alimento'); return; }
   if (k == null) k = p * 4 + c * 4 + g * 9;
-  const id = sheetCtx.editingId || 'c:' + uid(), old = S.foods[id] || {}, sh = $('#nf-share');
-  const share = sh ? +sh.checked : old.share || 0;
-  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
+  const id = sheetCtx.editingId || 'c:' + uid(), old = S.foods[id] || {};
+  // Gian 22/12: compartilhar é sempre sim, sem perguntar (sobe quando a pessoa tem conta)
+  const share = id.startsWith('c:') ? 1 : 0, ean = sheetCtx.nfEan || old.ean;
+  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(pai ? {pai} : {}), ...(ean ? {ean} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
   save();
   const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k)});
   if (share && (acct() || {}).uid) acctSync().catch(() => {});
-  toast(share && !fits ? 'Salvo só para você: as calorias não batem com proteína, carbo e gordura' : share ? 'Alimento salvo e compartilhado' : 'Alimento salvo');
+  toast(!fits ? 'Salvo. Confira: as calorias não batem com proteína, carbo e gordura' : 'Alimento salvo');
   if (cb) cb(id); else { closeSheet(); render(); }
 }
 
@@ -3856,7 +4008,7 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 94 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 95 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
@@ -4241,8 +4393,9 @@ function commApply(cc = commCache()) {
   const mine = new Set(Object.values(S.foods).map(f => f.pub).filter(Boolean));
   for (const [id, d] of Object.entries(cc.f || {})) {
     if (!d || !d.n) continue;
-    BASE['m:' + id] = {id: 'm:' + id, n: d.n, k: +d.k || 0, p: +d.p || 0, c: +d.c || 0, g: +d.g || 0, u: +d.u || null, un: d.un || '', base: true, comm: true, by: d.by, hide: !!d.del || mine.has(id)};
+    BASE['m:' + id] = {id: 'm:' + id, n: d.n, k: +d.k || 0, p: +d.p || 0, c: +d.c || 0, g: +d.g || 0, u: +d.u || null, un: d.un || '', base: true, comm: true, by: d.by, hide: !!d.del || mine.has(id), ...(/^e\d{8,14}$/.test(id) ? {ean: id.slice(1)} : {})};
   }
+  parMemo = null;
 }
 // as contas batem o bastante para mostrar para todo mundo?
 const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && Math.abs(d.k - 4 * d.p - 4 * d.c - 9 * d.g) <= Math.max(18, d.k * 0.15);
@@ -4282,12 +4435,13 @@ async function commPush(a) {
     if (f.pub && (f.pubU || 0) >= (f.u_ || 0)) continue;
     const on = !!f.share && !f.del, d = {n: String(f.n || '').trim().slice(0, 80), p: +f.p || 0, c: +f.c || 0, g: +f.g || 0, k: +f.k || 0, u: +f.u || 0, un: String(f.un || '').slice(0, 30)};
     if (on && !commOk(d)) { if (!f.pub) { f.share = 0; changed = true; continue; } }
-    const id = f.pub || commId(), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !commOk(d)}};
+    // com código de barras, o id é o próprio código: quem ler o mesmo produto acha direto, e não duplica
+    const id = f.pub || (f.ean ? 'e' + f.ean : commId()), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !commOk(d)}};
     if (on && commOk(d)) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
     const w = {update: {name: `${FS_DOCS}/alimentos/${id}`, fields}, updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}],
       ...(f.pub ? {updateMask: {fieldPaths: Object.keys(fields)}, currentDocument: {exists: true}} : {currentDocument: {exists: false}})};
     try { await fsReq(':commit', {method: 'POST', body: {writes: [w]}}); }
-    catch (e) { if (e.status === 403 || e.status === 400) { f.share = 0; changed = true; } continue; }
+    catch (e) { if (e.status === 403 || e.status === 400 || e.status === 409) { f.share = 0; changed = true; } continue; }
     f.pub = id; f.u_ = now(); f.pubU = f.u_; changed = true;
   }
   if (changed) { carryMemo = {}; fieldMemo = {}; try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} commApply(); }
@@ -4589,7 +4743,24 @@ document.addEventListener('click', ev => {
     case 'edit-food': { const f = food(el.dataset.id); sheetCtx = {}; newFoodForm({...f}, null); break; }
     case 'save-food': saveFoodFromForm(); break;
     case 'scan-label': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; for (const k of ['p', 'c', 'g', 'k']) if (pre[k] === '') delete pre[k]; scanLabel(pre, cb); break; }
-    case 'scan-back': { const s = scan, pre = s ? s.prefill : {}, cb = s && s.onSaved; stopScan(); newFoodForm(pre || {}, cb); break; }
+    case 'scan-code': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; for (const k of ['p', 'c', 'g', 'k']) if (pre[k] === '') delete pre[k]; scanCode(code => codeFlow(code, pre, cb), () => newFoodForm(pre, cb)); break; }
+    case 'code-inline': {
+      const c = sheetCtx, pick = id => { sheetCtx = c; quantityStep(id); };
+      scanCode(code => codeFlow(code, {n: ''}, pick), () => { sheetCtx = c; closeSheet(); });
+      break;
+    }
+    case 'code-go': { const v = ($('#code-in')?.value || '').replace(/\D/g, ''); if (v.length < 8) { toast('Digite os números do código'); break; } const s = scan; if (s && s.onCode) { stopScan(); s.onCode(v); } break; }
+    case 'nf-par': {
+      const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved, P = food(el.dataset.id); if (!P) break;
+      // o que foi digitado e já está no nome do comum sai (digitou "cottage orgos", escolheu "Queijo cottage" → "orgos")
+      const pw = normW(P.n).split(' '), rest = String(pre.n).trim().split(/\s+/).filter(w => w && !pw.some(x => x.startsWith(normW(w)))).join(' ');
+      const empty = ['p', 'c', 'g'].every(k => pre[k] === '');
+      newFoodForm({...pre, n: parName(P.id, rest), pai: P.id, ...(empty ? {p: P.p, c: P.c, g: P.g, k: P.k, u: pre.u || P.u || '', un: pre.un || P.un || '', note: `Valores do ${P.n.toLowerCase()} comum. Se tiver a embalagem, leia a tabela ou o código de barras para pôr os da marca.`} : {})}, cb);
+      setTimeout(() => $('#nf-n')?.focus(), 60);
+      break;
+    }
+    case 'nf-par-x': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; delete pre.pai; newFoodForm(pre, cb); break; }
+    case 'scan-back': { const s = scan; if (s && s.onBack) { stopScan(); s.onBack(); break; } const pre = s ? s.prefill : {}, cb = s && s.onSaved; stopScan(); newFoodForm(pre || {}, cb); break; }
     case 'delete-food': {
       const id = el.dataset.id;
       if (BASE[id]) delete S.foods[id]; else S.foods[id] = {id, del: true, u_: now(), ...(S.foods[id]?.pub ? {pub: S.foods[id].pub, pubU: S.foods[id].pubU} : {})};
