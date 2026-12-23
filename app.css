@@ -953,3 +953,12 @@ button.adj { padding: 2px 7px; }
 /* botão comum (Editar, Importar, Cancelar...) no mesmo padrão: texto do tema sobre fundo suave */
 .btn:not(.primary):not(.green):not(.danger) { background: var(--accent-soft); color: var(--sec-strong); border-color: transparent; }
 .btn.danger { background: var(--bad-soft); border-color: transparent; }
+
+/* "Já comeu?" (v103) */
+.ask { padding: 10px 14px 12px; }
+.mc .ask { border-top: 1px solid var(--line); }
+.ask-card { padding: 4px 2px; }
+.ask-card .ask { padding: 10px 12px; }
+.ask-q { font-weight: 600; margin-bottom: 8px; }
+.ask-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-b .linkish + .linkish { margin-left: 0; }
