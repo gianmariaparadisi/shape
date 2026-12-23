@@ -1,4 +1,4 @@
-# Shape
+# Shape Up
 
 App web (PWA) de dieta e treino: plano alimentar com versões e substituições, registro das refeições com
 assistente que sugere ajustes, água, musculação e aeróbico, peso por balança, medidas e evolução.
