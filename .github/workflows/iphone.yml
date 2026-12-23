@@ -24,7 +24,14 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
           unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - run: xcodebuild -version && iphone/teste/rodar.sh
+      - run: xcodebuild -version && iphone/teste/rodar.sh compilar
+        timeout-minutes: 25
+      - run: iphone/teste/rodar.sh abrir
+        timeout-minutes: 15
+      - run: iphone/teste/rodar.sh tocar
+        timeout-minutes: 15
+      - run: iphone/teste/rodar.sh conferir
+        if: success() || failure()
       - uses: actions/upload-artifact@v4
         if: always()
         with:

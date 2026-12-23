@@ -1,24 +1,48 @@
 #!/bin/bash
-# Compila o Shape, abre no simulador e roda o teste automático. Precisa de Mac com Xcode 26 ou mais novo e xcodegen.
+# Teste do aplicativo no simulador. Precisa de Mac com Xcode 26 ou mais novo e xcodegen.
+# Uso: teste/rodar.sh (tudo) ou teste/rodar.sh compilar|abrir|tocar|conferir (uma parte, na ordem)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SAIDA="${SAIDA:-$PWD/teste/saida}"; rm -rf "$SAIDA"; mkdir -p "$SAIDA"
-node scripts/telas.js --teste && npx cap sync ios
-SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,v in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in v if 'iPhone' in d['name']][-1])")
-xcrun simctl boot "$SIM" || true; xcrun simctl bootstatus "$SIM" -b
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$SIM" -derivedDataPath build -quiet build
-xcrun simctl install "$SIM" build/Build/Products/Debug-iphonesimulator/App.app
-xcrun simctl launch --terminate-running-process --stdout="$SAIDA/console.txt" --stderr="$SAIDA/console-erros.txt" "$SIM" app.shape.dieta
-sleep 25; xcrun simctl io "$SIM" screenshot "$SAIDA/aberto.png"
-(cd teste && xcodegen generate --quiet)
-OK=0; xcodebuild test -project teste/Teste.xcodeproj -scheme Toques -destination "id=$SIM" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" -quiet > "$SAIDA/toques.txt" 2>&1 || OK=1
-sleep 3
-xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" || true
-echo "== console"; cat "$SAIDA"/console*.txt | grep -a "TESTE" | sort -u || true
-echo "== toques"; tail -c 6000 "$SAIDA/toques.txt"
-FALTOU=0
-for t in "arquivo" "saude sem permissao" "nuvem responde" "dados voltaram do arquivo" "leitor de tabela" "camera disponivel" "lembretes marcados" "saude recebeu" "peso veio do saude" "treino veio do saude"; do
-  cat "$SAIDA"/console*.txt | grep -aq "TESTE ok $t" || { echo "FALTOU: $t"; FALTOU=1; }
-done
-if cat "$SAIDA"/console*.txt | grep -aq "TESTE falhou"; then FALTOU=1; fi
-exit $((OK || FALTOU))
+SAIDA="$PWD/teste/saida"; mkdir -p "$SAIDA"
+hora() { echo "[$(date +%H:%M:%S)] $*"; }
+sim() {
+  [ -s "$SAIDA/sim" ] || xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,v in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in v if 'iPhone' in d['name']][-1])" > "$SAIDA/sim"
+  cat "$SAIDA/sim"
+}
+compilar() {
+  rm -f "$SAIDA/sim"; node scripts/telas.js --teste; npx cap sync ios
+  hora "compilando"
+  xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" -derivedDataPath build -quiet build
+  (cd teste && xcodegen generate --quiet)
+  hora "compilando os toques"
+  xcodebuild build-for-testing -project teste/Teste.xcodeproj -scheme Toques -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" -derivedDataPath build/teste -quiet
+  hora "compilado"
+}
+abrir() {
+  S=$(sim); hora "ligando o simulador $S"
+  xcrun simctl boot "$S" || true; xcrun simctl bootstatus "$S" -b
+  hora "instalando"
+  xcrun simctl install "$S" build/Build/Products/Debug-iphonesimulator/App.app
+  xcrun simctl launch --terminate-running-process --stdout="$SAIDA/console.txt" --stderr="$SAIDA/console-erros.txt" "$S" app.shape.dieta
+  # espera o teste automático chegar ao fim da primeira parte
+  for _ in $(seq 60); do grep -aq "TESTE.*camera" "$SAIDA"/console*.txt 2>/dev/null && break; sleep 3; done
+  xcrun simctl io "$S" screenshot "$SAIDA/aberto.png"
+  hora "aberto"; grep -ah "TESTE" "$SAIDA"/console*.txt || true
+}
+tocar() {
+  S=$(sim); hora "tocando"; rm -rf "$SAIDA/toques.xcresult"; R=0
+  xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
+  sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" || true
+  hora "fim"; grep -E "error:|Test Case|\*\* TEST" "$SAIDA/toques.txt" | cut -c1-400 || true
+  return $R
+}
+conferir() {
+  grep -ah "TESTE" "$SAIDA"/console*.txt || true
+  R=0
+  for t in "arquivo" "saude sem permissao" "nuvem responde" "dados voltaram do arquivo" "leitor de tabela" "camera disponivel" "lembretes marcados" "saude recebeu" "peso veio do saude" "treino veio do saude"; do
+    grep -aq "TESTE ok $t" "$SAIDA"/console*.txt || { echo "FALTOU: $t"; R=1; }
+  done
+  if grep -aq "TESTE falhou" "$SAIDA"/console*.txt; then R=1; fi
+  return $R
+}
+if [ $# -gt 0 ]; then "$1"; else compilar; abrir; R=0; tocar || R=1; conferir || R=1; exit $R; fi
