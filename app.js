@@ -1886,7 +1886,7 @@ function planGenRead() {
   const g = {...(S.settings.gen || {})};
   if (!$('#pg-w') && !$('#pg-goal')) return g;
   const F = [['pg-sex', 'sex'], ['pg-born', 'born'], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-cmin', 'cMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
-    ['pg-wake', 'wake'], ['pg-sleep', 'sleep'], ['pg-tr', 'tr'], ['pg-from', 'from']];
+    ['pg-wake', 'wake'], ['pg-sleep', 'sleep'], ['pg-tr', 'tr'], ['pg-from', 'from'], ['pg-prio', 'prio']];
   for (const [id, k, isNum] of F) { const el = $('#' + id); if (!el) continue; if (isNum) { const v = parseFloat(el.value.replace(',', '.')); g[k] = isNaN(v) ? null : v; } else g[k] = el.value; }
   if (!(g.bf > 2)) g.bf = null;
   if (g.born) g.age = ageOf(g); // a idade vem da data de nascimento (e atualiza sozinha)
@@ -1940,7 +1940,9 @@ function planGenSheet() {
       <div class="field"><label for="pg-wake">Acordo às</label><input class="input" type="time" id="pg-wake" value="${g.wake || '07:00'}"></div>
       <div class="field"><label for="pg-sleep">Durmo às</label><input class="input" type="time" id="pg-sleep" value="${g.sleep || '23:00'}"></div>
       <div class="field"><label for="pg-from">Vale a partir de</label><input class="input" type="date" id="pg-from" value="${g.from && g.from >= todayISO() ? g.from : todayISO()}"></div>
+      <div class="field" style="grid-column:1/-1"><label for="pg-prio">Na escolha dos alimentos, priorizar</label>${genSel('pg-prio', GEN_PRIO.map(([k, l]) => [k, l]), g.prio || 'meio')}</div>
     </div>
+    <div class="small muted" style="margin-top:6px">Vale para o alimento principal de cada item; os outros continuam como trocas. ${GEN_PRIO.map(([, l, d]) => `<b>${l}</b>: ${d}`).join(' ')}</div>
     <div class="small muted" style="margin-top:6px">Treino com horário: o plano põe mais carbo nas refeições de 1 a 3h antes e até 2h30 depois. Se varia, deixe vazio.</div>
     <h3>Restrições e não gosto</h3>${avoidChips(false)}<button class="linkish small" data-action="avoid-gen">Editar lista</button>
     <h3>Estimativa</h3><div id="pg-est">${genEstHtml(g)}</div>
@@ -1993,6 +1995,24 @@ function planGenNext(keep) {
     <div class="row" style="margin-top:14px"><button class="btn" data-action="plan-gen">Voltar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-ok">Ver o plano</button></div>`);
   sheetCtx = {gen: g, from: g.from || todayISO(), n: ms.length, seed};
 }
+// prioridade do gerador (Gian 22/12): escolhe o principal de cada item pelo preço, pela nutrição ou um meio termo
+const GEN_PRIO = [['meio', 'Meio termo', 'equilibra os dois.'], ['nutri', 'Melhor nutrição', 'mais fibra, menos processado e carne magra.'], ['preco', 'Menor preço', 'o que sai mais barato para o mesmo tanto de proteína, carbo ou gordura.']];
+// ordem nutricional dentro de cada lista (quem não está aqui fica na ordem da lista)
+const NUTRI_PREF = ['Arroz integral cozido', 'Batata doce cozida', 'Aveia em flocos', 'Pão de forma integral', 'Cuscuz de milho cozido', 'Mandioca cozida', 'Pão francês', 'Macarrão cozido', 'Arroz branco cozido', 'Goma de tapioca',
+  'Ovo inteiro cozido', 'Ovo mexido', 'Ovo frito', 'Whey protein concentrado', 'Queijo cottage', 'Ricota', 'Queijo minas frescal', 'Peito de peru fatiado'];
+// preço para o gerador: o da pessoa, se pôs; senão o de SP (mesmo com os preços escondidos)
+const genPrice = id => { const m = myPrices()[id]; if (m) return m.e; const sp = spInfo(id); return sp ? sp.e : null; };
+// R$ por grama do macro que o item resolve (kcal: legumes e folhas, mesma quantidade)
+const genCost = (f, key) => { const v = genPrice(f.id); if (v == null) return null; return key === 'k' ? v : f[key] > 0 ? v / f[key] : null; };
+function prioSort(names, key, prio, F) {
+  const nr = names.map((n, i) => ({n, i, nut: NUTRI_PREF.includes(n) ? NUTRI_PREF.indexOf(n) : 100 + i, c: genCost(F(n), key)}));
+  if (prio === 'nutri') return nr.sort((a, b) => a.nut - b.nut).map(x => x.n);
+  const byNut = [...nr].sort((a, b) => a.nut - b.nut), byC = [...nr].sort((a, b) => (a.c ?? 1e9) - (b.c ?? 1e9) || a.nut - b.nut);
+  if (prio === 'preco') return byC.map(x => x.n);
+  // meio termo: soma das duas posições (sem preço conta como o meio da lista)
+  const rN = new Map(byNut.map((x, k) => [x.n, k])), rC = new Map(byC.map((x, k) => [x.n, x.c == null ? (nr.length - 1) / 2 : k]));
+  return nr.sort((a, b) => (rN.get(a.n) + rC.get(a.n)) - (rN.get(b.n) + rC.get(b.n)) || a.nut - b.nut).map(x => x.n);
+}
 const GEN = {
   protMain: ['Peito de frango grelhado', 'Filé de tilápia cozido', 'Patinho grelhado', 'Patinho moído refogado', 'Atum em conserva (água)'],
   carbMain: ['Arroz branco cozido', 'Arroz integral cozido', 'Batata doce cozida', 'Mandioca cozida', 'Macarrão cozido', 'Cuscuz de milho cozido'],
@@ -2043,7 +2063,8 @@ function planGenBuild() {
   const rq = q => q >= 20 ? Math.round(q / 5) * 5 : Math.round(q);
   // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
-  const L = list => { const ok = list.filter(n => { const f = F(n); return f && !avoided(f.id); }); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
+  const prio = g.prio || 'meio';
+  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
@@ -2053,11 +2074,11 @@ function planGenBuild() {
     // itens fixos (folhas, legumes, feijão, iogurte, fruta) e variáveis (proteína, carbo, gordura).
     // As variáveis são acertadas juntas, uma de cada vez, até os três macros baterem (cada uma resolve o seu macro).
     const items = [];
-    const fix = (list0, q, key) => { const list = L(list0); if (list.length && q > 0) items.push({list, q, key, fixed: true}); };
-    const vary = (list0, key, min, max, keep) => { const list = L(list0); if (list.length) items.push({list, q: 0, key, min, max, keep}); };
+    const fix = (list0, q, key) => { const list = L(list0, key); if (list.length && q > 0) items.push({list, q, key, fixed: true}); };
+    const vary = (list0, key, min, max, keep) => { const list = L(list0, key); if (list.length) items.push({list, q: 0, key, min, max, keep}); };
     const kd = kind[m.id];
     if (kd === 'main') { fix(GEN.leaf, 50, 'k'); fix(GEN.veg, 100, 'k'); fix(GEN.bean, 80, 'c'); vary(GEN.protMain, 'p', 80, 250, true); vary(GEN.carbMain, 'c', 30, 350); vary(GEN.oil, 'g', 2, 15); }
-    else if (kd === 'bf') { fix(GEN.fruit, 80, 'c'); vary(GEN.protBf, 'p', 50, 150); vary(GEN.clara, 'p', 30, 150); vary(GEN.carbBf, 'c', 15, 100); vary(GEN.nut, 'g', 8, 30); }
+    else if (kd === 'bf') { fix(GEN.fruit, 80, 'c'); vary(GEN.protBf, 'p', 50, 150, true); vary(GEN.clara, 'p', 30, 150); vary(GEN.carbBf, 'c', 15, 100); vary(GEN.nut, 'g', 8, 30); }
     else {
       // lanches variados: iogurte com fruta e whey; pão com queijo; à noite, tapioca com ovo
       const n = snackN++, late = (mealTime(m) ?? 0) >= 20 * 60 || /ceia/i.test(m.name);
@@ -2110,13 +2131,15 @@ function planGenBuild() {
       return {id: `${m.id}-g${i}`, opts: x.list.map(n => F(n)).filter(Boolean).map((f, j) => ({f: f.id, q: j ? rq(v0 / (f[key] || 1)) : x.q})).filter(o => o.q > 0)};
     });
   }
-  sheetCtx.draft = {id: 'p' + uid(), from, name: 'Gerado em ' + shortDate(todayISO()), u: now(), meals: out, mealsCfg: meals, gen: {k, p: P, c: C, g: G, tdee: Math.round(tdee)}};
+  sheetCtx.draft = {id: 'p' + uid(), from, name: 'Gerado em ' + shortDate(todayISO()), u: now(), meals: out, mealsCfg: meals, gen: {k, p: P, c: C, g: G, tdee: Math.round(tdee), prio}};
 }
 // rascunho: a pessoa vê tudo e confirma (ou ajusta e gera de novo) antes de salvar
 function planGenPreview() {
   const v = sheetCtx.draft, tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
   openSheet(`<h2>Seu plano</h2>
     <div class="plan-sum"><b>${fmt0(tot.k)}</b> kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g</div>
+    ${(() => { let t = 0, miss = 0; for (const its of Object.values(v.meals)) for (const it of its) { const pr = genPrice(it.opts[0].f); if (pr == null) miss++; else t += pr * it.opts[0].q / 100; }
+      return t ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês${miss ? ` (${miss} ${miss === 1 ? 'item' : 'itens'} sem preço)` : ''}. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
     ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta: as porções já estão no limite do que cabe num prato. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque no × de um alimento que você não come: ele sai e o plano é refeito. Cada item vem com trocas equivalentes.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); return f ? `<div class="gp-it"><span>${esc(f.n)}</span><b>${fmt0(it.opts[0].q)} g</b>${it.opts.length > 1 ? `<small>⇆ ${it.opts.length - 1}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>` : ''; }).join('')}</div>`).join('')}
@@ -3640,7 +3663,7 @@ function renderSettings() {
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <div class="small muted" style="margin-top:10px">Versão 89 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 90 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas, suplementos e preços: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Preços de SP: site do Oba Hortifruti, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
