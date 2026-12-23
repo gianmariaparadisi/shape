@@ -715,7 +715,7 @@ function demoState() {
   }};
   Object.assign(st.settings, {owner: 'eu', guided: 1, since: Date.parse(addDays(t, -30) + 'T08:00:00'), u: 1, water: 2500, src: [{id: 'eu', n: 'Eu', w: 'w', bf: 'bfS'}],
     split: {0: '', 1: 'Inferiores', 2: 'Superiores', 3: '', 4: 'Inferiores', 5: 'Superiores', 6: ''}, splitStart: addDays(t, -30), cardioMin: 30, cardioDays: 3, supps: ['Creatina 5 g'],
-    gen: {sex: 'f', w: 62, h: 165, age: 30, goal: 'r-0.5'}, demoSeen: 1});
+    gen: {sex: 'f', w: 62, h: 165, born: (+t.slice(0, 4) - 30) + '-05-10', age: 30, goal: 'r-0.5'}, demoSeen: 1, hq: {d: {a: 'nao', at: t, v: 1}, t: {a: 'nao', at: t, v: 1}}});
   st.plan = plan; st.planVers = [];
   const mk = (fid, q, extra = {}) => { const f = food(fid); return {id: uid(), f: f.id, n: f.n, k: f.k, p: f.p, c: f.c, g: f.g, q, ...extra}; };
   // duas semanas perto do plano, com variação; peso caindo devagar
@@ -2335,6 +2335,7 @@ function prefsSheet() {
       <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
       <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
     </div>
+    ${bornOk(g) ? '' : `<div class="field"><label for="pg-born">Nascimento</label><input class="input" id="pg-born" type="date" max="${todayISO()}" value="${g.born || ''}"></div>`}
     <div id="pg-est">${genEstHtml(g)}</div>
     <h3>Treino e rotina</h3>
     <div class="grid2">
@@ -2370,7 +2371,7 @@ function prefsSheet() {
 }
 // Gian 23/12: mudou algo, o Pronto aparece sozinho, preso no fim da folha. Sair da folha sem tocar em Pronto
 // pergunta se aplica ou se volta como estava; as prévias que vêm depois não fecham sem uma resposta
-const setSig = () => JSON.stringify({...S.settings, u: 0});
+const setSig = () => JSON.stringify({...S.settings, u: 0, hq: 0});
 const prefsDirty = () => !!(prefsState && sheetCtx && sheetCtx.prefs && setSig() !== prefsState.set0);
 function prefsPaint() {
   const ft = $('#pf-foot'); if (!ft) return;
@@ -2415,6 +2416,10 @@ function scalePlan(P, T) {
 }
 function metaSheet(gen0) {
   const g = S.settings.gen || {}; if (!(g.w > 25)) return false;
+  const revertMeta = () => { const gg = S.settings.gen || {}; for (const k of META_KEYS) { if (gen0[k] === undefined) delete gg[k]; else gg[k] = gen0[k]; } S.settings.u = now(); save(); };
+  if (hqState('d') === '') { hqSheet('d', () => { if (metaSheet(gen0)) { if (sheetCtx) sheetCtx.lock = true; } else nextPref(); }, {hqNo: revertMeta, after: nextPref}); return true; }
+  if (!bornOk(g)) { revertMeta(); blockSheet('Falta a data de nascimento', 'Para calcular a meta, preencha a data de nascimento em Gerar plano. O objetivo e a meta continuam como antes.', {onClose: nextPref}); return true; }
+  const bl = genBlock(g); if (bl) { revertMeta(); blockSheet(bl.k === 'loss' ? 'Sem objetivo de perda' : HQ.d.t, bl.msg + ' O objetivo e a meta continuam como antes.', {onClose: nextPref}, bl.k === 'hq' ? 'd' : ''); return true; }
   const T = genTargets(g), tot = pmeals(S.plan).reduce((t, m) => addM(t, planMealTotal(m.id)), ZERO);
   if (!tot.k) return false;
   if (Math.abs(T.k - tot.k) < tot.k * 0.03 && Math.abs(T.P - tot.p) < 8 && Math.abs(T.C - tot.c) < 15 && Math.abs(T.G - tot.g) < 6) return false;
@@ -2735,7 +2740,9 @@ function genTargets(g) {
   return {e, m, useReg, tdee, k, P, C, G, floored, floor};
 }
 function genEstHtml(g) {
-  if (!(g.w > 25) || !(g.h > 100) || (!(g.bf > 2) && !(ageOf(g) > 10))) return '<div class="small muted">Preencha seus dados para ver a meta.</div>';
+  if (!(g.w > 25) || !(g.h > 100) || !bornOk(g)) return '<div class="small muted">Preencha peso, altura e data de nascimento para ver a meta.</div>';
+  const bl = genBlock(g); if (bl) return `<div class="est est-block small">${esc(bl.msg)}</div>`;
+  if (hqState('d') !== 'ok') return `<div class="small muted">A meta aparece depois das perguntas de saúde. <button class="linkish small" data-action="hq-ask-pf">Responder</button></div>`;
   const T = genTargets(g), m = T.m, lvl = (S.settings.tgen || {}).level;
   // avisos com base: avançado ganha músculo devagar (Iraki e cols. 2019: 0,25 a 0,5%/sem para iniciante e
   // intermediário, menos para avançado); % de gordura de competição medido em casa costuma estar errado e sobe a meta
@@ -2760,12 +2767,13 @@ function planGenRead() {
 const genSel = (id, opts, v) => `<select class="input" id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 // objetivo = ritmo em % do peso por semana. Perder até ~0,5–1%/semana preserva o músculo (Helms 2014); em atletas,
 // 0,7%/semana ganhou massa magra e 1,4%/semana não (Garthe 2011). Ganho: 0,25–0,5%/semana (Iraki 2019).
-const GOALS = [['r-1.2', 'Perda agressiva', 'pode perder músculo'], ['r-0.7', 'Perda moderada', ''], ['r-0.5', 'Perda leve', 'preserva melhor o músculo'],
+// (Gian 23/12, cartão 6: sem perda agressiva; quem tinha 1,2%/sem passa para a moderada)
+const GOALS = [['r-0.7', 'Perda moderada', ''], ['r-0.5', 'Perda leve', 'preserva melhor o músculo'],
   ['r-0.25', 'Perda bem leve', ''], ['0', 'Manter o peso', ''], ['r0.25', 'Ganhar massa devagar', 'menos gordura junto'], ['r0.5', 'Ganhar massa', '']];
 const DEF_GOAL = 'r-0.7';
 // objetivos antigos (fração do gasto) viram ritmo
-const goalRate = v => { v = String(v ?? DEF_GOAL); if (v[0] === 'r') return +v.slice(1); return {'-0.2': -0.7, '-0.1': -0.25, '0': 0, '0.1': 0.25}[v] ?? 0; };
-const goalKey = v => { v = String(v ?? DEF_GOAL); if (v[0] === 'r' || v === '0') return v; const r = goalRate(v); return r ? 'r' + r : '0'; };
+const goalRate = v => { v = String(v ?? DEF_GOAL); if (v === 'r-1.2') return -0.7; if (v[0] === 'r') return +v.slice(1); return {'-0.2': -0.7, '-0.1': -0.25, '0': 0, '0.1': 0.25}[v] ?? 0; };
+const goalKey = v => { v = String(v ?? DEF_GOAL); if (v === 'r-1.2') return 'r-0.7'; if (v[0] === 'r' || v === '0') return v; const r = goalRate(v); return r ? 'r' + r : '0'; };
 const goalLabel = (k, w) => { const [, l, note] = GOALS.find(x => x[0] === k), r = goalRate(k);
   return r ? `${l} · ${String(Math.abs(r)).replace('.', ',')}%/sem${w > 25 ? ` (${r < 0 ? '−' : '+'}${fmt1(Math.abs(r) * w / 100)} kg)` : ''}${note ? ' · ' + note : ''}` : l; };
 const goalOpts = w => GOALS.map(([k]) => [k, goalLabel(k, w)]);
@@ -2788,7 +2796,50 @@ function aboutFields(g) {
 // idade pela data de nascimento (quem preencheu só a idade nas versões antigas continua com ela)
 const ageOf = g => { if (!g.born) return g.age; const [y, m, d] = g.born.split('-').map(Number), t = new Date(); return t.getFullYear() - y - ((t.getMonth() + 1) * 100 + t.getDate() < m * 100 + d ? 1 : 0); };
 const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || ageOf(g) > 10);
+// travas do gerador (Gian 23/12, cartão 6). Sem plano e sem meta para: menor de 18, quem marca alguma situação de
+// saúde, IMC abaixo de 17. Sem objetivo de perda: IMC abaixo de 18,5, ou 60 anos ou mais com IMC até 22
+// (cortes do Guia de vigilância alimentar e nutricional, Ministério da Saúde, 2022, p. 31 e 33)
+const HQ_V = 1, HQ_DAYS = 90;
+const HQ = {
+  d: {q: ['Tenho menos de 18 anos', 'Estou grávida, tentando engravidar ou amamentando', 'Tenho ou já tive transtorno alimentar', 'Tenho doença diagnosticada, como diabetes, pressão alta, doença celíaca, do coração, dos rins ou do fígado', 'Uso remédio contínuo para tratar uma doença (anticoncepcional não conta)', 'Fiz cirurgia bariátrica', 'Um profissional já me passou dieta por motivo de saúde'],
+    t: 'Sem plano automático', no: 'O Shape não monta plano nesses casos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.'}
+};
+// guarda só a resposta, a data e a versão do texto (nunca qual situação). '' = falta responder (ou faz mais de 90 dias)
+const hqState = k => { const h = (S.settings.hq || {})[k]; if (!h || h.v !== HQ_V) return ''; if (h.a === 'sim') return 'no'; return h.at && daysBetween(h.at, todayISO()) <= HQ_DAYS ? 'ok' : ''; };
+const bornOk = g => /^\d{4}-\d{2}-\d{2}$/.test(g.born || '') && g.born <= todayISO() && ageOf(g) <= 110;
+const bmiOf = g => g.w > 25 && g.h > 100 ? g.w / (g.h / 100) ** 2 : null;
+const MSG_AGE = 'O Shape só monta plano para maiores de 18 anos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.';
+function genBlock(g, goal = g.goal) {
+  if (hqState('d') === 'no') return {k: 'hq', msg: HQ.d.no};
+  if (bornOk(g) && ageOf(g) < 18) return {k: 'age', msg: MSG_AGE};
+  const b = bmiOf(g);
+  if (b && b < 17) return {k: 'bmi', msg: 'Com o seu peso e a sua altura, o Shape não monta plano. Fale com um nutricionista ou com um médico.'};
+  if (b && goalRate(goal) < 0 && (b < 18.5 || (bornOk(g) && ageOf(g) >= 60 && b <= 22))) return {k: 'loss', msg: 'Com o seu peso e a sua altura, o Shape não monta plano para perder peso. Fale com um nutricionista.'};
+  return null;
+}
+function hqSheet(k, onOk, ctx = {}) {
+  openSheet(`<h2>Alguma destas situações vale para você?</h2>
+    <ul class="hq-l">${HQ[k].q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <button class="btn soft wide" data-action="hq-ans" data-v="sim">Sim, alguma delas</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="hq-ans" data-v="nao">Nenhuma delas</button>`);
+  sheetCtx = {...ctx, hq: k, hqOk: onOk};
+}
+function blockSheet(title, msg, ctx = {}, redo = '') {
+  openSheet(`<h2>${esc(title)}</h2>
+    <div style="margin-bottom:14px">${esc(msg)}</div>
+    <button class="btn primary wide" data-action="hq-done">Entendi</button>
+    ${redo ? `<button class="linkish small" style="margin-top:12px" data-action="hq-redo" data-k="${redo}">Mudar minha resposta</button>` : ''}`);
+  sheetCtx = {...ctx};
+}
+// toda entrada do gerador passa pelas perguntas de saúde antes (plano, "gerar um plano novo", primeiro uso)
 function planGenSheet() {
+  const s = hqState('d');
+  if (s === 'ok') return planGenSheet0();
+  if (s === 'no') return blockSheet(HQ.d.t, HQ.d.no, {}, 'd');
+  hqSheet('d', planGenSheet0);
+}
+const tgenGo = () => tgenSheet();
+function planGenSheet0() {
   const g = S.settings.gen || {};
   const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${ageOf(g) ? ageOf(g) + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
   openSheet(`<h2>Gerar plano alimentar</h2>
@@ -2850,7 +2901,10 @@ function proposeMeals(wake, sleep, tr) {
 }
 function planGenNext(keep) {
   const g = keep ? (S.settings.gen || {}) : planGenRead();
-  if (!aboutDone(g)) { toast('Preencha peso, altura e idade (ou % de gordura)'); const d = $('#sheet-body details'); if (d) d.open = true; return; }
+  if (!(g.w > 25 && g.h > 100) || !bornOk(g)) { toast(!(g.w > 25 && g.h > 100) ? 'Preencha peso e altura' : 'Preencha a data de nascimento'); const d = $('#sheet-body details'); if (d) d.open = true; if (g.w > 25 && g.h > 100) $('#pg-born')?.focus(); return; }
+  const bl = genBlock(g);
+  if (bl && bl.k === 'loss') { toast('Escolha manter ou ganhar'); $('#pg-est')?.scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
+  if (bl) return blockSheet(HQ.d.t, bl.msg, {}, bl.k === 'hq' ? 'd' : '');
   const trm = toMin(g.tr);
   const ms = keep && sheetCtx && sheetCtx.chosen ? sheetCtx.chosen : proposeMeals(toMin(g.wake), toMin(g.sleep), trm);
   const seed = sheetCtx && sheetCtx.seed || 0;
@@ -3041,6 +3095,8 @@ function planGenBuild() {
   sheetCtx.draft = {id: 'p' + uid(), from, name: 'Gerado em ' + shortDate(todayISO()), u: now(), meals: out, mealsCfg: meals, gen: {k, p: P, c: C, g: G, tdee: Math.round(tdee), prio}};
 }
 // rascunho: a pessoa vê tudo e confirma (ou ajusta e gera de novo) antes de salvar
+const GEN_NOTE = 'Este plano é uma sugestão calculada por regras automáticas, com o que você informou. Nenhum nutricionista ou médico avaliou o seu caso. Ele não trata doenças e não substitui consulta. Se você tem alguma condição de saúde, fale com um profissional antes de mudar a alimentação.';
+const isGenPlan = P => !!(P && (P.gen || /^Gerado em/.test(P.name || '')));
 function planGenPreview() {
   const v = sheetCtx.draft, tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
   openSheet(`<h2>Seu plano</h2>
@@ -3052,6 +3108,7 @@ function planGenPreview() {
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque no × de um alimento que você não come: ele sai e o plano é refeito. Cada item vem com trocas equivalentes.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); return f ? `<div class="gp-it"><span>${esc(f.n)}${it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : ''}</span><b>${fmt0(it.opts[0].q)} g</b>${it.opts.length > 1 ? `<small>⇆ ${it.opts.length - 1}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>` : ''; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
+    <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
     <button class="btn primary wide" data-action="plan-gen-use">Sim, usar este plano</button>
     <div class="row wrap" style="margin-top:8px;gap:8px;justify-content:center">
       <button class="btn soft sm" data-action="plan-gen-again">Trocar os alimentos</button>
@@ -3089,6 +3146,7 @@ function renderPlan() {
   let html = `<section class="card"><div class="eyebrow">${state}</div><h2 style="margin-top:2px">${esc(P.name || 'Meu plano alimentar')}</h2>
     ${vers.length > 1 ? `<div class="chips" style="margin-bottom:10px">${vers.map(v => `<button class="chip ${v === P ? 'on' : ''}" data-action="plan-ver" data-id="${v.id}">${vlabel(v)}${v === S.plan ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
     ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${costLine(P)}
+      ${isGenPlan(P) ? '<div class="small muted gen-note">Sugestão calculada pelo app, sem avaliação de nutricionista ou médico. Não trata doença nem substitui consulta.</div>' : ''}
       ${planMicroHtml(P)}
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
@@ -5940,7 +5998,7 @@ document.addEventListener('click', ev => {
       toast('Versão apagada', () => { const x = JSON.parse(snap); S.plan = x.plan; S.planVers = x.vers; save(); render(); }); break;
     }
     case 'plan-gen': planGenSheet(); break;
-    case 'tgen': tgenSheet(); break;
+    case 'tgen': tgenGo(); break;
     case 'tg-set': { const k = el.dataset.k, v = el.dataset.v; sheetCtx.tq[k] = ['min', 'cdays'].includes(k) ? +v : v; el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); break; }
     case 'tg-day': { const d = +el.dataset.d, ds = sheetCtx.tq.days, i = ds.indexOf(d); if (i >= 0) ds.splice(i, 1); else ds.push(d); el.classList.toggle('on', i < 0); break; }
     case 'tg-next': { const q = sheetCtx.tq; if (!q.days.length) { toast('Escolha pelo menos 1 dia'); break; } sheetCtx.tdraft = buildTrain(q); tgenPreview(); break; }
@@ -6017,8 +6075,18 @@ document.addEventListener('click', ev => {
     case 'pf-prio': { (S.settings.gen ||= {}).prio = el.dataset.v; S.settings.u = now(); save(); el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break; }
     case 'avoid-add-pf': avoidPicker('prefs'); break;
     case 'pf-apply': sheetCtx = {onClose: prefsDone}; closeSheet(); break;
+    case 'hq-ans': {
+      const c = sheetCtx || {}, k = c.hq; if (!k) break;
+      (S.settings.hq ||= {})[k] = {a: el.dataset.v, at: todayISO(), v: HQ_V}; S.settings.u = now(); save();
+      if (el.dataset.v === 'nao') { const f = c.hqOk; sheetCtx = c.back ? {back: c.back} : null; if (f) f(); else closeSheet(); }
+      else { if (c.hqNo) c.hqNo(); blockSheet(HQ[k].t, HQ[k].no, {back: c.back, onClose: c.after}, k); }
+      break;
+    }
+    case 'hq-done': { const c = sheetCtx || {}; if (c.back === 'prefs' && prefsState) prefsSheet(); else closeSheet(); render(); break; }
+    case 'hq-redo': { const k = el.dataset.k, c = sheetCtx || {}; c.onClose = null; delete (S.settings.hq || {})[k]; S.settings.u = now(); save(); hqSheet(k, k === 'd' ? (c.back === 'prefs' ? () => prefsSheet() : planGenSheet0) : () => tgenGo(), {back: c.back}); break; }
+    case 'hq-ask-pf': hqSheet('d', () => prefsSheet(), {back: 'prefs'}); break;
     case 'pf-discard': {
-      const s0 = JSON.parse(prefsState ? prefsState.set0 : setSig()); s0.u = now();
+      const s0 = JSON.parse(prefsState ? prefsState.set0 : setSig()); s0.u = now(); if (S.settings.hq) s0.hq = S.settings.hq; else delete s0.hq;
       for (const k of Object.keys(S.settings)) delete S.settings[k];
       Object.assign(S.settings, s0);
       prefsState = null; fixPrev = null; compMemo = {}; carryMemo = {}; save();

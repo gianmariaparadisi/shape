@@ -991,3 +991,8 @@ body.demo #view { padding-bottom: 200px; }
 .sheet.nudge { animation: sh-nudge .36s ease; }
 @keyframes sh-nudge { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(14px); } 60% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .sheet.nudge { animation: none; } }
+/* v109: perguntas de saúde e travas do gerador */
+.hq-l { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; }
+.hq-l li { line-height: 1.35; }
+.est-block { color: var(--text); line-height: 1.4; }
+.gen-note { margin: 8px 0 10px; line-height: 1.4; }
