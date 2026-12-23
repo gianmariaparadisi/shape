@@ -588,10 +588,10 @@ function deltaText(ref, cand) {
 const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
   alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['alimentos', 'Alimentos']]},
-  treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário']]},
+  treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário'], ['plano', 'Plano']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas'], ['avaliacoes', 'Avaliações']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
-  ajustes: {label: 'Ajustes', icon: '⚙', subs: []},
+  ajustes: {label: 'Ajustes', icon: '⚙', subs: [['aparencia', 'Aparência'], ['acomp', 'Acompanhar'], ['ajuda', 'Ajuda'], ['dados', 'Dados']]},
 };
 // barra de baixo (pedido do Gian 22/12): Dieta e Treino à esquerda, Hoje grande no meio, Evolução (com Medidas dentro) e Ajustes à direita
 const tabOf = a => a === 'corpo' ? 'evo' : a;
@@ -602,7 +602,7 @@ function tabBar() {
   while (left.length < 2) left.unshift(null);
   return [...left, 'hoje', 'evo', 'ajustes'].map(k => k ? btn(k) : '<span></span>').join('');
 }
-let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia'}, date: todayISO(), range: 90, calMonth: null};
+let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
 const view = $('#view');
@@ -1027,8 +1027,9 @@ function render0() {
   $('#date-text').textContent = prettyDate(cur.date);
   $('#today-btn').hidden = cur.date === todayISO();
   if (cur.area === 'hoje') return renderHome();
-  if (cur.area === 'ajustes') return renderSettings();
+  if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
+  if (cur.area === 'treino' && cur.tab === 'plano') return renderTrainPlan();
   ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, avaliacoes: renderAssess})[cur.tab]();
 }
 
@@ -1105,9 +1106,9 @@ function pbar(label, val, target, unit, key, round, compact) {
   const {pct, cls} = status(val, target);
   const SCALE = 130, f = round ? fmt0 : fmt1;
   const d = val - target;
-  const stxt = cls === 'ok' ? '✓' : d < 0 ? `−${f(-d)}` : `+${f(d)}`;
+  // Gian 23/12: só comido / meta (meta em negrito), sem a conta do que falta
   return `<div class="pb ${cls} ${compact ? 'compact' : ''}">
-    <div class="pb-h"><span class="pb-l"><i class="dot ${key}"></i>${label}</span><span class="pb-v">${f(val)} / ${f(target)}${unit} <b>${stxt}</b></span></div>
+    <div class="pb-h"><span class="pb-l"><i class="dot ${key}"></i>${label}</span><span class="pb-v">${f(val)} / <b>${f(target)}</b>${unit}${cls === 'ok' ? ' <i class="pb-ok">✓</i>' : ''}</span></div>
     <div class="pb-t"><span style="width:${Math.min(pct, SCALE) / SCALE * 100}%"></span><i style="left:${100 / SCALE * 100}%"></i></div></div>`;
 }
 const openMeals = {}, openSubs = {}, moreOpen = {};
@@ -1223,12 +1224,12 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)} <span class="adj">${x.rep ? `no lugar de ${esc((food(x.was) || {}).n || 'item do plano')}` : x.own ? 'planejado' : 'sugestão'}</span></b><div class="food-q">${fmt0(x.q)} g · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
-        <button class="x-btn" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar sugestão">×</button>
+      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+        ${x.rep ? '' : `<button class="x-btn" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar sugestão">×</button>`}
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
-    if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button data-action="unadj" data-item="${it.id}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
+    if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button class="adj" data-action="unadj" data-item="${it.id}" aria-label="Voltar ${esc(food(it.opts[0].f).n)}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
     html += `<div class="meal-actions"><button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button></div></div></section>`;
   return html;
 }
@@ -1245,29 +1246,29 @@ function renderDay() {
   const hasPlan = planDay.k > 0;
 
   let html = '';
-  if (showD) html += `<section class="card"><h2>Últimos 7 dias <span class="sub">plano x comido</span></h2>${dietWeekHtml(todayISO(), date)}</section>`;
+  if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
   if (showD) html += `
   <section class="card summary">
     <div class="summary-top">
-      <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ ${fmt0(planDay.k)} kcal` : 'kcal'}</small></div></div>
+      <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
       <div class="spacer"></div>
       ${hasPlan ? statusChip(tot.k, planDay.k, ' kcal', true) : ''}
     </div>
     ${hasPlan ? `<div class="pbs pbs2">
-      ${carryA.k ? `<div class="small muted" style="grid-column:1/-1">Meta ajustada pelos dias anteriores: ${carryTxt(carryA)}</div>` : ''}
+      ${carryA.k || carryTxt(carryA) ? `<div style="grid-column:1/-1"><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
       ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true)}
       ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true)}
       ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true)}
       ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true)}
-    </div>` : `
+    </div>${microCardHtml(date)}` : `
     <div class="macros">
       <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
       <div class="macro"><div class="lab"><i class="dot c"></i>Carboidrato</div><div class="val">${fmt1(tot.c)} g</div></div>
       <div class="macro"><div class="lab"><i class="dot g"></i>Gordura</div><div class="val">${fmt1(tot.g)} g</div></div>
-    </div>`}
+    </div>${microCardHtml(date)}`}
   </section>`;
 
-  if (showD) { html += hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); html += microCardHtml(date); }
+  if (showD) { html += hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
 
   // Corpo
   if (showC) html += `<section class="card">
@@ -1276,13 +1277,14 @@ function renderDay() {
       ${scales().map(sc => `<div class="field"><label for="f-${sc.f}">Peso · ${esc(sc.n)} (kg)</label><input class="input" id="f-${sc.f}" inputmode="decimal" data-field="${sc.f}" value="${dec(day[sc.f])}" placeholder="—"></div>`).join('')}
       ${bfMethods().map(m => `<div class="field"><label for="f-${m.f}">% gordura · ${esc(m.n)}</label><input class="input" id="f-${m.f}" inputmode="decimal" data-field="${m.f}" value="${dec(day[m.f])}" placeholder="—"></div>`).join('')}
     </div>
-    <div class="small muted" style="margin-top:8px">Cada balança e cada método de % de gordura tem sua linha na evolução, porque cada um tem seu erro. Criar ou renomear: Configurações, no fim desta tela.${mod('nutri') ? ' Dobras e medidas da consulta: aba Avaliações.' : ''}</div></section>`;
+</section>`;
 
   // Treino
   const pt = plannedTraining(date);
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
-  if (showT) html += `<section class="card">
+  if (showT) html += `<section class="card"><h2>Últimos 7 dias</h2>${trainWeekHtml(todayISO(), date)}</section>
+  <section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
       <div class="seg" role="group" aria-label="Treinou musculação?">
@@ -1303,9 +1305,7 @@ function renderDay() {
     </div>
     <datalist id="cardio-types">${cardioTypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
   </section>
-  ${mod('gym') ? muscleCardHtml(date) : ''}
-  <section class="card"><h2>Últimos 7 dias <span class="sub">previsto x feito</span></h2>${trainWeekHtml(todayISO(), date)}</section>`;
-  if (showT) html += cfgTrain();
+  ${mod('gym') ? muscleCardHtml(date) : ''}`;
   if (showC) html += cfgBody();
 
   view.innerHTML = html;
@@ -3615,14 +3615,15 @@ function microRows(r, G) {
     return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t"><span style="width:${none ? 0 : Math.min(100, pct)}%"></span></div></div>`;
   }).join('');
 }
+// Gian 23/12: uma linha logo abaixo dos macros do dia, com cara de botão; tocar abre a lista ali mesmo
 function microCardHtml(date) {
   const r = dayMicro(date), G = microGoals();
   if (!r.K && !Object.keys(r.supp).length) return '';
   const cov = r.cov.fe, nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
-  return `<section class="card micro"><details data-keepc="mi" ${keepOpen.has('c:mi') ? '' : 'open'}><summary><h2>Micronutrientes <span class="sub">${nOk} de 11 na meta</span></h2></summary>
+  return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
     <div class="mi-grid">${microRows(r, G)}</div>
-    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias do dia (lanches prontos e alguns produtos). ` : ''}${r.est ? 'Produto de marca usa os valores do alimento comum. ' : ''}${Object.keys(r.supp).length ? 'Inclui os suplementos marcados. ' : ''}Sódio é limite e não conta o sal que você põe (1 g de sal tem 400 mg de sódio); a vitamina D vem mais do sol que da comida. Metas do IOM pelo seu sexo e idade. Valores: IBGE (POF 2008-09) e USDA.</div>
-  </details></section>`;
+    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias. ` : ''}Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>
+  </details>`;
 }
 function planMicroHtml(P) {
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
@@ -3722,7 +3723,7 @@ function hubMacroHtml(date) {
   const dd = S.days[date] || {}, cs = compState(date);
   const lv = liveAdj(date), nAdj = lv.adj.length + lv.extra.length;
   const undoAdj = nAdj ? `<button class="linkish small" data-action="unadj-all">Desfazer ${nAdj === 1 ? 'sugestão aceita' : `sugestões aceitas (${nAdj})`}</button>` : '';
-  const okBadge = `<div class="daystat ok">✓ Plano do dia fechando${nAdj ? ` <span class="small">${undoAdj}</span>` : ''}</div>`;
+  const okBadge = `<div class="daystat ok">✓ Plano do dia fechando${nAdj ? ` ${undoAdj}` : ''}</div>`;
   if (!cs) return okBadge;
   const short = m => esc(m.name.replace(/^.*·\s*/, ''));
   const restTxt = S.settings.carry ? `O resto entra na meta ${prox}.` : `O resto fica no saldo ${fut ? 'desse dia' : 'de hoje'}. Com “Equilibrar entre dias” (Plano › Revisar preferências), entraria na meta ${prox}.`;
@@ -3762,7 +3763,7 @@ function splitQ(x, n) {
 
 /* ---------- semana da dieta: plano x comido ---------- */
 function dietWeekHtml(t, sel = t) {
-  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0};
+  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0};
   for (let i = 6; i >= 0; i--) {
     const d = addDays(t, -i), x = S.days[d];
     const has = x && dayHasFood(x), tot = has ? dayTotal(x) : null, free = x && Object.keys(x.free || {}).length;
@@ -3775,6 +3776,7 @@ function dietWeekHtml(t, sel = t) {
       cls = st;
       mark = st === 'ok' ? '✓' : st === 'over' ? '+' : '−';
       stats.n++; stats.k += tot.k; stats.p += tot.p; stats.c += tot.c; stats.g += tot.g; if (st === 'ok') stats.on++;
+      const dg = dayGoal(d); for (const m of ['k', 'p', 'c', 'g']) goal[m] += dg[m];
     }
     cells.push(`<button class="tw ${cls} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${shortDate(d)}">
       <span class="tw-d">${WEEKDAYS[parseISO(d).getDay()][0]}</span>
@@ -3782,9 +3784,10 @@ function dietWeekHtml(t, sel = t) {
       <span class="tw-m">${mark}${free ? '<sup>L</sup>' : ''}</span>
 </button>`);
   }
-  const av = m => fmt0(stats[m] / stats.n);
-  const lines = stats.n ? [`Dias no plano (±5%): <b>${stats.on}/${stats.n}</b>`, `Média: <b>${av('k')} kcal</b> · P ${av('p')} · C ${av('c')} · G ${av('g')} g`] : ['Nenhum dia completo nesta semana ainda.'];
-  return `<div class="tweek">${cells.join('')}</div><div class="small" style="margin-top:8px;line-height:1.6">${lines.join('<br>')}</div>`;
+  // Gian 23/12: só a média e a meta (a meta em negrito), pequeno
+  const av = m => fmt0(stats[m] / stats.n), gv = m => `<b>${fmt0(goal[m] / stats.n)}</b>`;
+  const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : ['Nenhum dia completo ainda.'];
+  return `<div class="tweek">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 
 /* ---------- semana de treino: previsto x feito ---------- */
@@ -3814,12 +3817,11 @@ function trainWeekHtml(t, sel = t) {
       <i class="${x.cm >= w.need ? 'on' : ''}"></i></button>`;
   }).join('');
   const lines = [];
-  if (w.started) lines.push(`Musculação: <b>${w.gymDone}/${w.gymPlan}</b> treinos previstos`);
-  else lines.push(`Musculação: <b>${w.gymDone}</b> ${w.gymDone === 1 ? 'treino' : 'treinos'}`);
-  lines.push(`Aeróbico: <b>${w.cardioDays}/${w.cardioGoal}</b> dias com ${w.need} min ou mais`);
-  if (w.missed.length) lines.push(`<span class="pend">Faltou: ${w.missed.map(x => `${esc(x.label)} (${wdShort(x.d)})`).join(', ')}</span>`);
-  return `<div class="tweek">${cells}</div><div class="small" style="margin-top:8px;line-height:1.6">${lines.join('<br>')}</div>
-    <div class="legend" style="margin-top:6px"><span><i class="lg-cardio"></i>aeróbico ${w.need}+ min</span><span>toque num dia para abrir</span></div>`;
+  // mesmo jeito da Dieta: feito / meta (meta em negrito), pequeno
+  if (mod('gym')) lines.push(w.started ? `Musculação: ${w.gymDone} / <b>${w.gymPlan}</b> treinos` : `Musculação: ${w.gymDone} ${w.gymDone === 1 ? 'treino' : 'treinos'}`);
+  if (mod('cardio')) lines.push(`Aeróbico: ${w.cardioDays} / <b>${w.cardioGoal}</b> dias com ${w.need} min ou mais`);
+  if (w.missed.length) lines.push(`Faltou: ${w.missed.map(x => `${esc(x.label)} (${wdShort(x.d)})`).join(', ')}`);
+  return `<div class="tweek">${cells}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 // ---- grupos musculares: estímulos na semana (meta 2x, espaçados) e recuperação ----
 // nível 1 = principais, 2 = secundários, 3 = terciários; rec = dias para recuperar
@@ -4024,7 +4026,7 @@ function gymMusclesEditHtml(day) {
   const dir = MUSCLES.filter(m => mm[m.id] === 1).map(m => m.n), ind = MUSCLES.filter(m => mm[m.id] === 0.5).length;
   return `<details class="more-d" data-keep="gymm" ${keepOpen.has('gymm') ? 'open' : ''} style="margin-top:8px"><summary>${dir.length ? esc(dir.join(', ')) + (ind ? ` (+${ind} indireto${ind > 1 ? 's' : ''})` : '') : 'Músculos treinados'}</summary>
     <div class="mps" style="margin-top:6px">${MUSCLES.map(m => { const w = mm[m.id] || 0; return `<button class="mp edit ${w === 1 ? 'ok' : w ? 'half' : ''}" data-action="gym-m" data-m="${m.id}"><span class="mp-n">${esc(m.n)}</span>${w === 0.5 ? '<span class="mp-v">indireto</span>' : ''}</button>`; }).join('')}</div>
-    <div class="small muted" style="margin-top:4px">Toque para marcar direto, indireto ou não treinado.</div></details>`;
+</details>`;
 }
 // frase do dia: o que fazer hoje considerando a semana
 function trainTodayText(t) {
@@ -4125,7 +4127,7 @@ function renderHome() {
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
     </div>
-    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k')}<div class="gr-s">${moreOpen.macros ? 'esconder macros ▴' : 'ver proteína, carbo e gordura ▾'}</div></div>
+    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k')}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
     ${!moreOpen.macros ? '' : `${carryA.k ? `<div class="small muted" style="margin-top:6px">Meta ajustada pelos dias anteriores: ${carryTxt(carryA)}</div>` : ''}<div class="gr-macros">${['p', 'c', 'g'].map(m => `<div><span>${({p: 'Prot.', c: 'Carbo', g: 'Gord.'})[m]}</span><b>${fmt0(tot[m])}</b><small>agora ${fmt0(shouldPlan[m])} · meta ${fmt0(plan[m])} g</small></div>`).join('')}</div>`}`}
   </section>
 
@@ -4287,7 +4289,7 @@ function evoTiles(start) {
   tile('livre', 'Refeições livres', String(nf), `em 30 dias · limite ${S.settings.freeMax || 2}/semana`);
   const as = [...(S.assess || [])].filter(a => a.data >= start && a.v.cCintura != null).sort((a, b) => a.data.localeCompare(b.data));
   tile('medidas', 'Medidas', as.length ? fmt1(as[as.length - 1].v.cCintura) + ' cm' : '—', as.length ? 'cintura · ' + shortDate(as[as.length - 1].data) : 'sem avaliações', as.map(a => ({x: a.data, y: a.v.cCintura})));
-  return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias. Toque num quadro para ver o gráfico com outros períodos e o histórico.</div>`;
+  return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias.</div>`;
 }
 function renderEvo() {
   const start = rangeStart();
@@ -4454,7 +4456,7 @@ function renderFoods() {
   view.innerHTML = `<section class="card"><h2>Alimentos <span class="sub">valores por 100 g</span></h2>
     <div class="row"><input class="input" id="foods-q" placeholder="Buscar…" value="${esc(foodFilter)}"><button class="btn primary" data-action="new-food">+ Novo</button></div>
     <ul class="search-list" id="foods-list" style="max-height:none"></ul>
-    <div class="small muted" style="margin-top:10px">Fontes: TACO (NEPA/UNICAMP, 4ª ed.), IBGE (POF 2008-09), porções de lanches e produtos de marca vendidos no Oba (tabelas da Open Food Facts, licença ODbL, do site do Pão de Açúcar e de rótulos). Micronutrientes: IBGE (POF 2008-09) e USDA (SR28). Toque num alimento para corrigir os valores.</div></section>`;
+    <div class="small muted" style="margin-top:10px">${SOURCES_TXT}</div></section>`;
   const draw = () => {
     const t = norm(foodFilter.trim());
     const all = allFoods(), w0 = t.split(/\s+/)[0];
@@ -4484,7 +4486,7 @@ document.addEventListener('input', ev => { if (ev.target.id !== 'pg-w') return; 
 document.addEventListener('click', ev => { const sm = ev.target.closest('summary'); if (sm && sm.parentElement) { sm.parentElement.classList.remove('anim'); sm.parentElement.dataset.user = '1'; } }, true);
 function cfgDiet() { return `<button class="btn primary wide prefs-btn" data-action="prefs">Revisar preferências</button>
   <section class="card"><h2>Suplementos</h2>
-    <div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje. Vitaminas e minerais com a dose no nome (ex.: “Vitamina D 2000 UI”) entram na conta dos micronutrientes no dia em que você marca.</div>
+    <div class="small muted" style="margin-bottom:8px">Com a dose no nome (ex.: Vitamina D 2000 UI), conta nos micronutrientes.</div>
     ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}">${pricesOn() ? `<input class="input supp-r" data-supp-r="${i}" inputmode="decimal" value="${suppR()[sp] ? dec(suppR()[sp]) : ''}" placeholder="R$/mês" aria-label="Quanto gasta por mês com ${esc(sp)}">` : ''}<button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
     ${pricesOn() && supps().length ? '<div class="small muted" style="margin-bottom:6px">R$/mês: quanto você gasta por mês com cada um. Entra no custo do mês do plano.</div>' : ''}
     <button class="linkish" data-action="add-supp">+ Suplemento</button></section>`; }
@@ -4498,40 +4500,47 @@ function cfgBody() { const st = S.settings; return cfgBox('body', `
     ${bfMethods().map(m => `<div class="row" style="margin-bottom:6px"><i class="dot" style="background:${bfmColor(m)}"></i><input class="input" data-bfm-name="${m.id}" value="${esc(m.n)}">${bfMethods().length < 2 ? '<span style="width:32px"></span>' : `<button class="x-btn" data-action="del-bfm" data-id="${m.id}" aria-label="Remover método">×</button>`}</div>`).join('')}
     ${bfMethods().length < MAX_BFM ? '<button class="linkish" data-action="add-bfm">+ Método</button>' : ''}</div>
 `); }
-function cfgTrain() { const st = S.settings; return cfgBox('train', `
+function renderTrainPlan() {
+  view.innerHTML = `<section class="card"><h2>Plano de treino</h2>${cfgTrainInner()}</section>`;
+}
+function cfgTrainInner() { const st = S.settings; return `
   <div class="cfg-sec"><h3>Aeróbico</h3><div class="grid2">
     <div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
     <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div></div>
   <div class="cfg-sec"><h3>Divisão de treino</h3>
     <button class="btn soft sm" data-action="tgen" style="margin-bottom:8px">${st.tplan ? 'Gerar de novo por perguntas' : 'Gerar por perguntas'}</button>
-    <div class="small muted" style="margin-bottom:8px">Aparece como “Previsto” no dia. Deixe vazio nos dias de descanso.</div>
+
     <div class="grid2">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="field"><label>${WEEKDAYS[d]}</label><input class="input" data-split="${d}" value="${esc(st.split[d] || '')}" placeholder="descanso"></div>`).join('')}</div>
     <div class="grid2" style="margin-top:10px"><div class="field"><label for="s-start">Vale a partir de</label><input class="input" type="date" id="s-start" value="${st.splitStart || ''}"></div></div>
     <div class="field" style="margin-top:10px"><label for="s-del">Início das semanas de deload (datas separadas por vírgula)</label><textarea class="input" id="s-del" rows="2">${esc((st.deloads || []).map(shortDateFull).join(', '))}</textarea></div>
   </div>
-`); }
+`; }
+// Ajustes em 4 seções, como a Evolução (Gian 23/12), e sem textos de explicação demais
 function renderSettings() {
-  const st = S.settings;
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Ajustes</div><h1>Configurações</h1></div>
-  ${themeCard()}
-  <section class="card"><h2>O que acompanhar</h2>
-    <div class="small muted" style="margin-bottom:8px">O que ficar desligado some das telas. Nada é apagado.</div>
+  const st = S.settings, t = cur.tab;
+  let html = '';
+  if (t === 'aparencia') html = themeCard();
+  else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
-    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>
-  <section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
-  <div class="section-title">Dados</div>
-  <section class="card"><h2>Sua conta</h2>
+    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>`;
+  else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
+  <section class="card"><h2>Onde fica</h2><div class="small where">
+    <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
+    <div><span>Suplementos</span><b>Dieta › Plano</b></div>
+    <div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>
+    <div><span>Balanças e métodos de % de gordura</span><b>Evolução › Medidas</b></div></div></section>`;
+  else html = `<section class="card"><h2>Sua conta</h2>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
     <h3>Arquivo</h3>
-    <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 101 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
-  <div class="small muted" style="margin:0 6px 8px">Plano, metas e preços: Dieta › Plano › Revisar preferências. Suplementos: Dieta › Plano. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
-  <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Micronutrientes: IBGE (POF 2008-09) e USDA (SR28); metas do IOM (EUA). Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 102 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  view.innerHTML = html;
 }
+// Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
+const SOURCES_TXT = 'Fontes: TACO, IBGE, USDA e Open Food Facts.';
 const shortDateFull = s => { const d = parseISO(s); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 function parseBrDate(s) {
   const m = s.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
@@ -4682,7 +4691,7 @@ function cloudSetupSheet(mode) {
   openSheet(`<h2>Salvar na nuvem</h2>
     <div class="seg" role="group" style="margin-bottom:12px"><button class="${mode === 'inv' ? 'on' : ''}" data-action="cl-mode" data-v="inv">Tenho um convite</button><button class="${mode === 'new' ? 'on' : ''}" data-action="cl-mode" data-v="new">Criar a nuvem</button></div>
     ${mode === 'inv' ? `<div class="field"><label for="cl-inv">Código do convite</label><input class="input" id="cl-inv" placeholder="SHAPE1.…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="small muted" style="margin-top:4px">Quem já usa a nuvem gera o código em Ajustes › Sua conta › Convidar alguém.</div>`
+      <div class="small muted" style="margin-top:4px">Quem já usa a nuvem gera o código em Ajustes › Dados › Convidar alguém.</div>`
     : `<div class="small muted" style="margin-bottom:8px">Feito uma vez só, por uma pessoa, no GitHub. Depois os outros entram com um convite.</div>
       <ol class="cloud-steps">
         <li><a href="https://github.com/new?name=shape-dados&visibility=private&description=${desc}" target="_blank" rel="noopener">Crie um repositório privado</a>. Já abre com o nome <b>shape-dados</b> e marcado como privado: é só tocar em <b>Create repository</b>.</li>
@@ -4884,7 +4893,7 @@ function acctSheet() {
     <div class="grid2" style="margin-top:12px"><button class="btn primary" data-action="acct-email" data-v="in">Entrar</button><button class="btn soft" data-action="acct-email" data-v="new">Criar conta</button></div>
     <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button>
     <button class="btn wide" data-action="acct-skip" style="margin:14px 0 4px">Continuar sem login</button>
-    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Sua conta.</div>`);
+    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Dados.</div>`);
 }
 function acctCard() {
   const a = acct();
@@ -4981,10 +4990,10 @@ function toast(msg, undo) {
 document.addEventListener('click', ev => {
   const aBtn = ev.target.closest('#tabs button');
   if (aBtn) {
-    let a = aBtn.dataset.area;
-    // a aba Evolução volta para onde estava (gráficos ou medidas)
-    if (a === 'evo') { const last = localStorage.getItem('diario-evo-last'); if (last && areaOn(last)) a = last; }
-    cur.area = a; localStorage.setItem('diario-area', cur.area); window.scrollTo(0, 0); render(); return;
+    // Gian 23/12: tocar numa aba de baixo sempre abre a primeira seção dela (Evolução abre nos gráficos)
+    const a = aBtn.dataset.area;
+    cur.area = a; if (AREAS[a] && AREAS[a].subs.length) cur.sub[a] = AREAS[a].subs[0][0];
+    localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', 'evo'); window.scrollTo(0, 0); render(); return;
   }
   const sBtn = ev.target.closest('#subtabs button');
   if (sBtn) {
@@ -5084,7 +5093,7 @@ document.addEventListener('click', ev => {
     case 'tour': tourSheet(); break;
     case 'cloud-setup': cloudSetupSheet(); break;
     case 'cl-mode': cloudSetupSheet(el.dataset.v); break;
-    case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Sua conta › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
+    case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Dados › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
     case 'acct-open': acctSheet(); break;
     case 'price-import': S.settings.priceOn = true; S.settings.priceSP = true; S.settings.u = now(); save(); render(); if (sheetCtx && sheetCtx.prefs) prefsSheet(); toast('Preços de São Paulo importados. Os seus continuam valendo por cima.'); break;
@@ -5101,7 +5110,7 @@ document.addEventListener('click', ev => {
     case 'acct-email': acctEmail(el.dataset.v); break;
     case 'acct-reset': acctReset(); break;
     case 'acct-skip': localStorage.setItem('shape-conta-ask', Date.now()); closeSheet(); render(); break;
-    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Sua conta.'); break;
+    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Dados.'); break;
     case 'acct-sync': acctSync().then(res => { toast(res && res.changed ? 'Atualizado com a conta' : 'Tudo salvo na conta'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
     case 'acct-out': setAcct(null); render(); toast('Saiu da conta. Os dados continuam neste aparelho e na conta.'); break;
     case 'cloud-sync': cloudSync().then(res => { toast(res && res.changed ? 'Atualizado com a nuvem' : 'Tudo salvo na nuvem'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
@@ -5469,6 +5478,15 @@ document.addEventListener('click', ev => {
     case 'meta-gen': case 'fix-gen': prefQ = []; if (sheetCtx) sheetCtx.onClose = null; closeSheet(true); planGenSheet(); break;
     case 'meta-no': closeSheet(); break;
     case 'prefs': prefsSheet(); break;
+    case 'carry-info': {
+      const a = carryDelta(date), base = planDayTotal(date), g = dayGoal(date), row = (lab, m, u) => `<tr><td>${lab}</td><td>${fmt0(base[m])}${u}</td><td><b>${fmt0(g[m])}${u}</b></td><td class="muted">${a[m] ? (a[m] > 0 ? '+' : '−') + fmt0(Math.abs(a[m])) : '='}</td></tr>`;
+      openSheet(`<h2>Meta ajustada</h2>
+        <div class="small muted" style="margin-bottom:10px">Com “Equilibrar entre dias” ligado, o que sobrou ou faltou nos dias anteriores entra na meta ${date === todayISO() ? 'de hoje' : 'deste dia'}. Assim a média da semana fica perto do plano.</div>
+        <table class="carry-t"><tr><th></th><th>Plano</th><th>${date === todayISO() ? 'Hoje' : 'Neste dia'}</th><th></th></tr>${row('Calorias', 'k', '')}${row('Proteína', 'p', ' g')}${row('Carbo', 'c', ' g')}${row('Gordura', 'g', ' g')}</table>
+        <div class="small muted" style="margin-top:10px">Para desligar: Plano › Revisar preferências › Equilibrar entre dias.</div>
+        <button class="btn primary wide" style="margin-top:14px" data-action="close-sheet">Entendi</button>`);
+      break;
+    }
     case 'micro-swap': {
       const x = (compCache.micro || [])[+el.dataset.i], o = x && x.sw && x.sw.opts[+el.dataset.j || 0]; if (!o) break;
       const {m, p} = x.sw, c = o.c, before = JSON.stringify(getDay(date));
