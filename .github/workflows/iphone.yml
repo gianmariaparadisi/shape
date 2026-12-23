@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: iphone-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   simulador:
     # Mac com Intel: a fila dos Macs arm64 (macos-26) chegou a passar de 15 min e o GitHub desistiu do teste
