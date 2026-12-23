@@ -1,4 +1,4 @@
-/* Shape: diário de dieta e treino — app de uma página, sem dependências.
+/* Shape Up: diário de dieta e treino — app de uma página, sem dependências.
    Os dados ficam no próprio aparelho (localStorage). Use Ajustes > Exportar para backup. */
 (() => {
 'use strict';
@@ -646,7 +646,7 @@ const TOUR = [
   ['Do seu jeito', 'Escolha as cores e o que acompanhar. Para treinar sem medo, use o dia de mentira em Ajustes › Ajuda.'],
 ];
 function tourSheet() {
-  openSheet(`<h2>O que o Shape faz</h2>
+  openSheet(`<h2>O que o Shape Up faz</h2>
     <div class="tour" id="tour">${TOUR.map(([t, d], i) => `<figure class="tour-s"><img src="tour/${i + 1}.webp" alt="" width="390" height="844" ${i > 1 ? 'loading="lazy"' : ''}><figcaption><b>${t}</b><span>${d}</span></figcaption></figure>`).join('')}</div>
     <div class="tour-dots" id="tour-dots">${TOUR.map((_, i) => `<span class="${i ? '' : 'on'}"></span>`).join('')}</div>
     <div class="row" style="margin-top:8px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div><button class="btn primary" data-action="tour-next">Próximo</button></div>`);
@@ -803,14 +803,14 @@ function demoAsk() {
 }
 function renderWelcome() {
   document.body.classList.add('welcome');
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape Up</h1><div class="muted">${SHAPE_PITCH}</div></div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
   <button class="btn soft wide" data-action="demo" style="margin-top:8px">Testar com dados de mentira</button>
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
     <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
   </section>
-  <section class="card"><h2>Já usa o Shape?</h2>
+  <section class="card"><h2>Já usa o Shape Up?</h2>
     <div class="small muted" style="margin-bottom:10px">Entre na sua conta e seus dados aparecem aqui.</div>
     <button class="btn soft wide" data-action="acct-open" style="margin-bottom:0">Entrar na minha conta</button>
   </section>`;
@@ -949,14 +949,14 @@ const ILL = (() => {
   const row = (y, txt, icon, hl) => `<rect x="44" y="${y}" width="192" height="26" rx="8" class="i-cd${hl ? ' i-hl' : ''}"/>${txt ? `<text x="58" y="${y + 17}" class="i-tx">${txt}</text>` : ln(58, y + 10, 90)}${icon || ''}`;
   const url = 'gianmariaparadisi.github.io';
   const home = sv(96, [0, 1, 2, 3, 4].map(i => `<rect x="${28 + i * 48}" y="20" width="36" height="36" rx="9" class="${i === 2 ? 'i-hl i-cd' : 'i-ln'}"/>`).join('') +
-    `<image href="icon-192.png" x="124" y="20" width="36" height="36" clip-path="inset(0 round 9px)"/><text x="142" y="74" class="i-tx" text-anchor="middle">Shape</text>`);
+    `<image href="icon-192.png" x="124" y="20" width="36" height="36" clip-path="inset(0 round 9px)"/><text x="142" y="74" class="i-tx" text-anchor="middle">Shape Up</text>`);
   return {
     // iPhone (Safari): barra de baixo com o endereço e o ⋯
     iBar: sv(84, ln(16, 12, 150) + ln(16, 25, 110) + `<circle cx="30" cy="58" r="15" class="i-cd"/><path d="M33 52l-6 6 6 6" class="i-st"/><rect x="52" y="43" width="174" height="30" rx="15" class="i-cd"/><text x="139" y="62" class="i-tx i-sm" text-anchor="middle">${url}</text><circle cx="250" cy="58" r="15" class="i-cd i-hl"/>${dots(250, 58)}`),
     iMenu: sv(100, row(10, '', '') + row(40, 'Compartilhar', share(222, 53), true) + row(70, '', '')),
     iSheet: sv(100, row(10, '', '') + row(40, '', '') + row(70, 'Adicionar à Tela de Início', plus(222, 83), true).replace('width="192"', 'width="192"')),
     iAdd: sv(108, `<text x="18" y="24" class="i-tx i-mu">Cancelar</text><rect x="196" y="9" width="70" height="22" rx="11" class="i-cd i-hl"/><text x="231" y="24" class="i-tx i-b" text-anchor="middle">Adicionar</text>
-      <image href="icon-192.png" x="18" y="40" width="30" height="30" clip-path="inset(0 round 7px)"/><text x="58" y="60" class="i-tx">Shape</text>
+      <image href="icon-192.png" x="18" y="40" width="30" height="30" clip-path="inset(0 round 7px)"/><text x="58" y="60" class="i-tx">Shape Up</text>
       <text x="18" y="93" class="i-tx">Abrir como app</text><rect x="224" y="80" width="40" height="22" rx="11" class="i-on"/><circle cx="253" cy="91" r="9" class="i-knob"/>`),
     // Android (Chrome): barra de cima com o ⋮
     aBar: sv(84, `<rect x="16" y="14" width="214" height="30" rx="15" class="i-cd"/><text x="123" y="33" class="i-tx i-sm" text-anchor="middle">${url}</text><circle cx="254" cy="29" r="15" class="i-cd i-hl"/>${dots(254, 29, true)}` + ln(16, 56, 150) + ln(16, 69, 110)),
@@ -974,7 +974,7 @@ const SHAPE_HTTPS = location.origin + location.pathname.replace(/index\.html$/, 
 // iPhone: o esquema x-safari-https abre o Safari em alguns apps (o Instagram costuma bloquear); Android: intent para o Chrome
 const openOut = d => { const host = SHAPE_HTTPS.replace(/^https?:\/\//, ''); return d.ios ? `x-safari-https://${host}` : `intent://${host}#Intent;scheme=https;package=com.android.chrome;end`; };
 function installSteps(d, noBtn) {
-  const last = n => istep(n, 'Abra o <b>Shape</b> pelo ícone novo na tela de início.', ILL.home);
+  const last = n => istep(n, 'Abra o <b>Shape Up</b> pelo ícone novo na tela de início.', ILL.home);
   if (d.inApp) {
     const host = SHAPE_HTTPS.replace(/^https?:\/\//, '');
     const btn = noBtn ? '' : d.ios ? `<a class="btn primary wide" href="x-safari-https://${host}">Abrir no Safari</a>` : `<a class="btn primary wide" href="intent://${host}#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a>`;
@@ -995,17 +995,17 @@ function installSteps(d, noBtn) {
     <div class="ist">${istep(1, 'No Chrome, toque em <b>⋮</b>.', ILL.aBar)}${istep(2, 'Toque em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).', ILL.aMenu)}${istep(3, 'Se o ícone não aparecer: Configurações › Apps › Chrome › Outras permissões › ligue <b>Atalhos na tela inicial</b>.', '')}</div>`;
   if (d.br === 'samsung') return `<div class="ist">${istep(1, 'Toque no menu <b>≡</b> (embaixo, à direita) ou no ícone de instalar na barra do endereço.', '')}${istep(2, 'Toque em <b>Adicionar página a</b> › <b>Tela inicial</b> (ou <b>Instalar</b>).', '')}${last(3)}</div>`;
   if (d.android) return `<div class="ist">${istep(1, 'Toque no menu <b>⋮</b>, em cima à direita.', ILL.aBar)}${istep(2, 'Toque em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).', ILL.aMenu)}${istep(3, 'Confirme em <b>Instalar</b>.', ILL.aDlg)}${last(4)}</div>${d.br !== 'chrome' ? '<p class="small muted">Se não achar a opção, abra o link no <b>Chrome</b>.</p>' : ''}`;
-  if (d.br === 'safari') return `<ol><li>No menu <b>Arquivo</b>, escolha <b>Adicionar ao Dock</b>.</li><li>Abra o Shape pelo Dock.</li></ol>`;
-  return `<ol><li>Na barra do endereço, clique no ícone de <b>instalar</b> (monitor com seta), ou no menu <b>⋮</b> › <b>Transmitir, salvar e compartilhar</b> › <b>Instalar página como app</b>.</li><li>Abra o Shape pela janela que abrir (ou pelo menu de apps).</li></ol>`;
+  if (d.br === 'safari') return `<ol><li>No menu <b>Arquivo</b>, escolha <b>Adicionar ao Dock</b>.</li><li>Abra o Shape Up pelo Dock.</li></ol>`;
+  return `<ol><li>Na barra do endereço, clique no ícone de <b>instalar</b> (monitor com seta), ou no menu <b>⋮</b> › <b>Transmitir, salvar e compartilhar</b> › <b>Instalar página como app</b>.</li><li>Abra o Shape Up pela janela que abrir (ou pelo menu de apps).</li></ol>`;
 }
 function renderInstall() {
   document.body.classList.add('welcome');
   const d = deviceInfo(), one = installEvt && !d.inApp;
-  const head = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape</h1><div class="muted">${SHAPE_PITCH}</div></div>`;
+  const head = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape Up</h1><div class="muted">${SHAPE_PITCH}</div></div>`;
   const stay = `<button class="btn wide big stay" data-action="browser-ok">Continuar no navegador mesmo assim</button>`;
   if (installDone) {
     view.innerHTML = `${head}<section class="card"><h2 style="margin-top:0">Pronto, instalado ✓</h2>
-      <p style="margin:0">O <b>Shape</b> está na sua tela de início. Abra por lá.</p></section>${stay}`;
+      <p style="margin:0">O <b>Shape Up</b> está na sua tela de início. Abra por lá.</p></section>${stay}`;
     return;
   }
   // tela com duas escolhas claras (pedido do Gian): instalar no topo, continuar no navegador no fim; o passo a passo fica recolhido
@@ -1199,7 +1199,7 @@ const vAt = v => { if (v.at) return v.at; const t = /^p([0-9a-z]{8})/.exec(v.id 
 const allPlans = () => [S.plan, ...(S.planVers || [])].sort((a, b) => (a.from || '').localeCompare(b.from || '') || vAt(a) - vAt(b) || String(a.id || '').localeCompare(String(b.id || '')));
 // sugestões (Gian 23/12, cartão 2): seguem a dieta da pessoa, mas não aparecem para menor de 18 nem numa dieta feita
 // para tratar doença. Quem cadastra a própria dieta responde uma vez por versão (guarda só "desligadas", sem o motivo)
-const SQ_MSG = 'Sua dieta foi feita para o seu caso, então o Shape não vai sugerir mudanças nela. Use o diário normalmente. Para trocar um alimento, fale com quem passou a dieta.';
+const SQ_MSG = 'Sua dieta foi feita para o seu caso, então o Shape Up não vai sugerir mudanças nela. Use o diário normalmente. Para trocar um alimento, fale com quem passou a dieta.';
 const isMinor = () => { const g = S.settings.gen || {}; return bornOk(g) && ageOf(g) < 18; };
 function sugState(date) {
   if (isMinor()) return 'off';
@@ -1979,7 +1979,7 @@ async function scanFile(file) {
 const parName = (pid, detail) => { const p = food(pid), d = String(detail || '').trim(); if (!p) return d; return d && !normW(d).startsWith(normW(p.n)) ? `${p.n} ${d}` : d || p.n; };
 /* ---------- código de barras (Gian 22/12) ----------
    Lê pela câmera no próprio celular (BarcodeDetector quando o navegador tem; senão ZXing, Apache 2.0, em ocr/).
-   Procura primeiro na base do Shape (meus e da comunidade, id e<código>); se não tiver, no Open Food Facts
+   Procura primeiro na base do Shape Up (meus e da comunidade, id e<código>); se não tiver, no Open Food Facts
    (base aberta, ODbL), só aquele produto. Ao salvar, entra na base compartilhada: o próximo já acha aqui. */
 const CODE_FMT = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 async function codeReader() {
@@ -2030,7 +2030,7 @@ async function codeTick(s) {
   }
   s.t = setTimeout(() => codeTick(s), 120);
 }
-// já está na base do Shape? (meus, depois os da comunidade)
+// já está na base do Shape Up? (meus, depois os da comunidade)
 function codeFood(code) {
   const mine = Object.values(S.foods).find(f => f.ean === code && !f.del); if (mine) return mine.id;
   const m = BASE['m:e' + code]; return m && !m.hide ? m.id : null;
@@ -2063,7 +2063,7 @@ async function codeFlow(code, pre = {}, cb) {
   for (const k of ['p', 'c', 'g', 'k']) if (base[k] === '' || base[k] == null) delete base[k];
   if (o && o.p != null && o.c != null && o.g != null) {
     newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || (o.u ? 'porção' : ''), ...(o.mi ? {mi: o.mi} : {}),
-      note: 'Do Open Food Facts (base aberta). Confira com a embalagem e salve: fica na base do Shape para todo mundo.'}, cb);
+      note: 'Do Open Food Facts (base aberta). Confira com a embalagem e salve: fica na base do Shape Up para todo mundo.'}, cb);
   } else if (o) newFoodForm({...base, n: o.n || base.n || '', note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
   else newFoodForm({...base, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
 }
@@ -2824,22 +2824,22 @@ const aboutDone = g => g.w > 25 && g.h > 100 && (g.bf > 2 || ageOf(g) > 10);
 const HQ_V = 1, HQ_DAYS = 90;
 const HQ = {
   d: {q: ['Tenho menos de 18 anos', 'Estou grávida, tentando engravidar ou amamentando', 'Tenho ou já tive transtorno alimentar', 'Tenho doença diagnosticada, como diabetes, pressão alta, doença celíaca, do coração, dos rins ou do fígado', 'Uso remédio contínuo para tratar uma doença (anticoncepcional não conta)', 'Fiz cirurgia bariátrica', 'Um profissional já me passou dieta por motivo de saúde'],
-    t: 'Sem plano automático', no: 'O Shape não monta plano nesses casos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.'},
+    t: 'Sem plano automático', no: 'O Shape Up não monta plano nesses casos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.'},
   // treino (Gian 23/12, cartão 4), pelas perguntas do PAR-Q
   t: {q: ['Sinto dor no peito, parado ou fazendo esforço', 'Já desmaiei ou perdi o equilíbrio por tontura', 'Tenho doença do coração, ou um médico já limitou meu exercício', 'Tenho lesão ou dor que o exercício pode piorar', 'Estou grávida'],
-    t: 'Sem treino automático', no: 'O Shape não monta treino nesses casos. Fale com um médico antes de começar ou aumentar o exercício. Você pode registrar o treino que já faz.'}
+    t: 'Sem treino automático', no: 'O Shape Up não monta treino nesses casos. Fale com um médico antes de começar ou aumentar o exercício. Você pode registrar o treino que já faz.'}
 };
 // guarda só a resposta, a data e a versão do texto (nunca qual situação). '' = falta responder (ou faz mais de 90 dias)
 const hqState = k => { const h = (S.settings.hq || {})[k]; if (!h || h.v !== HQ_V) return ''; if (h.a === 'sim') return 'no'; return h.at && daysBetween(h.at, todayISO()) <= HQ_DAYS ? 'ok' : ''; };
 const bornOk = g => /^\d{4}-\d{2}-\d{2}$/.test(g.born || '') && g.born <= todayISO() && ageOf(g) <= 110;
 const bmiOf = g => g.w > 25 && g.h > 100 ? g.w / (g.h / 100) ** 2 : null;
-const MSG_AGE = 'O Shape só monta plano para maiores de 18 anos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.';
+const MSG_AGE = 'O Shape Up só monta plano para maiores de 18 anos. Você pode cadastrar o plano do seu nutricionista e usar o diário normalmente.';
 function genBlock(g, goal = g.goal) {
   if (hqState('d') === 'no') return {k: 'hq', msg: HQ.d.no};
   if (bornOk(g) && ageOf(g) < 18) return {k: 'age', msg: MSG_AGE};
   const b = bmiOf(g);
-  if (b && b < 17) return {k: 'bmi', msg: 'Com o seu peso e a sua altura, o Shape não monta plano. Fale com um nutricionista ou com um médico.'};
-  if (b && goalRate(goal) < 0 && (b < 18.5 || (bornOk(g) && ageOf(g) >= 60 && b <= 22))) return {k: 'loss', msg: 'Com o seu peso e a sua altura, o Shape não monta plano para perder peso. Fale com um nutricionista.'};
+  if (b && b < 17) return {k: 'bmi', msg: 'Com o seu peso e a sua altura, o Shape Up não monta plano. Fale com um nutricionista ou com um médico.'};
+  if (b && goalRate(goal) < 0 && (b < 18.5 || (bornOk(g) && ageOf(g) >= 60 && b <= 22))) return {k: 'loss', msg: 'Com o seu peso e a sua altura, o Shape Up não monta plano para perder peso. Fale com um nutricionista.'};
   return null;
 }
 function hqSheet(k, onOk, ctx = {}) {
@@ -4871,7 +4871,7 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 110 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 111 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -4890,7 +4890,7 @@ function exportData() {
   if (NAT) { NAT.compartilhar(name, JSON.stringify(S, null, 1)).catch(e => toast('Não deu: ' + errTxt(e))); return; }
   const file = new File([blob], name, {type: 'application/json'});
   if (navigator.canShare && navigator.canShare({files: [file]})) {
-    navigator.share({files: [file], title: 'Backup do Shape'}).catch(() => {});
+    navigator.share({files: [file], title: 'Backup do Shape Up'}).catch(() => {});
     return;
   }
   const a = document.createElement('a');
@@ -5022,7 +5022,7 @@ function cloudCard() {
 function cloudSetupSheet(mode) {
   mode = mode || (sheetCtx && sheetCtx.clMode) || 'inv';
   const keep = id => esc(($('#' + id) || {}).value || '');
-  const desc = encodeURIComponent('Backup do app Shape');
+  const desc = encodeURIComponent('Backup do app Shape Up');
   const nm = keep('cl-name'), pw = keep('cl-pass');
   sheetCtx = {clMode: mode};
   openSheet(`<h2>Salvar na nuvem</h2>
@@ -5032,7 +5032,7 @@ function cloudSetupSheet(mode) {
     : `<div class="small muted" style="margin-bottom:8px">Feito uma vez só, por uma pessoa, no GitHub. Depois os outros entram com um convite.</div>
       <ol class="cloud-steps">
         <li><a href="https://github.com/new?name=shape-dados&visibility=private&description=${desc}" target="_blank" rel="noopener">Crie um repositório privado</a>. Já abre com o nome <b>shape-dados</b> e marcado como privado: é só tocar em <b>Create repository</b>.</li>
-        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Shape&description=${desc}&expires_in=none&contents=write" target="_blank" rel="noopener">Crie uma chave de acesso</a>. Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>shape-dados</b>. A permissão <b>Contents</b> já vem em Read and write. Toque em <b>Generate token</b> e copie.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Shape Up%20Up&description=${desc}&expires_in=none&contents=write" target="_blank" rel="noopener">Crie uma chave de acesso</a>. Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>shape-dados</b>. A permissão <b>Contents</b> já vem em Read and write. Toque em <b>Generate token</b> e copie.</li>
       </ol>
       <div class="field"><label for="cl-token">Chave de acesso</label><input class="input" id="cl-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="field" style="margin-top:8px"><label for="cl-repo">Repositório</label><input class="input" id="cl-repo" value="shape-dados" autocapitalize="off" spellcheck="false"></div>`}
