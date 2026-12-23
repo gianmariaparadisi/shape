@@ -12,8 +12,8 @@ targets:
       path: Vizinho/Info.plist
       properties:
         UILaunchScreen: {}
-        NSHealthShareUsageDescription: Teste
-        NSHealthUpdateUsageDescription: Teste
+        NSHealthShareUsageDescription: Usado só no teste automático do Shape Up.
+        NSHealthUpdateUsageDescription: Grava um peso e um treino de mentira para o teste do Shape Up.
     entitlements:
       path: Vizinho/Vizinho.entitlements
       properties: {com.apple.developer.healthkit: true}

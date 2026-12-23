@@ -37,8 +37,9 @@ abrir() {
 tocar() {
   S=$(sim); hora "tocando"; rm -rf "$SAIDA/toques.xcresult"; R=0
   xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
-  sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" || true
-  hora "fim"; grep -E "error:|Test Case|\*\* TEST" "$SAIDA/toques.txt" | cut -c1-400 || true
+  hora "fim (resultado $R)"
+  grep -E "error:|Test Case|TEST " "$SAIDA/toques.txt" | cut -c1-600 || tail -c 3000 "$SAIDA/toques.txt"
+  sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" > /dev/null || true
   return $R
 }
 conferir() {

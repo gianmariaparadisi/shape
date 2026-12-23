@@ -17,6 +17,7 @@ final class Toques: XCTestCase {
     func testSaudeELembretes() throws {
         continueAfterFailure = true
         let vizinho = XCUIApplication(); vizinho.launch()
+        XCTAssertTrue(vizinho.wait(for: .runningForeground, timeout: 30), "o app vizinho fechou sozinho")
         permitirSaude(vizinho)
         XCTAssertTrue(vizinho.staticTexts["gravado"].waitForExistence(timeout: 20), vizinho.debugDescription)
 
