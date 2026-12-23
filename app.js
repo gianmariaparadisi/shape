@@ -69,6 +69,13 @@ function defaultState() {
   };
 }
 let S, carryMemo = {};
+// volta do login do Google: o token vem depois do # no endereço
+const gBack = (() => {
+  if (!/[#&](id_token|error)=/.test(location.hash)) return null;
+  const h = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);
+  return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
+})();
 // primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
 try { S = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultState(); } catch { S = defaultState(); }
@@ -80,7 +87,7 @@ function save() {
   carryMemo = {};
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
-  cloudSoon();
+  cloudSoon(); acctSoon();
 }
 
 const BASE = {};
@@ -426,6 +433,10 @@ function renderWelcome() {
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
     <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
+  </section>
+  <section class="card"><h2>Já usa o Shape?</h2>
+    <div class="small muted" style="margin-bottom:10px">Entre na sua conta e seus dados aparecem aqui.</div>
+    <button class="btn soft wide" data-action="acct-open" style="margin-bottom:0">Entrar na minha conta</button>
   </section>`;
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
@@ -519,6 +530,7 @@ const ICONS = {
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
   evo: '<path d="M4 19.5h16M5 15.5l4.5-4.5 3.5 3.5L19 8.5M15 8.5h4v4"/>',
   ajustes: '<path d="M4 7h9M17 7h3M15 5v4M4 12h3M11 12h9M9 10v4M4 17h11M19 17h1M17 15v4"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 // <details> que continuam abertos quando a tela redesenha
@@ -696,7 +708,9 @@ function renderWizard() {
   else if (k === 'supps') body = `<h2>Suplementos</h2><div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
     ${supps().map((sp, j) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${j}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${j}" aria-label="Remover">×</button></div>`).join('')}
     <button class="linkish" data-action="add-supp">+ Suplemento</button>${nav()}`;
-  else body = `<h2>Tudo pronto</h2><div class="small muted">Comece pela tela Hoje: ela mostra a próxima refeição, a água e o treino do dia. As configurações de cada parte ficam no fim da própria aba, e a aparência (cores, claro ou escuro) em Ajustes.</div>${nav('Começar a usar')}`;
+  else body = `<h2>Tudo pronto</h2><div class="small muted">Comece pela tela Hoje: ela mostra a próxima refeição, a água e o treino do dia. As configurações de cada parte ficam no fim da própria aba, e a aparência (cores, claro ou escuro) em Ajustes.</div>
+    ${acct() ? '' : `<div class="acct-safe" style="margin-top:12px"><b>Quer guardar na nuvem?</b> Entre com Google ou e-mail para não perder nada e usar em outros aparelhos. Também dá para fazer depois, em Ajustes.</div>
+    <button class="btn soft wide" data-action="acct-open">Entrar ou criar conta</button>`}${nav('Começar a usar')}`;
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Passo ${i + 1} de ${steps.length}</div><h1>Vamos configurar</h1><div class="wiz-bar"><span style="width:${(i + 1) / steps.length * 100}%"></span></div></div><section class="card">${body}</section>`;
 }
 // transição entre telas: desliza para o lado da aba (ou do dia) para onde a pessoa foi
@@ -1049,6 +1063,7 @@ function lockBody(on) {
   else if (!on && lockY != null) { Object.assign(b, {position: '', top: '', left: '', right: ''}); scrollTo(0, lockY); lockY = null; }
 }
 function openSheet(html) {
+  if (scan && !html.includes('id="scan"')) stopScan();
   clearTimeout(sheetTimer); $('#sheet').classList.remove('closing'); $('#sheet-backdrop').classList.remove('closing');
   $('#sheet-body').classList.remove('all');
   $('#toast').classList.remove('show');
@@ -1062,6 +1077,7 @@ function openSheet(html) {
   lockBody(true);
 }
 function closeSheet(now) {
+  stopScan();
   const was = sheetCtx; sheetCtx = null;
   if (was && was.dirty) setTimeout(render, 0);
   if ($('#sheet').hidden) return;
@@ -1116,7 +1132,7 @@ function pickFood(title, onPick, opts = {}) {
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
     <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
-    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
+    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button>${opts.meal ? `<button class="linkish" data-action="free-meal" data-meal="${opts.meal}">Refeição livre</button>` : ''}${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
   const q = $('#food-q');
   const draw = () => {
     const t = norm(q.value.trim());
@@ -1196,6 +1212,7 @@ function newFoodForm(prefill = {}, onSaved) {
   const v = k => prefill[k] ?? '';
   openSheet(`<h2>${prefill.id ? 'Editar alimento' : 'Novo alimento'}</h2>
     <div class="field"><label for="nf-n">Nome</label><input class="input" id="nf-n" value="${esc(v('n'))}" placeholder="ex.: Iogurte proteico marca X"></div>
+    ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : prefill.id ? '' : `<button class="btn soft wide" data-action="scan-label" style="margin-top:12px">${icon('scan')} Ler a tabela nutricional com a câmera</button>`}
     <div class="small muted" style="margin:12px 0 6px">Valores por <b>100 g</b> (no rótulo, use a coluna de 100 g ou converta a porção).</div>
     <div class="grid4">
       <div class="field"><label for="nf-p">Proteína</label><input class="input" id="nf-p" inputmode="decimal" value="${v('p')}"></div>
@@ -1210,9 +1227,239 @@ function newFoodForm(prefill = {}, onSaved) {
     <div class="row" style="margin-top:14px">
       ${prefill.id ? `<button class="btn danger" data-action="delete-food" data-id="${esc(prefill.id)}">${BASE[prefill.id] ? 'Restaurar original' : 'Excluir'}</button>` : '<button class="btn" data-action="close-sheet">Cancelar</button>'}
       <div class="spacer"></div><button class="btn primary" data-action="save-food">Salvar</button></div>`);
-  setTimeout(() => $('#nf-n').focus(), 50);
+  if (!prefill.note) setTimeout(() => $('#nf-n').focus(), 50);
 }
 
+/* ---------- ler tabela nutricional pela câmera (no próprio celular, sem internet depois da 1ª vez) ---------- */
+// Gian 22/12: a câmera fica aberta, o app lê várias vezes e vai dizendo "aproxime", "afaste", "desfocado"
+// até achar kcal, carbo, proteína e gordura que batem entre si. Leitor: Tesseract.js (Apache 2.0), arquivos em ocr/.
+// lê o texto de uma tabela nutricional brasileira: formato novo (RDC 429/2020: colunas 100 g, porção, %VD) ou antigo (só por porção).
+// O leitor erra de jeitos conhecidos: some a vírgula ("3,0" vira "30"), o "g" colado vira 9 ou 0 ("19 g" vira "199"),
+// "(g)" vira "(9)". Cada número vira algumas leituras possíveis, e fica a combinação em que as colunas e as contas batem.
+function parseLabel(txt) {
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[|\[\]{}—–]/g, ' ').replace(/\(\s*[9q]\s*\)/g, '(g)').replace(/(\d)\s*[.,]\s*(\d)/g, '$1,$2')
+    .replace(/(\d,?)o\b/g, '$10').replace(/\bo(?=,?\d)/g, '0').replace(/\s+/g, ' ').trim();
+  const lines = String(txt || '').split(/\n+/).map(norm).filter(Boolean), all = lines.join(' \n ');
+  const r = {};
+  for (const l of lines) { const m = /porc(?:ao|oes)?\b[^0-9\n]{0,24}?(\d+(?:,\d+)?)\s*(?:9(?=\s*g\b)\s*)?(g|ml|9)\b/.exec(l); if (m && !/embalagem/.test(l.slice(0, m.index + 14))) { r.u = num(m[1]); r.ml = m[2] === 'ml'; break; } }
+  // formato novo: coluna de 100 g, ou unidade entre parênteses no nome da linha ("Proteínas (g)")
+  const fresh = /\b100\s*(g|ml|9)\b/.test(all.replace(/porc[^\n]*/g, '')) || /(?:proteinas?|carboidratos?[a-z ]*|valor energetico) \((?:g|kcal)\)/.test(all), u = r.u;
+  r.per100 = fresh;
+  // números depois do rótulo (sem %VD nem kJ), como texto
+  const toks = (l, from) => {
+    let s = ' ' + l.slice(from).replace(/\(\s*(g|mg|kcal|kj)\s*\)/g, ' ');
+    s = s.replace(/(\d+(?:,\d+)?)\s*kj\b/g, ' ').replace(/=/g, ' ').replace(/(\d+(?:,\d+)?)\s*%/g, ' ');
+    return [...s.matchAll(/(?:^|[^\d,])(\d+(?:,\d+)?)(?![\d,])/g)].map(m => m[1]);
+  };
+  const cands = (t, unitGlued) => {
+    // rótulo usa no máximo 1 casa decimal: "4,49" é quase certo "4,4 g" com o g lido como 9
+    const two = /,\d\d/.test(t), v = num(t), out = [{v, pen: two ? 1 : 0}];
+    if (unitGlued && /[90]$/.test(t) && t.replace(',', '').length >= 2) {
+      const t2 = t.slice(0, -1).replace(/,$/, ''), w = num(t2);
+      if (w != null) { out.push({v: w, pen: two ? 0 : .5}); if (!t2.includes(',') && t2.length >= 2) out.push({v: w / 10, pen: 1.2}); } // "1,2 g" lido "129"
+    }
+    if (!t.includes(',') && t.length >= 2) out.push({v: v / 10, pen: unitGlued ? 1 : .7});
+    return out;
+  };
+  const rows = [['k', /valor energ\w*|energia\b|calorias?\b/], ['c', /carboidratos?(?: totais)?|hidratos de carbono/], ['p', /proteinas?/],
+    ['g', /gorduras? tota\w*|gorduras?\b(?! (?:saturad|trans|mono|poli|insat))|lipidios/]];
+  const opts = {};
+  for (const l of lines) for (const [k, re] of rows) {
+    if (opts[k]) continue;
+    if (k === 'g' && /saturad|trans\b|monoinsat|poliinsat/.test(l)) continue;
+    if (k === 'k' && /\bkj\b/.test(l) && !/kcal/.test(l)) continue;
+    const m = re.exec(l); if (!m) continue;
+    const t = toks(l, m.index + m[0].length); if (!t.length) continue;
+    const glued = !fresh && k !== 'k', list = [];
+    const add = (v, pen) => { if (v == null || !isFinite(v) || v < 0 || v > (k === 'k' ? 905 : 100)) return; v = Math.round(v * 10) / 10; const o = list.find(x => x.v === v); if (o) o.pen = Math.min(o.pen, pen); else list.push({v, pen}); };
+    if (fresh && u) {
+      // 100 g na 1ª coluna e porção na 2ª: as duas têm que concordar (porção = 100 g × porção / 100)
+      const c1 = cands(t[0], false).filter(x => k !== 'k' || x.pen === 0), c2 = t[1] ? cands(t[1], false).filter(x => k !== 'k' || x.pen === 0) : [];
+      for (const a of c1) { let best = c2.length ? 2.5 : 1.5; for (const b of c2) if (Math.abs(b.v - a.v * u / 100) <= Math.max(.15, b.v * .1)) best = Math.min(best, b.pen); add(a.v, a.pen + best); }
+      for (const b of c2) add(b.v * 100 / u, b.pen + 1.4);
+    } else if (fresh) for (const a of cands(t[0], false)) add(a.v, a.pen + .4);
+    else if (u) for (const a of cands(t[0], glued)) add(a.v * 100 / u, a.pen);
+    else for (const a of cands(t[0], glued)) add(a.v, a.pen + .4);
+    opts[k] = list.sort((a, b) => a.pen - b.pen).slice(0, 4);
+  }
+  // escolhe a combinação: menor penalidade, com kcal perto de 4p + 4c + 9g
+  const ks = ['k', 'p', 'c', 'g'].filter(k => opts[k]);
+  let best = null;
+  const walk = (i, cur, pen) => {
+    if (i === ks.length) {
+      const v = {...cur}, full = ks.length === 4, fit = full && labelFits(v);
+      const score = pen + (full && !fit ? 5 : 0) + (full ? 4 * Math.abs(v.k - 4 * v.p - 4 * v.c - 9 * v.g) / Math.max(v.k, 1) : 0);
+      if (!best || score < best.score) best = {score, v, fit};
+      return;
+    }
+    for (const o of opts[ks[i]]) walk(i + 1, {...cur, [ks[i]]: o.v}, pen + o.pen);
+  };
+  walk(0, {}, 0);
+  if (best) Object.assign(r, best.v);
+  if (!fresh && !u) for (const k of ['k', 'p', 'c', 'g']) if (r[k] != null) { r[k + 'Por'] = r[k]; delete r[k]; }
+  r.ok = !!best && best.fit && best.score <= 4;
+  return r;
+}
+// as contas batem? kcal perto de 4p + 4c + 9g (fibras e polióis deixam um pouco abaixo) e nada impossível em 100 g
+function labelFits(r) {
+  if (r.p + r.c + r.g > 101 || r.k > 905) return false;
+  const e = 4 * r.p + 4 * r.c + 9 * r.g;
+  return Math.abs(r.k - e) <= Math.max(18, r.k * 0.12);
+}
+// apaga as linhas da tabela (bordas e divisórias) antes de ler: com elas o leitor junta tudo numa linha só.
+// "Escuro" = bem mais escuro que a vizinhança (limiar local, aguenta sombra); linha = trecho escuro e comprido.
+function cleanTable(src) {
+  const W = src.width, H = src.height, d = src.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data, W1 = W + 1;
+  const g = new Uint8ClampedArray(W * H), I = new Float64Array(W1 * (H + 1)), dark = new Uint8Array(W * H), mask = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) g[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
+  for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += g[y * W + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; } }
+  const r = Math.max(8, Math.round(Math.min(W, H) / 16));
+  const mean = (x, y) => { const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+    return (I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0]) / ((x1 - x0) * (y1 - y0)); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y * W + x] < mean(x, y) * 0.82) dark[y * W + x] = 1;
+  const minH = Math.max(40, W * 0.07), minV = Math.max(40, H * 0.07);
+  for (let y = 0; y < H; y++) { let s0 = -1; for (let x = 0; x <= W; x++) { const on = x < W && dark[y * W + x]; if (on && s0 < 0) s0 = x; if (!on && s0 >= 0) { if (x - s0 >= minH) for (let k = s0; k < x; k++) mask[y * W + k] = 1; s0 = -1; } } }
+  for (let x = 0; x < W; x++) { let s0 = -1; for (let y = 0; y <= H; y++) { const on = y < H && dark[y * W + x]; if (on && s0 < 0) s0 = y; if (!on && s0 >= 0) { if (y - s0 >= minV) for (let k = s0; k < y; k++) mask[k * W + x] = 1; s0 = -1; } } }
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const o = out.getContext('2d'), oi = o.createImageData(W, H), od = oi.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; let m = mask[i];
+    if (!m) for (let dy = -1; dy <= 1 && !m; dy++) for (let dx = -1; dx <= 1 && !m; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W && mask[yy * W + xx]) m = 1; }
+    const v = m ? Math.min(255, mean(x, y) * 1.05) : g[i]; od[i * 4] = od[i * 4 + 1] = od[i * 4 + 2] = v; od[i * 4 + 3] = 255;
+  }
+  o.putImageData(oi, 0, 0); return out;
+}
+
+let scan = null;
+const loadJs = src => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => bad(new Error('não carregou ' + src)); document.head.appendChild(el); });
+async function ocrWorker(onProg) {
+  await loadJs('ocr/tesseract.min.js');
+  const base = new URL('ocr/', location.href).href;
+  const w = await Tesseract.createWorker('por', 1, {workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false,
+    logger: m => onProg && onProg(m)});
+  await w.setParameters({tessedit_pageseg_mode: '6', preserve_interword_spaces: '1'});
+  return w;
+}
+function stopScan() {
+  if (!scan) return;
+  const s = scan; scan = null; s.alive = false; clearTimeout(s.t);
+  if (s.stream) s.stream.getTracks().forEach(t => t.stop());
+  if (s.worker) s.worker.then(w => w && w.terminate()).catch(() => {});
+}
+// une as leituras: cada campo fica com o valor que mais apareceu; para quando as contas batem
+function scanMerge(acc, r) {
+  for (const k of ['k', 'p', 'c', 'g', 'u']) if (r[k] != null) { const m = acc[k] ||= {}; m[r[k]] = (m[r[k]] || 0) + 1; }
+  if (r.ml) acc.ml = true;
+  const best = k => { const m = acc[k]; if (!m) return null; return +Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; };
+  const v = {k: best('k'), p: best('p'), c: best('c'), g: best('g'), u: best('u'), ml: !!acc.ml};
+  // se a mais votada não fecha, tenta a leitura inteira desta vez (que fechou sozinha)
+  const full = ['k', 'p', 'c', 'g'].every(k => v[k] != null);
+  if (full && !labelFits(v) && r.ok) Object.assign(v, {k: r.k, p: r.p, c: r.c, g: r.g});
+  v.ok = full && labelFits(v);
+  // câmera: só dá por lido quando duas leituras chegam nos mesmos números e as contas batem
+  if (r.ok) { const key = [r.k, r.p, r.c, r.g].join('|'), cb = acc.combo ||= {}; cb[key] = (cb[key] || 0) + 1; if (cb[key] >= 2) Object.assign(v, {k: r.k, p: r.p, c: r.c, g: r.g, ok: true, sure: true}); }
+  v.n = (acc.n = (acc.n || 0) + 1);
+  return v;
+}
+// nitidez (variância do laplaciano) e luz de um recorte pequeno
+function frameQuality(cv) {
+  const w = 240, h = Math.round(cv.height * w / cv.width), t = document.createElement('canvas'); t.width = w; t.height = h;
+  const x = t.getContext('2d', {willReadFrequently: true}); x.drawImage(cv, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+  let sum = 0; for (let i = 0; i < w * h; i++) { g[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114; sum += g[i]; }
+  let m = 0, m2 = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) { const l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]; m += l; m2 += l * l; n++; }
+  return {bright: sum / (w * h), sharp: m2 / n - (m / n) ** 2};
+}
+function scanChips(v) {
+  const it = (k, l, f) => `<span class="scan-c ${v && v[k] != null ? 'on' : ''}">${l}${v && v[k] != null ? ' ' + f(v[k]) : ''}</span>`;
+  return it('k', 'kcal', x => fmt0(x)) + it('c', 'Carbo', x => dec(x) + ' g') + it('p', 'Proteína', x => dec(x) + ' g') + it('g', 'Gordura', x => dec(x) + ' g') + it('u', 'Porção', x => fmt0(x) + (v.ml ? ' ml' : ' g'));
+}
+// abre a câmera; ao entender, volta para o formulário do alimento com os números (por 100 g) para conferir
+function scanLabel(prefill, onSaved) {
+  stopScan();
+  openSheet(`<h2>Ler tabela nutricional</h2>
+    <div class="scan" id="scan"><video id="scan-v" playsinline muted autoplay></video><div class="scan-box"></div><div class="scan-tip" id="scan-tip">Abrindo a câmera…</div></div>
+    <div class="scan-got" id="scan-got">${scanChips(null)}</div>
+    <div class="small muted" id="scan-load" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-action="scan-back">Voltar</button><div class="spacer"></div>
+      <label class="btn soft">Escolher foto<input type="file" accept="image/*" id="scan-file" hidden></label></div>`);
+  const s = scan = {alive: true, acc: {}, prefill, onSaved, last: null};
+  const tip = t => { const el = $('#scan-tip'); if (el && s.alive) el.textContent = t; };
+  s.worker = ocrWorker(m => { const el = $('#scan-load'); if (!el || !s.alive) return; el.textContent = m.status === 'recognizing text' ? '' : m.progress < 1 && /load/.test(m.status) ? 'Preparando o leitor (só na primeira vez)…' : ''; }).catch(e => { tip('Não consegui abrir o leitor'); console.warn(e); return null; });
+  const v = $('#scan-v');
+  if (!navigator.mediaDevices?.getUserMedia) { tip('Sem câmera aqui: use Escolher foto'); return; }
+  navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}).then(st => {
+    if (!s.alive) { st.getTracks().forEach(t => t.stop()); return; }
+    s.stream = st; v.srcObject = st; v.play().catch(() => {});
+    tip('Enquadre a tabela no retângulo'); s.t = setTimeout(() => scanTick(s), 700);
+  }).catch(() => tip('Sem acesso à câmera: use Escolher foto'));
+}
+// recorta do vídeo o que aparece dentro do retângulo (o vídeo é cortado para cobrir a caixa)
+function scanGrab(s) {
+  const v = $('#scan-v'), box = $('.scan-box'), wrap = $('#scan'); if (!v || !box || !v.videoWidth) return null;
+  const W = wrap.clientWidth, H = wrap.clientHeight, vw = v.videoWidth, vh = v.videoHeight, k = Math.max(W / vw, H / vh);
+  const ox = (W - vw * k) / 2, oy = (H - vh * k) / 2, b = box.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  const sx = Math.max(0, (b.left - wr.left - ox) / k), sy = Math.max(0, (b.top - wr.top - oy) / k);
+  const sw = Math.min(vw - sx, b.width / k), sh = Math.min(vh - sy, b.height / k);
+  const out = Math.min(1600, sw) / sw, cv = document.createElement('canvas'); cv.width = Math.round(sw * out); cv.height = Math.round(sh * out);
+  cv.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  return cv;
+}
+function lineHeights(data) {
+  const hs = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) if (l.confidence > 40 && l.text.trim().length > 2) hs.push(l.bbox.y1 - l.bbox.y0);
+  hs.sort((a, b) => a - b); return {n: hs.length, med: hs.length ? hs[hs.length >> 1] : 0};
+}
+async function scanTick(s) {
+  if (!s.alive) return;
+  const again = ms => { if (s.alive) s.t = setTimeout(() => scanTick(s), ms); };
+  const w = await s.worker; if (!s.alive) return;
+  if (!w) return;
+  const cv = scanGrab(s); if (!cv) return again(400);
+  const q = frameQuality(cv), tip = t => { const el = $('#scan-tip'); if (el && s.alive) el.textContent = t; };
+  if (q.bright < 55) { tip('Mais luz'); return again(600); }
+  let data;
+  try { data = (await w.recognize(cleanTable(cv), {}, {text: true, blocks: true})).data; } catch (e) { console.warn(e); return again(800); }
+  if (!s.alive) return;
+  const r = parseLabel(data.text), v = scanMerge(s.acc, r), lh = lineHeights(data), rel = lh.med / cv.height;
+  s.last = v; const got = $('#scan-got'); if (got) got.innerHTML = scanChips(v);
+  if (v.sure) { tip('Entendi ✓'); $('#scan')?.classList.add('done'); setTimeout(() => scanDone(s, v), 650); return; }
+  const found = ['k', 'p', 'c', 'g'].filter(k => r[k] != null || r[k + 'Por'] != null).length;
+  tip(r.kPor != null && !r.u && lh.n >= 3 ? 'Mostre também a linha da porção (ex.: Porção de 30 g)'
+    : r.ok ? 'Segure parado…'
+    : lh.n < 3 ? (q.sharp < 25 ? 'Está desfocado: afaste um pouco e segure firme' : 'Aponte para a tabela nutricional')
+    : rel < 0.028 ? 'Aproxime'
+    : data.confidence < 55 && q.sharp < 40 ? 'Está desfocado: segure firme'
+    : rel > 0.11 || (found && found < 4 && lh.n < 6) ? 'Afaste um pouco: a tabela inteira no retângulo'
+    : !found ? 'Enquadre a tabela no retângulo' : 'Segure parado…');
+  again(150);
+}
+function scanDone(s, v) {
+  if (!s.alive) return;
+  const pre = s.prefill || {}, cb = s.onSaved; stopScan();
+  newFoodForm({...pre, p: v.p ?? '', c: v.c ?? '', g: v.g ?? '', k: v.k ?? '', u: pre.u || v.u || '', un: pre.un || (v.u ? 'porção' : ''),
+    note: v.ok ? `Lido da tabela${v.ml ? ' (por 100 ml)' : ''}. Confira os números antes de salvar.` : 'Li só uma parte, e as contas não fecharam: confira cada número com a embalagem antes de salvar.'}, cb);
+}
+// foto da galeria: uma leitura só, com a imagem inteira
+async function scanFile(file) {
+  const s = scan; if (!s || !file) return;
+  const tip = t => { const el = $('#scan-tip'); if (el) el.textContent = t; };
+  tip('Lendo a foto…');
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const w = await s.worker; if (!w || !s.alive) return;
+    s.busyFile = true; clearTimeout(s.t);
+    const r = parseLabel((await w.recognize(cleanTable(cv))).data.text), v = scanMerge({}, r);
+    const got = $('#scan-got'); if (got) got.innerHTML = scanChips(v);
+    if (['k', 'p', 'c', 'g'].filter(x => v[x] != null).length >= 3) return scanDone(s, v);
+    tip('Não consegui ler essa foto: tente outra, mais de perto'); s.t = setTimeout(() => scanTick(s), 1500);
+  } catch (e) { console.warn(e); tip('Não consegui abrir essa foto'); }
+}
+
+const foodFormVals = () => { const g = id => $('#' + id)?.value ?? ''; return {n: g('nf-n'), p: g('nf-p'), c: g('nf-c'), g: g('nf-g'), k: g('nf-k'), u: g('nf-u'), un: g('nf-un')}; };
 function saveFoodFromForm() {
   const n = $('#nf-n').value.trim();
   const p = num($('#nf-p').value) ?? 0, c = num($('#nf-c').value) ?? 0, g = num($('#nf-g').value) ?? 0;
@@ -2797,6 +3044,7 @@ function renderHome() {
   const nPend = pendingFree().length;
   if (mod('diet') && nPend) remind.push(['soft', `${nPend} ${nPend === 1 ? 'refeição livre' : 'refeições livres'} com macros pendentes`]);
   const water = day.water || 0, wGoal = S.settings.water || 3000;
+  if ((acct() || {}).out) remind.push(['warn', 'Entre de novo na sua conta para continuar salvando nela', 'acct-open', '', '', 'Entrar']);
 
   // o que o plano previa até agora = refeições cujo horário já chegou
   const cut0 = startCut(t), day0 = getDay(t);
@@ -2817,6 +3065,7 @@ function renderHome() {
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>
+  ${acctAskCard()}
 
   <section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
@@ -3228,8 +3477,9 @@ function renderSettings() {
     <div class="row wrap"><button class="btn primary" data-action="export">Exportar dados</button>
     <label class="btn">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="paste-import" style="margin-top:6px">Colar dados copiados do app antigo</button>
-    ${cloudCard()}
-    <div class="small muted" style="margin-top:10px">Versão 86 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    ${acctCard()}
+    ${cloud() ? cloudCard() : ''}
+    <div class="small muted" style="margin-top:10px">Versão 87 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 20px">Plano, metas e suplementos: Dieta › Plano › Configurações. Divisão de treino e aeróbico: Treino › Configurações. Balanças: Medidas › Configurações.</div>`;
 }
@@ -3368,7 +3618,7 @@ const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m <
 const inviteCode = c => INV_PRE + b64e(JSON.stringify({r: c.repo, t: c.token})).replace(/=+$/, '');
 function cloudCard() {
   const c = cloud();
-  return `<h3>Nuvem</h3>${c ? `<div class="small">Salvando sozinho como <b>${esc(c.name)}</b>, trancado com a sua senha.${c.last ? ' Última vez ' + agoTxt(c.last) + '.' : ''}</div>
+  return `<h3>Nuvem do GitHub</h3>${c ? `<div class="small">Salvando sozinho como <b>${esc(c.name)}</b>, trancado com a sua senha.${c.last ? ' Última vez ' + agoTxt(c.last) + '.' : ''}</div>
     ${c.err ? `<div class="small" style="color:var(--bad)">Não consegui sincronizar: ${esc(c.err)}.</div>` : ''}
     <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn soft sm" data-action="cloud-sync">Sincronizar agora</button><button class="btn soft sm" data-action="cloud-invite">Convidar alguém</button><button class="btn sm" data-action="cloud-off">Desconectar</button></div>`
   : `<div class="small muted">Guarde uma cópia na nuvem: sincroniza sozinho entre os seus aparelhos e guarda todas as versões. Cada pessoa tem o próprio espaço, com senha.</div>
@@ -3426,6 +3676,179 @@ async function cloudConnect() {
     toast('Não deu: ' + errTxt(e));
   }
 }
+
+/* ---------- conta (Firebase): entrar com Google, com e-mail e senha, ou seguir sem login ----------
+   Sem SDK: login pela API REST do Firebase Auth e dados no Firestore (REST). Cada pessoa só lê e grava
+   users/<uid>/parts/<parte> (regra no console do Firebase). Partes: 'base' (tudo menos os dias) e 'd-AAAA-MM'
+   (os dias de um mês). Junta por dia como o backup: vale o mais novo. O login fica só neste aparelho, fora do backup.
+   Quem já usava sem conta não perde nada: ao entrar, o que está no aparelho sobe para a conta. */
+const FB = {key: 'AIzaSyDdpP1GSOsFTFbnJ-mKTtVCpWaN5VnSemM', project: 'shape-app-60c03', google: '842161832326-kvd1h8o5503g0bpf1532iche1sp45djf.apps.googleusercontent.com'};
+const FB_REDIR = location.hostname === 'gianmariaparadisi.github.io' ? 'https://gianmariaparadisi.github.io/shape/' : location.origin + location.pathname;
+function acct() { try { return JSON.parse(localStorage.getItem('shape-conta')) || null; } catch { return null; } }
+function setAcct(a) { a ? localStorage.setItem('shape-conta', JSON.stringify(a)) : localStorage.removeItem('shape-conta'); }
+const FB_ERR = {EMAIL_EXISTS: 'esse e-mail já tem conta. Toque em Entrar', EMAIL_NOT_FOUND: 'e-mail ou senha errados', INVALID_PASSWORD: 'e-mail ou senha errados',
+  INVALID_LOGIN_CREDENTIALS: 'e-mail ou senha errados', INVALID_EMAIL: 'e-mail inválido', MISSING_PASSWORD: 'escreva a senha', WEAK_PASSWORD: 'senha com 6 caracteres ou mais',
+  TOO_MANY_ATTEMPTS_TRY_LATER: 'muitas tentativas. Espere alguns minutos', USER_DISABLED: 'essa conta foi desativada', TOKEN_EXPIRED: 'entre de novo na sua conta',
+  INVALID_REFRESH_TOKEN: 'entre de novo na sua conta', USER_NOT_FOUND: 'entre de novo na sua conta', INVALID_ID_TOKEN: 'entre de novo na sua conta',
+  OPERATION_NOT_ALLOWED: 'esse jeito de entrar não está ligado', INVALID_IDP_RESPONSE: 'o Google não confirmou o login. Tente de novo'};
+async function fbPost(url, body, form) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json', 'X-Firebase-Locale': 'pt-BR'}, body: form ? body : JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const code = ((j.error && j.error.message) || '').split(/[ :]/)[0]; const e = new Error(FB_ERR[code] || 'erro ' + r.status + (code ? ' (' + code + ')' : '')); e.code = code; throw e; }
+  return j;
+}
+const fbAuth = (op, body) => fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${FB.key}`, {...body, returnSecureToken: true});
+function acctIn(j, how) {
+  const a = {uid: j.localId, email: j.email || '', name: j.displayName || j.fullName || '', how, id: j.idToken, rt: j.refreshToken, exp: Date.now() + ((+j.expiresIn || 3600) - 120) * 1000};
+  setAcct(a); return a;
+}
+// o passe do login vale 1 h: renova sozinho com o refresh token
+async function fbToken(force) {
+  const a = acct(); if (!a) throw new Error('sem conta');
+  if (!force && a.id && a.exp > Date.now()) return a.id;
+  try {
+    const j = await fbPost(`https://securetoken.googleapis.com/v1/token?key=${FB.key}`, 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.rt), true);
+    const b = acct() || a; Object.assign(b, {id: j.id_token, rt: j.refresh_token, exp: Date.now() + ((+j.expires_in || 3600) - 120) * 1000, out: 0}); setAcct(b); return b.id;
+  } catch (e) { if (/TOKEN|REFRESH|USER_/.test(e.code || '')) { const b = acct(); if (b) { b.out = 1; setAcct(b); } } throw e; }
+}
+const FS_DOCS = `projects/${FB.project}/databases/(default)/documents`;
+async function fsReq(path, opt = {}, retry) {
+  const tok = await fbToken();
+  const r = await fetch(`https://firestore.googleapis.com/v1/${FS_DOCS}${path}`, {method: opt.method || 'GET', cache: 'no-store',
+    headers: {Authorization: 'Bearer ' + tok, ...(opt.body ? {'Content-Type': 'application/json'} : {})}, body: opt.body ? JSON.stringify(opt.body) : undefined});
+  if (r.status === 401 && !retry) { await fbToken(true); return fsReq(path, opt, true); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(r.status === 403 ? 'a conta não tem permissão' : r.status === 429 ? 'muitos acessos hoje, tento mais tarde' : 'erro ' + r.status); e.status = r.status; e.fs = j.error && j.error.status; throw e; }
+  return j;
+}
+// lê todas as partes da conta: {parte: {json, t (hora da última gravação)}}
+async function acctGet(a) {
+  const out = {}; let pg = '';
+  do {
+    const j = await fsReq(`/users/${a.uid}/parts?pageSize=300${pg ? '&pageToken=' + encodeURIComponent(pg) : ''}`);
+    for (const d of j.documents || []) out[d.name.split('/').pop()] = {json: (d.fields && d.fields.json && d.fields.json.stringValue) || '', t: d.updateTime};
+    pg = j.nextPageToken || '';
+  } while (pg);
+  return out;
+}
+// divide os dados do aparelho: base (tudo menos os dias) e um pedaço por mês
+function acctParts() {
+  const {days, ...rest} = S, parts = {base: JSON.stringify(rest)}, by = {};
+  for (const d of Object.keys(days || {}).sort()) (by['d-' + d.slice(0, 7)] ||= {})[d] = days[d];
+  for (const [k, v] of Object.entries(by)) parts[k] = JSON.stringify(v);
+  return parts;
+}
+var acctBusy = null, acctTimer = null;
+// busca a conta, junta com o aparelho e grava só as partes que mudaram. Se outro aparelho gravou no meio, tenta de novo.
+function acctSync(opt = {}) {
+  const a = acct(); if (!a || a.out) return Promise.resolve(null);
+  if (acctBusy) return acctBusy.then(() => opt.again ? null : acctSync({...opt, again: true}));
+  clearTimeout(acctTimer); acctTimer = null;
+  acctBusy = (async () => {
+    for (let tries = 0; tries < 3; tries++) {
+      const rem = await acctGet(a);
+      let inc = null; const days = {};
+      if (rem.base) { try { inc = JSON.parse(rem.base.json); } catch {} }
+      for (const [k, p] of Object.entries(rem)) if (k.startsWith('d-')) { try { Object.assign(days, JSON.parse(p.json)); } catch {} }
+      const had = !!inc || Object.keys(days).length > 0, before = JSON.stringify(S);
+      if (had) mergeData({...(inc || {}), days}, !!opt.prefer);
+      const changed = JSON.stringify(S) !== before;
+      if (changed) { save(); clearTimeout(acctTimer); acctTimer = null; if (!document.getElementById('guide')) render(); }
+      // aparelho ainda na tela de boas-vindas: só traz da conta, não grava nada
+      if (!S.settings.owner) return {changed, had, pushed: 0};
+      const loc = acctParts(), writes = [];
+      if (loc.base.length > 1000000) throw new Error('dados grandes demais para a conta');
+      for (const [k, json] of Object.entries(loc)) {
+        if (rem[k] && rem[k].json === json) continue;
+        writes.push({update: {name: `${FS_DOCS}/users/${a.uid}/parts/${k}`, fields: {json: {stringValue: json}, u: {integerValue: String(Date.now())}}},
+          currentDocument: rem[k] ? {updateTime: rem[k].t} : {exists: false}});
+      }
+      if (!writes.length) return {changed, had, pushed: 0};
+      try { await fsReq(':commit', {method: 'POST', body: {writes}}); }
+      catch (e) { if (['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED'].includes(e.fs) || e.status === 409) continue; throw e; }
+      return {changed, had, pushed: writes.length};
+    }
+    throw new Error('outro aparelho está salvando, tente de novo');
+  })().then(res => { const b = acct(); if (b) { b.last = Date.now(); b.err = ''; setAcct(b); } return res; },
+    e => { const b = acct(); if (b) { b.err = errTxt(e); setAcct(b); } throw e; })
+    .finally(() => { acctBusy = null; });
+  return acctBusy;
+}
+// depois de mexer em algo, grava em alguns segundos (junta várias mudanças numa gravação só)
+function acctSoon() { const a = acct(); if (!a || a.out) return; clearTimeout(acctTimer); acctTimer = setTimeout(() => { acctTimer = null; acctSync().catch(() => {}); }, 6000); }
+// logo depois de entrar: aparelho quase vazio recebe plano e configurações da conta; o resto junta por dia
+async function acctFirst() {
+  const res = await acctSync({prefer: isFresh()});
+  closeSheet(); render();
+  toast(res && res.changed ? 'Pronto: trouxe os seus dados da conta' : !S.settings.owner ? 'Conta nova: toque em Começar para montar o app' : 'Pronto: seus dados estão guardados na sua conta');
+}
+// Google: vai para a tela de login do Google e volta para cá com o id_token no endereço (#id_token=…)
+function googleLogin() {
+  const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem('shape-conta-g', st);
+  const q = new URLSearchParams({client_id: FB.google, redirect_uri: FB_REDIR, response_type: 'id_token', scope: 'openid email profile', nonce: st, state: st, prompt: 'select_account'});
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + q;
+}
+async function googleBack(g) {
+  const st = localStorage.getItem('shape-conta-g'); localStorage.removeItem('shape-conta-g');
+  if (g.err) { if (g.err !== 'access_denied') toast('Não deu para entrar com o Google: ' + g.err); return; }
+  if (!g.tok || (st && g.st !== st)) { toast('O login do Google não conferiu. Tente de novo.'); return; }
+  toast('Entrando…');
+  try {
+    acctIn(await fbAuth('signInWithIdp', {postBody: 'id_token=' + encodeURIComponent(g.tok) + '&providerId=google.com', requestUri: FB_REDIR, returnIdpCredential: true}), 'google');
+    await acctFirst();
+  } catch (e) { render(); toast('Não deu para entrar: ' + errTxt(e)); }
+}
+const acctVal = id => (($('#' + id) || {}).value || '').trim();
+async function acctEmail(mode) {
+  const email = acctVal('ac-email'), pass = ($('#ac-pass') || {}).value || '';
+  if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Escreva o seu e-mail');
+  if (pass.length < 6) return toast('Senha com 6 caracteres ou mais');
+  const btn = $(`[data-action=acct-email][data-v=${mode}]`), lab = btn ? btn.textContent : '';
+  document.querySelectorAll('#sheet button').forEach(b => { b.disabled = true; });
+  if (btn) btn.textContent = mode === 'new' ? 'Criando…' : 'Entrando…';
+  try {
+    acctIn(await fbAuth(mode === 'new' ? 'signUp' : 'signInWithPassword', {email, password: pass}), 'email');
+    if (btn) btn.textContent = 'Salvando seus dados…';
+    await acctFirst();
+  } catch (e) {
+    document.querySelectorAll('#sheet button').forEach(b => { b.disabled = false; }); if (btn) btn.textContent = lab;
+    toast('Não deu: ' + errTxt(e));
+  }
+}
+async function acctReset() {
+  const email = acctVal('ac-email');
+  if (!/^\S+@\S+\.\S+$/.test(email)) { $('#ac-email')?.focus(); return toast('Escreva o seu e-mail e toque de novo em Esqueci a senha'); }
+  try { await fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB.key}`, {requestType: 'PASSWORD_RESET', email}); toast('Mandei um e-mail para criar uma senha nova. Veja também o spam.'); }
+  catch (e) { toast('Não deu: ' + errTxt(e)); }
+}
+const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const hasLocalData = () => !!S.settings.owner && Object.keys(S.days).length > 0;
+function acctSheet() {
+  openSheet(`<h2>Entrar</h2>
+    <div class="acct-safe">${hasLocalData() ? '<b>Seus dados continuam salvos neste aparelho.</b> Ao entrar, eles vão para a sua conta e ficam guardados lá. Nada é apagado.' : 'Entre para guardar seus dados na nuvem e usar o app em outros aparelhos. Se já usa em outro aparelho, seus dados aparecem aqui.'}</div>
+    <button class="btn wide g-btn" data-action="acct-google">${G_LOGO}Continuar com o Google</button>
+    <div class="or"><span>ou com e-mail</span></div>
+    <div class="field"><label for="ac-email">E-mail</label><input class="input" id="ac-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
+    <div class="field" style="margin-top:8px"><label for="ac-pass">Senha</label><input class="input" id="ac-pass" type="password" autocomplete="current-password" enterkeyhint="go"></div>
+    <div class="grid2" style="margin-top:12px"><button class="btn primary" data-action="acct-email" data-v="in">Entrar</button><button class="btn soft" data-action="acct-email" data-v="new">Criar conta</button></div>
+    <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button>
+    <button class="btn wide" data-action="acct-skip" style="margin:14px 0 4px">Continuar sem login</button>
+    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Backup.</div>`);
+}
+function acctCard() {
+  const a = acct();
+  return `<h3>Sua conta</h3>${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
+    ${a.err && !a.out ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}.</div>` : ''}
+    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : '<button class="btn soft sm" data-action="acct-sync">Sincronizar agora</button>'}<button class="btn sm" data-action="acct-out">Sair da conta</button></div>`
+  : `<div class="small muted">Entre com Google ou e-mail para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
+    <button class="btn primary sm" data-action="acct-open" style="margin-top:8px">Entrar ou criar conta</button>`}`;
+}
+// quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
+const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
+const acctAskCard = () => !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
+  <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar com Google ou e-mail, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
+  <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
 /* ---------- toast ---------- */
 let toastTimer;
@@ -3533,6 +3956,14 @@ document.addEventListener('click', ev => {
     case 'cl-mode': cloudSetupSheet(el.dataset.v); break;
     case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Backup › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
+    case 'acct-open': acctSheet(); break;
+    case 'acct-google': googleLogin(); break;
+    case 'acct-email': acctEmail(el.dataset.v); break;
+    case 'acct-reset': acctReset(); break;
+    case 'acct-skip': localStorage.setItem('shape-conta-ask', Date.now()); closeSheet(); render(); break;
+    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Backup.'); break;
+    case 'acct-sync': acctSync().then(res => { toast(res && res.changed ? 'Atualizado com a conta' : 'Tudo salvo na conta'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
+    case 'acct-out': setAcct(null); render(); toast('Saiu da conta. Os dados continuam neste aparelho e na conta.'); break;
     case 'cloud-sync': cloudSync().then(res => { toast(res && res.changed ? 'Atualizado com a nuvem' : 'Tudo salvo na nuvem'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
     case 'cloud-off': setCloud(null); render(); toast('Desconectado. Os dados continuam no aparelho e na nuvem.'); break;
     case 'tour-next': { const tr = $('#tour'); if (!tr) break; const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i >= TOUR.length - 1) closeSheet(); else tr.scrollTo({left: (i + 1) * tr.clientWidth, behavior: 'smooth'}); break; }
@@ -3658,9 +4089,16 @@ document.addEventListener('click', ev => {
       newFoodForm({n: $('#food-q')?.value || ''}, id => { sheetCtx = c; quantityStep(id); });
       break;
     }
+    case 'scan-inline': {
+      const c = sheetCtx;
+      scanLabel({n: $('#food-q')?.value || ''}, id => { sheetCtx = c; quantityStep(id); });
+      break;
+    }
     case 'new-food': sheetCtx = {}; newFoodForm({}, null); break;
     case 'edit-food': { const f = food(el.dataset.id); sheetCtx = {}; newFoodForm({...f}, null); break; }
     case 'save-food': saveFoodFromForm(); break;
+    case 'scan-label': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; for (const k of ['p', 'c', 'g', 'k']) if (pre[k] === '') delete pre[k]; scanLabel(pre, cb); break; }
+    case 'scan-back': { const s = scan, pre = s ? s.prefill : {}, cb = s && s.onSaved; stopScan(); newFoodForm(pre || {}, cb); break; }
     case 'delete-food': {
       const id = el.dataset.id;
       if (BASE[id]) delete S.foods[id]; else S.foods[id] = {id, del: true, u_: now()};
@@ -3920,6 +4358,7 @@ document.addEventListener('keydown', e => {
 // campos que salvam ao sair (peso, gordura, tipo de treino, ajustes)
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.id === 'scan-file') { scanFile(t.files && t.files[0]); t.value = ''; return; }
   if (t.dataset.field) {
     const f = t.dataset.field;
     if (f === 'gymT') { editDay(cur.date, d => { d.gymT = t.value; delete d.gymM; }); render(); return; }
@@ -3963,6 +4402,7 @@ document.addEventListener('change', ev => {
 });
 
 document.addEventListener('visibilitychange', () => { if (!cloud()) return; if (document.visibilityState === 'visible' || cloudTimer) cloudSync().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!acct()) return; if (document.visibilityState === 'visible' || acctTimer) acctSync().catch(() => {}); });
 // volta para hoje quando o app reabre num outro dia
 let lastToday = todayISO();
 document.addEventListener('visibilitychange', () => {
@@ -3991,4 +4431,5 @@ rotatePlans();
 applyTheme();
 render();
 if (cloud()) cloudSync().catch(() => {});
+if (gBack) googleBack(gBack); else if (acct()) acctSync().catch(() => {});
 })();
