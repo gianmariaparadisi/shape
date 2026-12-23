@@ -68,7 +68,8 @@ function defaultState() {
     },
   };
 }
-let S, carryMemo = {};
+// memórias de cálculo: declaradas antes de qualquer save() (na primeira abertura o app salva logo ao carregar)
+let S, carryMemo = {}, fieldMemo = {}, parMemo = null, miMemo = {}, miDayMemo = {};
 // volta do login do Google: o token vem depois do # no endereço
 const gBack = (() => {
   if (!/[#&](id_token|error)=/.test(location.hash)) return null;
@@ -125,7 +126,6 @@ const MI = window.MICRO || {keys: [], f: {}}, MK = MI.keys;
 const MINFO = {fib: ['Fibras', 'g', 3], ca: ['Cálcio', 'mg', 7], fe: ['Ferro', 'mg', 7], mg: ['Magnésio', 'mg', 7], po: ['Potássio', 'mg', 5], zn: ['Zinco', 'mg', 7],
   va: ['Vitamina A', 'µg', 14], vc: ['Vitamina C', 'mg', 5], b12: ['Vitamina B12', 'µg', 14], fol: ['Folato', 'µg', 7], vd: ['Vitamina D', 'µg', 14], na: ['Sódio', 'mg', 3]};
 const MORD = ['fib', 'ca', 'fe', 'mg', 'po', 'zn', 'va', 'vc', 'b12', 'fol', 'vd', 'na'];
-let miMemo = {}, miDayMemo = {};
 function microOf(f) {
   if (!f || !f.id) return null;
   if (f.id in miMemo) return miMemo[f.id];
@@ -200,7 +200,6 @@ const fmtMi = v => v >= 10 ? fmt0(v) : fmt1(v);
 const normW = s => norm(String(s || '')).replace(/[^a-z0-9% ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const PAR_NO = /liofiliz|desidrat|chips|conserva|pelad|cubos|molho|crocante|goiabada|margarina|extrato|polpa|suco|geleia/;
 const isGeneric = f => !!f && String(f.id).startsWith('b:') && !f.fam && !f.taco && !f.ibge;
-let parMemo = null;
 function parIndex() {
   if (parMemo) return parMemo;
   const gen = Object.values(BASE).filter(isGeneric).map(f => ({id: f.id, k: normW(f.n)})).sort((a, b) => b.k.length - a.k.length);
@@ -409,7 +408,6 @@ const dayHasFood = day => Object.values(day.meals || {}).some(a => a.length) || 
 const MAX_SCALES = 4;
 const SCALE_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
 // a do nutricionista (wN) era fixa: agora só aparece se tiver pesagem nela (dados antigos ou da aba Avaliações)
-let fieldMemo = {};
 const hasField = f => fieldMemo[f] ??= Object.values(S.days).some(d => d[f] != null);
 function scaleList() {
   if (!S.settings.scales) S.settings.scales = [{id: 'nutri', n: 'Nutricionista', f: 'wN'}, {id: 'eu', n: 'Minha balança', f: 'w'}];
@@ -4529,7 +4527,7 @@ function renderSettings() {
     <div class="small muted" style="margin-bottom:8px">Uma cópia de tudo num arquivo, para guardar ou levar para outro aparelho.</div>
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    <div class="small muted" style="margin-top:10px">Versão 100 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
+    <div class="small muted" style="margin-top:10px">Versão 101 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios</div>
   </section>
   <div class="small muted" style="margin:0 6px 8px">Plano, metas e preços: Dieta › Plano › Revisar preferências. Suplementos: Dieta › Plano. Divisão de treino e aeróbico: Treino › Configurações. Balanças e métodos de % de gordura: Medidas › Configurações.</div>
   <div class="small muted" style="margin:0 6px 20px">Fontes dos alimentos: TACO (NEPA/UNICAMP), IBGE (POF 2008-09), Open Food Facts (licença ODbL), site do Pão de Açúcar e rótulos de produtos do Oba. Micronutrientes: IBGE (POF 2008-09) e USDA (SR28); metas do IOM (EUA). Preços de SP: sites do Oba Hortifruti e do Pão de Açúcar, ${shortDateFull(PSP.data || '2026-12-22')}.</div>`;
