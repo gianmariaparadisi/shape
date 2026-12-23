@@ -5299,9 +5299,10 @@ async function natRemind() { await NAT.lembretes(natCfg().lemb ? natReminders() 
 function natDayOut(date) {
   const x = S.days[date], out = {}; if (!x) return out;
   const put = (k, tipo, v, min) => { if (v > 0) out[`shape.${date}.${k}`] = [tipo, Math.round(v * 10) / 10, min]; };
-  for (const m of S.settings.meals) {
-    const t = mealTotal({...x, meals: x.meals || {}}, m.id), at = mealTime(m) ?? 720;
-    put(m.id + '.k', 'energia', t.k, at); put(m.id + '.p', 'proteina', t.p, at); put(m.id + '.c', 'carbo', t.c, at); put(m.id + '.g', 'gordura', t.g, at);
+  // pelas refeições do dia, não pelas de agora: quem mudou de plano hoje tem registro numa refeição que já saiu da lista
+  for (const id of new Set([...Object.keys(x.meals || {}), ...Object.keys(x.free || {})])) {
+    const m = S.settings.meals.find(y => y.id === id), t = mealTotal({...x, meals: x.meals || {}}, id), at = (m && mealTime(m)) ?? 720;
+    put(id + '.k', 'energia', t.k, at); put(id + '.p', 'proteina', t.p, at); put(id + '.c', 'carbo', t.c, at); put(id + '.g', 'gordura', t.g, at);
   }
   put('agua', 'agua', x.water, 720);
   const own = srcList().filter(s => s.id !== 'saude'), w = own.find(s => x[s.w] != null), bf = own.find(s => x[s.bf] != null);
