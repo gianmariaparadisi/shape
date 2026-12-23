@@ -16,9 +16,8 @@ escolher o time da conta de desenvolvedor.
 
 ## Falta para enviar à Apple
 
-- Conta no Apple Developer Program. O identificador `app.shape.dieta` pode mudar até o primeiro envio; depois, nunca mais.
+- Conta no Apple Developer Program (sem data) e o nome definitivo do app, que não será Shape. O identificador `app.shape.dieta` pode mudar até o primeiro envio; depois, nunca mais.
 - Firebase: cadastrar um app iOS com esse identificador e ligar o login com Apple (com a chave da Apple, para desfazer a
   autorização ao apagar a conta).
 - Google: criar um cliente OAuth do tipo iOS no mesmo projeto e pôr em `FB.googleIos` no `app.js`. Vazio, o botão não aparece.
 - Política de privacidade com link dentro do app, consentimento para dados de saúde e fontes dos cálculos.
-- `oba.js` e `precos.js` (dados do Oba e do Pão de Açúcar) ainda vão junto.
