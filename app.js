@@ -53,7 +53,7 @@ function defaultState() {
     v: 1,
     foods: {},   // alimentos próprios ou editados (id -> alimento)
     days: {},    // 'AAAA-MM-DD' -> dia
-    plan: {u: 0, meals: {}},  // id da refeição -> [itens], cada item com opções (1ª = prescrita)
+    plan: {u: 0, meals: {}},  // id da refeição -> [itens], cada item com opções (1ª = principal)
     settings: {
       u: 0,
       ppk: 2,
@@ -319,7 +319,7 @@ const allFoods = () => {
 
 // Acerta as gramas das substituições para equivalerem de verdade. Compara pelo macro principal do grupo
 // (proteína, carbo ou gordura; kcal se o grupo for misto), usa a mediana do grupo como referência e mexe
-// só em quem destoa mais de 15%, inclusive a opção prescrita se ela for a diferente.
+// só em quem destoa mais de 15%, inclusive a opção principal se ela for a diferente.
 function normPlanItem(it) {
   const os = it.opts.map(o => ({o, f: food(o.f)})).filter(x => x.f && x.o.q > 0);
   if (os.length < 3) return;
@@ -492,7 +492,7 @@ function plannedTraining(date) {
 /* ---------- comparação de substituições ---------- */
 function rateSwap(ref, cand) {
   const dk = ref.k > 0 ? Math.abs(cand.k - ref.k) / ref.k : (cand.k > 0 ? 1 : 0);
-  // macro que mais contribui com energia na opção prescrita
+  // macro que mais contribui com energia na opção principal
   const e = {p: ref.p * 4, c: ref.c * 4, g: ref.g * 9};
   const main = Object.keys(e).sort((a, b) => e[b] - e[a])[0];
   const dm = Math.abs(cand[main] - ref[main]);
@@ -640,7 +640,7 @@ const TOUR = [
   ['Hoje: seu dia num olhar', 'Calorias, macros, água e treino: o que você já fez e o que deveria ter feito até agora.'],
   ['Refeições com assistente', 'Marque o que comeu. Se algo mudar, ele sugere em gramas como fechar o dia.'],
   ['Trocar ou tirar com um gesto', 'Deslize o alimento para o lado para trocar, marcar que não gosta ou tirar de hoje.'],
-  ['Plano alimentar em 1 minuto', 'Responda algumas perguntas, veja o plano e ajuste até ficar bom. Ou cadastre o do seu nutricionista.'],
+  ['Seu plano alimentar', 'Registre o que come, acompanhe suas metas e siga a sua dieta.'],
   ['Treino e músculos', 'Divisão da semana, exercícios do dia e os músculos que faltam treinar.'],
   ['Evolução', 'Peso, medidas, calorias e treinos ao longo do tempo.'],
   ['Do seu jeito', 'Escolha as cores e o que acompanhar. Para treinar sem medo, use o dia de mentira em Ajustes › Ajuda.'],
@@ -2579,7 +2579,7 @@ const RATE_ORD = {good: 0, warn: 1, bad: 2};
 function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
   const refF = food(pi.opts[0].f);
   const refM = refF ? macrosOf(refF, pi.opts[0].q) : ZERO;
-  // prescrito primeiro, depois as trocas mais parecidas; só 3 aparecem de cara
+  // principal primeiro, depois as trocas mais parecidas; só 3 aparecem de cara
   const order = pi.opts.map((o, i) => {
     const f = food(o.f); if (!f) return null;
     const om = macrosOf(f, o.q), rt = i ? rateSwap(refM, om) : null;
@@ -2605,7 +2605,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
     const more = pos >= SHOW && i !== currentOi;
     const nr = i && refF ? subNear(refF, f) : false;
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">prescrito</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
@@ -2622,7 +2622,7 @@ function pendingSheet(mealId, itemId) {
   sheetCtx = {mealId, itemId};
   const f0 = food(pi.opts[0].f); if (f0) sheetCtx.menuF = f0.id;
   openSheet(`<h2>${esc(f0 ? f0.n : 'Item do plano')}</h2>
-    <div class="small muted" style="margin-bottom:10px">Escolha o que você comeu. As trocas são comparadas com a opção prescrita; as parecidas ficam em destaque.</div>
+    <div class="small muted" style="margin-bottom:10px">Escolha o que você comeu. As trocas são comparadas com a opção principal; as parecidas ficam em destaque.</div>
     ${planOptsHtml(pi, -1, 'eat-opt', '', `data-meal="${mealId}" data-item="${itemId}"`)}
     <div class="row" style="margin-top:6px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div>
     <button class="btn" data-action="eat-other">Comi outra coisa</button></div>
@@ -2650,7 +2650,7 @@ function editEntrySheet(mealId, entryId) {
   let swaps = '';
   if (pi && pi.opts.length > 1) {
     swaps = `<h3 style="margin-top:18px">Substituições do plano</h3>
-      <div class="small muted" style="margin-bottom:8px">Comparadas com a opção prescrita.</div>` + planOptsHtml(pi, e.oi, 'swap-to');
+      <div class="small muted" style="margin-bottom:8px">Comparadas com a opção principal.</div>` + planOptsHtml(pi, e.oi, 'swap-to');
   }
   const ef = food(e.f);
   openSheet(`<h2>${esc(e.n)}</h2>
@@ -5032,7 +5032,7 @@ function cloudSetupSheet(mode) {
     : `<div class="small muted" style="margin-bottom:8px">Feito uma vez só, por uma pessoa, no GitHub. Depois os outros entram com um convite.</div>
       <ol class="cloud-steps">
         <li><a href="https://github.com/new?name=shape-dados&visibility=private&description=${desc}" target="_blank" rel="noopener">Crie um repositório privado</a>. Já abre com o nome <b>shape-dados</b> e marcado como privado: é só tocar em <b>Create repository</b>.</li>
-        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Shape Up%20Up&description=${desc}&expires_in=none&contents=write" target="_blank" rel="noopener">Crie uma chave de acesso</a>. Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>shape-dados</b>. A permissão <b>Contents</b> já vem em Read and write. Toque em <b>Generate token</b> e copie.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Shape%20Up&description=${desc}&expires_in=none&contents=write" target="_blank" rel="noopener">Crie uma chave de acesso</a>. Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>shape-dados</b>. A permissão <b>Contents</b> já vem em Read and write. Toque em <b>Generate token</b> e copie.</li>
       </ol>
       <div class="field"><label for="cl-token">Chave de acesso</label><input class="input" id="cl-token" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="field" style="margin-top:8px"><label for="cl-repo">Repositório</label><input class="input" id="cl-repo" value="shape-dados" autocapitalize="off" spellcheck="false"></div>`}
@@ -5980,7 +5980,7 @@ document.addEventListener('click', ev => {
         else { (d.adj ||= {})[it.id] = o.q; (d.adjO ||= {})[it.id] = oi; }
       });
       closeSheet(); render();
-      toast(oi === 0 ? 'Voltou ao prescrito' : 'Troca planejada. Marque quando comer', () => { editDay(date, d => { if (prev.a == null) delete (d.adj || {})[it.id]; else (d.adj ||= {})[it.id] = prev.a; if (prev.o == null) delete (d.adjO || {})[it.id]; else (d.adjO ||= {})[it.id] = prev.o; }); render(); });
+      toast(oi === 0 ? 'Voltou ao principal' : 'Troca planejada. Marque quando comer', () => { editDay(date, d => { if (prev.a == null) delete (d.adj || {})[it.id]; else (d.adj ||= {})[it.id] = prev.a; if (prev.o == null) delete (d.adjO || {})[it.id]; else (d.adjO ||= {})[it.id] = prev.o; }); render(); });
       break;
     }
     case 'eat-other': {
@@ -6160,7 +6160,7 @@ document.addEventListener('click', ev => {
     }
     case 'plan-add-item': {
       const mealId = el.dataset.meal;
-      pickFood('Item do plano (opção prescrita)', (fid, q) => {
+      pickFood('Item do plano (opção principal)', (fid, q) => {
         (editPlan().meals[mealId] ||= []).push({id: uid(), opts: [{f: fid, q}]});
         planEdit[mealId] = true; S.plan.u = now(); save(); closeSheet(); render(); toast('Adicionado ao plano');
       });
