@@ -4871,7 +4871,7 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 111 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 112 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5097,7 +5097,7 @@ async function fbPost(url, body, form) {
 }
 const fbAuth = (op, body) => fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${FB.key}`, {...body, returnSecureToken: true});
 function acctIn(j, how) {
-  if (j.needConfirmation || !j.idToken) throw new Error('esse e-mail já tem conta no Shape. Entre do jeito que você entrou da primeira vez');
+  if (j.needConfirmation || !j.idToken) throw new Error('esse e-mail já tem conta no Shape Up. Entre do jeito que você entrou da primeira vez');
   const a = {uid: j.localId, email: j.email || '', name: j.displayName || j.fullName || '', how, id: j.idToken, rt: j.refreshToken, exp: Date.now() + ((+j.expiresIn || 3600) - 120) * 1000};
   setAcct(a); return a;
 }
@@ -5372,7 +5372,7 @@ function natCard() {
 }
 async function natToggle(k, on) {
   try {
-    if (on && k === 'lemb' && !await NAT.permitirLembretes()) { render(); return toast('Ligue as notificações do Shape nos Ajustes do iPhone'); }
+    if (on && k === 'lemb' && !await NAT.permitirLembretes()) { render(); return toast('Ligue as notificações do Shape Up nos Ajustes do iPhone'); }
     if (on && k !== 'lemb') await NAT.saudePermitir(k === 'le', k === 'esc');
     setNat(c => { c[k] = on ? 1 : 0; if (!on && k === 'le') delete c.lido; });
     if (k === 'lemb') await natRemind(); else await natHealth();
