@@ -1166,7 +1166,7 @@ function mealCardHtml(date, m, forceOpen) {
     if (fr) chip = '<span class="chip-s over">livre</span>';
     else if (!items.length) chip = `<span class="chip-s">${totN ? `0/${totN}` : nSkip ? 'pulada' : 'vazio'}</span>`;
     else if (pending.length) chip = `<span class="chip-s">${doneN}/${totN}</span>`;
-    else if (ms) { const dk = Math.round(mt.k - pt.k), kc = status(mt.k, pt.k).cls; chip = `<span class="chip-s ${ms.cls}">${ms.cls === 'ok' ? 'na meta' : kc === 'ok' ? 'kcal ✓' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'}</span>`; }
+    else if (ms) { const dk = Math.round(mt.k - pt.k), kc = status(mt.k, pt.k).cls; chip = `<span class="chip-s ${ms.cls}">${ms.cls === 'ok' ? 'na meta ✓' : kc === 'ok' ? 'kcal ✓' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'}</span>`; }
     else chip = `<span class="chip-s ok">✓</span>`;
     const sumLine = fr ? esc(fr.desc) : ms ? macroBal(mt, pt) : `${fmt0(mt.k)}${pt.k ? ' / ' + fmt0(pt.k) : ''} kcal · P ${fmt0(mt.p)}${pt.p ? '/' + fmt0(pt.p) : ''} g`;
     const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
@@ -2458,6 +2458,17 @@ function pendingSheet(mealId, itemId) {
     ${f0 ? `<div class="row" style="margin-top:10px;gap:14px"><button class="linkish small" data-action="avoid-set" data-k="d">Não gosto deste</button><button class="linkish small" data-action="avoid-set" data-k="r">É restrição</button></div>` : ''}`);
 }
 
+// o comum e as marcas ou tipos dele, para trocar no diário (Gian 23/12; no plano alimentar não entra marca)
+function famMembers(f) {
+  const fm = f && famOf(f); if (!fm) return [];
+  return allFoods().filter(x => famOf(x) === fm).sort((a, b) => (normW(b.n) === normW(fm)) - (normW(a.n) === normW(fm)) || a.n.localeCompare(b.n));
+}
+function brandSelHtml(f) {
+  const vs = famMembers(f), fm = famOf(f);
+  if (vs.length < 2) return '';
+  const lab = v => normW(v.n) === normW(fm) ? 'Comum' : parDetail(v.n, fm) || v.n;
+  return `<div class="field"><label for="brand">Tipo ou marca</label><select class="input" id="brand">${vs.map(v => `<option value="${esc(v.id)}" ${v.id === f.id ? 'selected' : ''}>${esc(lab(v))} · ${fmt0(v.k)} kcal · P ${fmt1(v.p)} g</option>`).join('')}</select></div>`;
+}
 function editEntrySheet(mealId, entryId) {
   const day = getDay(cur.date);
   const e = (day.meals[mealId] || []).find(x => x.id === entryId);
@@ -2470,7 +2481,9 @@ function editEntrySheet(mealId, entryId) {
     swaps = `<h3 style="margin-top:18px">Substituições do plano</h3>
       <div class="small muted" style="margin-bottom:8px">Comparadas com a opção prescrita.</div>` + planOptsHtml(pi, e.oi, 'swap-to');
   }
+  const ef = food(e.f);
   openSheet(`<h2>${esc(e.n)}</h2>
+    ${ef ? brandSelHtml(ef) : ''}
     <div class="field"><label for="qty">Quantidade (g)</label><input class="input" id="qty" inputmode="decimal" value="${e.q}"></div>
     <div class="preview" id="qty-prev"></div>
     ${swaps}
@@ -2485,6 +2498,13 @@ function editEntrySheet(mealId, entryId) {
     $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>`;
   };
   $('#qty').addEventListener('input', upd);
+  const bs = $('#brand');
+  if (bs) bs.addEventListener('change', () => {
+    const nf = food(bs.value); if (!nf) return;
+    const q = num($('#qty').value) || e.q;
+    editDay(cur.date, d => { const x = (d.meals[mealId] || []).find(y => y.id === entryId); if (x) Object.assign(x, {f: nf.id, n: nf.n, k: nf.k, p: nf.p, c: nf.c, g: nf.g, q}); });
+    render(); editEntrySheet(mealId, entryId); toast('Trocado para ' + nf.n);
+  });
   upd();
 }
 
@@ -2922,7 +2942,7 @@ function renderPlan() {
   const state = P === S.plan ? 'Valendo hoje' : (P.from || '') > t0 ? 'Começa ' + shortDate(P.from) : 'Versão antiga';
   let html = `<section class="card"><div class="eyebrow">${state}</div><h2 style="margin-top:2px">${esc(P.name || 'Meu plano alimentar')}</h2>
     ${vers.length > 1 ? `<div class="chips" style="margin-bottom:10px">${vers.map(v => `<button class="chip ${v === P ? 'on' : ''}" data-action="plan-ver" data-id="${v.id}">${vlabel(v)}${v === S.plan ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
-    ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${costLine(P)}${P.gen ? `<div class="small muted">Gerado para ${fmt0(P.gen.k)} kcal · P ${fmt0(P.gen.p)} · C ${fmt0(P.gen.c)} · G ${fmt0(P.gen.g)} g</div>` : ''}
+    ${tot0.k ? `<div class="plan-sum"><b>${fmt0(tot0.k)}</b> kcal por dia · P ${fmt0(tot0.p)} · C ${fmt0(tot0.c)} · G ${fmt0(tot0.g)} g</div>${costLine(P)}
       ${planMicroHtml(P)}
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
@@ -2933,6 +2953,7 @@ function renderPlan() {
         <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
         <div class="field"><label for="pv-name">Nome</label><input class="input" id="pv-name" value="${esc(P.name || '')}" placeholder="ex.: Nutri dezembro"></div>
       </div>
+      ${P.gen ? `<div class="small muted" style="margin-top:6px">Gerado para ${fmt0(P.gen.k)} kcal · P ${fmt0(P.gen.p)} · C ${fmt0(P.gen.c)} · G ${fmt0(P.gen.g)} g</div>` : ''}
       <div class="small muted" style="margin-top:6px">Cada dia usa o plano que valia nele. Uma versão com data futura entra sozinha no dia.</div>
       ${vers.length > 1 ? `<button class="linkish small" data-action="plan-del-ver" style="margin-top:6px">Apagar esta versão</button>` : ''}
     </details></section>`;
@@ -3776,7 +3797,8 @@ function hubMacroHtml(date) {
   const optTxt = o => S.settings.meals.map(m => [m, o.items.filter(it => (it.c.meal ? it.c.meal.id : cs.next.id) === m.id)]).filter(x => x[1].length)
     .map(([m, its]) => `<span class="comp-mt">${short(m)}</span>${its.map(itemTxt).join('<br>')}`).join('');
   // primeiro as opções que fecham o dia de uma vez; os ajustes pequenos ficam em "Ver mais opções"
-  const nFull = opts.filter(o => o.full).length, nVis = Math.min(3, nFull || opts.length);
+  // na tela Hoje só a primeira (Gian 23/12: a caixa ocupava muito espaço)
+  const nFull = opts.filter(o => o.full).length, nVis = cur.area === 'hoje' ? 1 : Math.min(3, nFull || opts.length);
   return `<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
     <button class="comp-h comp-tg" data-action="comp-toggle"><span class="hub-t">Sugestões do dia</span><b>${balTxt(cs.def)}</b> <span class="caret">${open ? '▴' : '▾'}</span></button>
     ${open ? `
@@ -4048,13 +4070,13 @@ function muscleCardHtml(t) {
     : `Tudo em dia ou ainda recuperando: <b>descanso</b> ou aeróbico`;
   const pill = m => { const st = ms[m.id], done = st.cnt >= muscleGoal(), recov = st.rec < 1;
     const cls = done ? 'ok' : recov ? 'rec' : 'need';
-    return `<span class="mp ${cls}"><span class="mp-n">${esc(m.n)}</span><span class="mp-v">${fmt1(st.cnt).replace(/,0$/, '')}/${muscleGoal()}${recov ? ` · ${Math.round(st.rec * 100)}%` : ''}</span></span>`; };
+    return `<span class="mp ${cls}"><span class="mp-n">${esc(m.n)}</span><span class="mp-v">${cls === 'ok' ? '✓ ' : ''}${fmt1(st.cnt).replace(/,0$/, '')}/${muscleGoal()}${recov ? ` · ${Math.round(st.rec * 100)}%` : ''}</span></span>`; };
   const groups = [1, 2, 3].map(tier => `<h3>${TIER_N[tier]}</h3><div class="mps">${MUSCLES.filter(m => m.t === tier).map(pill).join('')}</div>`).join('');
   const nOk = MUSCLES.filter(m => ms[m.id].cnt >= muscleGoal()).length;
   return `<section class="card"><h2>Músculos <span class="sub">${nOk} de ${MUSCLES.length} com ${muscleGoal()}x em 7 dias</span></h2>
     <div class="small" style="line-height:1.5">${head}</div>
     <details class="more-d" data-keep="musc" ${keepOpen.has('musc') ? 'open' : ''}><summary>Ver todos os músculos</summary>${groups}
-    <div class="legend" style="margin-top:8px"><span><i class="lg-mp ok"></i>meta batida</span><span><i class="lg-mp need"></i>falta, já recuperado</span><span><i class="lg-mp rec"></i>recuperando</span></div></details></section>`;
+    <div class="legend" style="margin-top:8px"><span>✓ meta batida</span><span><i class="lg-mp need"></i>falta, já recuperado</span><span><i class="lg-mp rec"></i>recuperando</span></div></details></section>`;
 }
 // músculos do treino feito: toque alterna direto → indireto → não treinou
 function gymMusclesEditHtml(day) {
@@ -4574,7 +4596,7 @@ function renderSettings() {
     <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 103 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão 104 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.

@@ -962,3 +962,8 @@ button.adj { padding: 2px 7px; }
 .ask-q { font-weight: 600; margin-bottom: 8px; }
 .ask-b { display: flex; flex-wrap: wrap; gap: 6px; }
 .ask-b .linkish + .linkish { margin-left: 0; }
+
+/* v104 (Gian 23/12): o que não se toca sai do visual de botão verde e fica cinza */
+.chip-s.ok, .chip-s.under { background: var(--bg); color: var(--muted); }
+.mp.ok { background: var(--bg); border-color: transparent; }
+.mp.ok .mp-v { color: var(--text); font-weight: 700; }
