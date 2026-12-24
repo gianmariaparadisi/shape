@@ -34,7 +34,7 @@
   }
   // o resto depende de alguém tocar em permitir (teste/Toques): avisa quando acontecer
   const visto = {};
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 3600; i++) { // meia hora: a máquina do GitHub às vezes demora a começar os toques
     const c = JSON.parse(localStorage.getItem('shape-celular') || '{}'), s = JSON.parse(localStorage.getItem(CHAVE) || '{}'), x = (s.days || {})[hoje] || {};
     const marca = (nome, ok, extra) => { if (ok && !visto[nome]) { visto[nome] = 1; diz(nome, true, extra); } };
     if (c.lemb) { const n = (await N.lembretesMarcados()).length; marca('lembretes marcados', n > 0, n + ''); }
