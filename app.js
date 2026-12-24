@@ -5384,6 +5384,7 @@ async function acctDelete() {
     const idToken = await fbToken();
     await fbAuth('delete', {idToken});
     setAcct(null);
+    delete S.settings.consent; S.settings.u = now(); save(); // apagar a conta retira o consentimento: entrar de novo pede outra vez
     if (local) return wipeLocal();
     closeSheet(true); render(); toast('Conta apagada. Os dados deste aparelho continuam aqui.');
   } catch (e) { busy(false); if (!(e && e.cancelou)) toast('Não deu: ' + errTxt(e)); }
