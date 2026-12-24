@@ -79,9 +79,10 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const CONSENT_V = 1; // aqui em cima porque save() consulta já na abertura do app
+const APP_V = 117; // versão do app: muda junto com o CACHE do sw.js
+// consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
+const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
-const APP_V = 116; // versão do app: muda junto com o CACHE do sw.js
 let ageFix = false, wiped = false; // idade: corrigir a data; dados apagados (nada mais é salvo)
 // primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
