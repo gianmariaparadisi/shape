@@ -5028,7 +5028,7 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V} · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V} · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}<br><a style="color:inherit" href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a> · <a style="color:inherit" href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5579,7 +5579,7 @@ const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335"
    Pedido antes de entrar ou criar conta, e uma vez para quem já tem conta. Sem ele nada vai para a conta (acctSync
    para) e o app segue só neste aparelho. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
    pede de novo. Retirar = apagar a conta (Ajustes › Dados), como diz a política. */
-const PRIV_URL = ''; // a política: só pôr o endereço quando appshapeup.com/privacidade estiver no ar
+const PRIV_URL = 'https://appshapeup.com/privacidade', HELP_URL = 'https://appshapeup.com/suporte'; // a Apple pede os dois dentro do app
 const NATIVE = !!window.ShapeNativo; // dentro do aplicativo de iPhone
 const CONSENT_NO = 'Sem esse acordo, você pode usar o Shape Up sem conta, com os dados só neste aparelho.';
 function consentHtml() {

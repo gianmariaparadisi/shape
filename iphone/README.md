@@ -20,4 +20,5 @@ escolher o time da conta de desenvolvedor.
 - Firebase: cadastrar um app iOS com esse identificador e ligar o login com Apple (com a chave da Apple, para desfazer a
   autorização ao apagar a conta).
 - Google: criar um cliente OAuth do tipo iOS no mesmo projeto e pôr em `FB.googleIos` no `app.js`. Vazio, o botão não aparece.
-- Dentro do app: link da política (https://appshapeup.com/privacidade, ainda não publicada), consentimento para dados de saúde e fontes dos cálculos.
+- Na ficha da App Store: política https://appshapeup.com/privacidade e suporte https://appshapeup.com/suporte (os dois já estão em Ajustes › Dados).
+- Testar num iPhone de verdade: login com a Apple, apagar a conta e a notificação na hora.
