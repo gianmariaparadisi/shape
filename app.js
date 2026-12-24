@@ -77,7 +77,10 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 115; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 116; // versão do app: muda junto com o CACHE do sw.js
+// consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
+const CONSENT_V = 1;
+function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
 let ageFix = false, wiped = false; // idade: corrigir a data; dados apagados (nada mais é salvo)
 // primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
@@ -5428,9 +5431,7 @@ const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335"
    Pedido antes de entrar ou criar conta, e uma vez para quem já tem conta. Sem ele nada vai para a conta (acctSync
    para) e o app segue só neste aparelho. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
    pede de novo. Retirar = apagar a conta (Ajustes › Dados), como diz a política. */
-const CONSENT_V = 1;
 const PRIV_URL = ''; // a política: só pôr o endereço quando appshapeup.com/privacidade estiver no ar
-const consentOk = () => ((S.settings.consent || {}).v || 0) >= CONSENT_V;
 const NATIVE = !!window.ShapeNativo; // dentro do aplicativo de iPhone
 const CONSENT_NO = 'Sem esse acordo, você pode usar o Shape Up sem conta, com os dados só neste aparelho.';
 function consentHtml() {
