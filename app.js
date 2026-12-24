@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 117; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 118; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -579,7 +579,7 @@ function topSwaps(ref, it, n = 10) {
   const known = new Set(Object.keys(S.foods));
   for (const its of Object.values(S.plan.meals || {})) for (const x of its) for (const o of x.opts) known.add(o.f);
   for (const d of Object.values(S.days)) for (const arr of Object.values(d.meals || {})) for (const e of arr) known.add(e.f);
-  const pool = new Set([...known, ...window.BASE_FOODS.map(f => 'b:' + slug(f.n))]);
+  const pool = new Set([...known, ...window.BASE_FOODS.map(f => 'b:' + slug(f.n)).filter(id => !hardHere(food(id)))]);
   const prof = x => { const e = [x.p * 4, x.c * 4, x.g * 9], t = e[0] + e[1] + e[2] || 1; return e.map(v => v / t); };
   const pr = prof(ref.m), have = new Set(it.opts.map(o => o.f)), main = food(it.opts[0].f), out = [], c0 = foodCat(main);
   const sweet = x => x.c > 60 && x.p < 4 && x.g < 3 && !/arroz|mandioca|tapioca|macarr|aveia|farinha|pão|biscoito|bolacha|cuscuz|milho/i.test(x.n);
@@ -827,16 +827,36 @@ const mod = k => (S.settings.mods || {})[k] !== false;
 const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || mod('cardio') : k === 'corpo' ? mod('body') : true;
 const isStandalone = () => !!NAT || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
+/* ---------- país (Gian 24/12: o app começa pelo Brasil; outro país, ou uma versão neutra, troca só isto) ----------
+   themes: nome de cada tema de fruta (o id fica, então quem usa um tema continua nele); icons: desenho de outra fruta.
+   hard: comida difícil de achar no dia a dia daquele lugar. O app não oferece sozinho (trocas, micronutrientes,
+   gerador, "Montar meu dia"), a não ser que a pessoa já coma. A busca continua achando tudo. */
+const COUNTRY = 'BR';
+const LOCALE = {
+  BR: {
+    themes: {maca: 'Maçã', pessego: 'Pêssego', banana: 'Banana', lima: 'Limão', mirtilo: 'Jabuticaba', uva: 'Uva'},
+    icons: {mirtilo: 'jabuticaba'},
+    // importado, caro ou de nicho: Gian, "não adianta falar para a pessoa comer blueberry, mirtilo, framboesa"
+    hard: /^(mirtilo|blueberry|amora|framboesa|cranberry|groselha|cereja|lichia|pitaia|pitaya|roma\b|damasco|aspargo|alcachofra|broto de alfafa|bertalha|quinoa|macadamia|pistache|avela|noz peca|pecan|kale|edamame|tempeh)|castanha de baru|^baru\b|yacon/,
+  },
+  // sem dados do lugar: nomes de fruta comuns e nada filtrado
+  neutro: {themes: {maca: 'Maçã', pessego: 'Pêssego', banana: 'Banana', lima: 'Limão', mirtilo: 'Mirtilo', uva: 'Uva'}, icons: {}, hard: null},
+};
+const LOC = LOCALE[COUNTRY] || LOCALE.neutro;
+const thName = id => LOC.themes[id] || id;
+// a pessoa já come (está no plano ou no diário) conta como fácil de achar para ela
+const hardHere = (f, known) => !!(f && LOC.hard && LOC.hard.test(norm(f.n)) && !(known && known.has(f.id)));
+
 /* ---------- aparência: 60% fundo, 30% cor secundária, 10% cor principal ---------- */
 // cores de frutas (pedido do Gian, v74)
-const TH_P = [['maca', 'Maçã', '#d63c3c'], ['pessego', 'Pêssego', '#f28c62'], ['banana', 'Banana', '#e3b31d'], ['lima', 'Limão', '#78b943'], ['mirtilo', 'Mirtilo', '#4a5bc4'], ['uva', 'Uva', '#7b3fa0']];
+const TH_P = [['maca', '#d63c3c'], ['pessego', '#f28c62'], ['banana', '#e3b31d'], ['lima', '#78b943'], ['mirtilo', '#4a5bc4'], ['uva', '#7b3fa0']].map(([id, c]) => [id, thName(id), c]);
 // cores das versões antigas → fruta mais parecida
 const TH_OLD = {verde: 'lima', azul: 'mirtilo', indigo: 'mirtilo', roxo: 'uva', rosa: 'uva', ameixa: 'uva', coral: 'maca', laranja: 'pessego', ambar: 'banana', grafite: 'mirtilo'};
 // fundo: [id, nome, fundo claro, cartão claro, fundo escuro, cartão escuro]
 const TH_B = [['neutro', 'Cinza', '#f4f5f4', '#ffffff', '#121412', '#1c1f1c'], ['branco', 'Branco', '#ffffff', '#ffffff', '#000000', '#151515'], ['areia', 'Areia', '#f5f1ea', '#fffdf9', '#15130f', '#211e19'],
   ['gelo', 'Gelo', '#eff3f8', '#ffffff', '#0f1318', '#1a1f27'], ['menta', 'Menta', '#edf4ee', '#ffffff', '#0e1510', '#18211a'], ['lavanda', 'Lavanda', '#f3f1f9', '#ffffff', '#131119', '#1e1a26'], ['rose', 'Rosé', '#f8f0f1', '#ffffff', '#170f11', '#231a1c']];
-const TH_PRE = [['Maçã', 'maca', 'maca', 'rose'], ['Pêssego', 'pessego', 'pessego', 'areia'], ['Banana', 'banana', 'banana', 'areia'], ['Limão', 'lima', 'lima', 'neutro'],
-  ['Mirtilo', 'mirtilo', 'mirtilo', 'gelo'], ['Uva', 'uva', 'uva', 'lavanda']];
+const TH_PRE = [['maca', 'maca', 'rose'], ['pessego', 'pessego', 'areia'], ['banana', 'banana', 'areia'], ['lima', 'lima', 'neutro'],
+  ['mirtilo', 'mirtilo', 'gelo'], ['uva', 'uva', 'lavanda']].map(([p, sc, b]) => [thName(p), p, sc, b]);
 // silhuetas 24×24 das frutas dos temas: corpo branco, cabo e folha brancos, detalhe em traço na cor do tema
 const FRUIT = {
   maca: {body: 'M12 8.2c-1.7-1.3-4.9-1.7-6.6.5-2 2.6-1.3 7 .8 9.9 1.3 1.8 2.9 2.9 4.1 2.4.7-.3 1.1-.4 1.7-.4s1 .1 1.7.4c1.2.5 2.8-.6 4.1-2.4 2.1-2.9 2.8-7.3.8-9.9-1.7-2.2-4.9-1.8-6.6-.5z',
@@ -846,10 +866,11 @@ const FRUIT = {
   banana: {body: 'M5.2 6.6c-.9.2-1.4 1.1-1.3 2.2.5 6.4 5.7 11.5 12.2 11.2 2.2-.1 4.1-1 5.2-2.2.4-.5 0-1.2-.6-1-1.4.4-3 .5-4.6.2-4.7-.9-8.3-4.5-9.4-9.1-.2-.9-.8-1.4-1.5-1.3z', stem: 'M5 6.8 4.3 4.6'},
   lima: {body: 'M4.6 15.4c-1.4-3.9 1-8.3 5.3-9.6 2.8-.9 5.6-.4 7.6 1.1l1.6-.6-.1 1.7c1.4 3.9-1 8.3-5.3 9.6-2.8.9-5.6.4-7.6-1.1l-1.6.6z', det: 'M8 15.5c2.5.6 5.6-.6 7.3-3'},
   mirtilo: {body: 'M12 5.5a7.8 7.8 0 1 0 0 15.6 7.8 7.8 0 0 0 0-15.6z', det: 'M12 8.4v2.4M9.9 9.3l1.4 1.6M14.1 9.3l-1.4 1.6M9.6 11.6h1.9M14.4 11.6h-1.9'},
+  jabuticaba: {body: 'M12 6a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z', stem: 'M12 6V3.6', det: 'M8.3 12.2a4.1 4.1 0 0 1 2.9-3.1'},
   uva: {balls: [[8.3, 9.6], [12, 9.6], [15.7, 9.6], [10.15, 12.9], [13.85, 12.9], [12, 16.2], [8.3, 16.2, 0], [15.7, 16.2, 0]].filter(b => b[2] !== 0), r: 2.35,
     leaf: 'M12.5 6.3c.9-2 2.9-2.9 5.1-2.4-.9 2-2.9 2.9-5.1 2.4z', stem: 'M12 7.3V4.4'},
 };
-const fruitSvg = (id, c) => { const f = FRUIT[id]; if (!f) return '';
+const fruitSvg = (id, c) => { const f = FRUIT[LOC.icons[id] || id]; if (!f) return '';
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${f.stem ? `<path d="${f.stem}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>` : ''}${f.leaf ? `<path d="${f.leaf}" fill="#fff" fill-opacity=".85"/>` : ''}${f.body ? `<path d="${f.body}" fill="#fff"/>` : ''}${(f.balls || []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${f.r}" fill="#fff" stroke="${c}" stroke-width=".7"/>`).join('')}${f.det ? `<path d="${f.det}" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>` : ''}</svg>`; };
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
@@ -859,10 +880,10 @@ const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
 // temas antigos → tema de fruta equivalente
-const TH_OLD_PRE = {'azul/azul/gelo': 'Mirtilo', 'verde/verde/menta': 'Limão', 'coral/laranja/areia': 'Pêssego', 'roxo/rosa/lavanda': 'Uva', 'grafite/azul/branco': 'Mirtilo', 'ambar/laranja/areia': 'Banana'};
+const TH_OLD_PRE = {'azul/azul/gelo': 'mirtilo', 'verde/verde/menta': 'lima', 'coral/laranja/areia': 'pessego', 'roxo/rosa/lavanda': 'uva', 'grafite/azul/branco': 'mirtilo', 'ambar/laranja/areia': 'banana'};
 const themeOf = () => {
   const th = S.settings.theme || {}, f = c => TH_OLD[c] || c, mode = th.mode || 'auto';
-  const old = TH_PRE.find(x => x[0] === TH_OLD_PRE[[th.p, th.s || th.p, th.b].join('/')]);
+  const old = TH_PRE.find(x => x[1] === TH_OLD_PRE[[th.p, th.s || th.p, th.b].join('/')]);
   if (old) return {mode, p: old[1], s: old[2], b: old[3]};
   // só os temas prontos (Gian 22/12 tirou o "Personalizar"): quem tinha combinação própria fica com o tema da cor principal
   const pre = TH_PRE.find(x => x[1] === f(th.p || 'lima')) || TH_PRE[3];
@@ -2886,7 +2907,8 @@ const FONTES = [
       'Roth e cols., Eur J Appl Physiol, 2022', 'Schoenfeld e cols., J Strength Cond Res, 2017 (carga e força)', 'OMS, Diretrizes de atividade física, 2020', 'Donnelly e cols., ACSM, Med Sci Sports Exerc, 2009']],
   ['alimentos', 'Alimentos, trocas e sugestões', [
     'Calorias e nutrientes vêm da TACO, das tabelas do IBGE e da USDA. Produtos de marca vêm do rótulo ou do Open Food Facts. Os da comunidade, de quem os criou.',
-    'As trocas dão a mesma quantidade do nutriente principal do item. As sugestões do dia procuram o que falta para a meta. Essas duas são regras do app.'],
+    'As trocas dão a mesma quantidade do nutriente principal do item. As sugestões do dia procuram o que falta para a meta. Essas duas são regras do app.',
+    'O app só oferece comida fácil de achar no Brasil, ou que você já come. Mirtilo, framboesa e outros continuam na busca.'],
     ['TACO, 4ª edição, NEPA/Unicamp, 2011', 'IBGE, Tabelas de composição nutricional dos alimentos consumidos no Brasil (POF 2008-2009), 2011', 'USDA, FoodData Central', 'Open Food Facts, licença ODbL']]];
 const fonteOf = k => FONTES.find(x => x[0] === k);
 const fonteBody = ([, , how, refs]) => `${how.map(x => `<div class="fo-l">${esc(x)}</div>`).join('')}<div class="fo-refs"><b>Fontes</b>${refs.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
@@ -3172,7 +3194,7 @@ function planGenBuild() {
   // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
   const prio = g.prio || 'meio';
-  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !(allergyOn() && isDish(f)); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
+  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
@@ -4148,7 +4170,7 @@ function microSwap(date, k, used, need, known) {
 const MI_SRC_NO = /chocolate|cacau|doce|bolo|biscoito|bolacha|sorvete|acucar|\bmel\b|geleia|refrigerante|pudim|brigadeiro|achocolatado|frit|whey|proteina isolada|suplement|farinha lactea/;
 function microSources(k, n = 4) {
   const g = microGoals()[k] || 1;
-  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !MI_SRC_NO.test(norm(f.n)))
+  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !hardHere(f) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const v = (microOf(f) || {})[k] || 0; return {f, por: v * (f.u || 100) / 100, sc: v / f.k * (GEN_ALL.has(f.n) ? 1.5 : 1)}; })
     .filter(x => x.por >= g * 0.08).sort((a, b) => b.sc - a.sc)
     .map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, '')).filter((x, i, A) => A.indexOf(x) === i).slice(0, n);
@@ -4161,7 +4183,7 @@ function microAdd(date, k, need, known, used) {
   const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []);
   // o que já está no dia (comido ou sugestão aceita) não aparece de novo
   for (const arr of [...Object.values(day.meals || {}), ...Object.values(day.extra || {})]) for (const e of arr) no.add(e.f);
-  const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
+  const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !hardHere(f, known) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
       return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
     .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc)
@@ -5028,7 +5050,8 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V} · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}<br><a style="color:inherit" href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a> · <a style="color:inherit" href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>`;
+  <div class="small doc-links"><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a><a href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>
+  <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V} · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5579,7 +5602,7 @@ const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335"
    Pedido antes de entrar ou criar conta, e uma vez para quem já tem conta. Sem ele nada vai para a conta (acctSync
    para) e o app segue só neste aparelho. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
    pede de novo. Retirar = apagar a conta (Ajustes › Dados), como diz a política. */
-const PRIV_URL = 'https://appshapeup.com/privacidade', HELP_URL = 'https://appshapeup.com/suporte'; // a Apple pede os dois dentro do app
+const PRIV_URL = 'https://appshapeup.com/privacidade', HELP_URL = 'https://appshapeup.com/suporte'; // página no ar desde 24/12; abrem fora do app
 const NATIVE = !!window.ShapeNativo; // dentro do aplicativo de iPhone
 const CONSENT_NO = 'Sem esse acordo, você pode usar o Shape Up sem conta, com os dados só neste aparelho.';
 function consentHtml() {
