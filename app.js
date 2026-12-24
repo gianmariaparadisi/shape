@@ -3332,6 +3332,7 @@ function planGenUse() {
    com os gostos dela primeiro; as gramas aparecem depois da escolha e o motor reacerta o resto para bater os macros.
    "Sugerir meu dia": o app propõe os grupos de cada refeição (e pode escolher por ela). "Refeição por refeição":
    uma refeição de cada vez. Vale para o dia; usar todo dia é escolha dela. Comida de prazer cabe dentro da meta. */
+// gostos e grupos do Brasil (comida do dia a dia daqui; outro país troca a lista ou filtra por LOC.hard)
 const LIKES = [
   ['Proteínas', [['frango', 'Frango', ['Peito de frango grelhado']], ['carne', 'Carne', ['Patinho grelhado', 'Patinho moído refogado']], ['peixe', 'Peixe', ['Filé de tilápia cozido']], ['atum', 'Atum', ['Atum em conserva (água)']], ['ovo', 'Ovo', ['Ovo inteiro cozido', 'Ovo mexido', 'Ovo frito']], ['whey', 'Whey', ['Whey protein concentrado']], ['soja', 'Tofu e soja', ['Tofu', 'Proteína texturizada de soja (seca)']]]],
   ['Carboidratos', [['arroz', 'Arroz', ['Arroz branco cozido', 'Arroz integral cozido']], ['batata', 'Batata', ['Batata inglesa cozida', 'Batata doce cozida']], ['mandioca', 'Mandioca', ['Mandioca cozida']], ['macarrao', 'Macarrão', ['Macarrão cozido']], ['cuscuz', 'Cuscuz', ['Cuscuz de milho cozido']], ['aveia', 'Aveia', ['Aveia em flocos']], ['pao', 'Pão', ['Pão francês', 'Pão de forma integral']], ['tapioca', 'Tapioca', ['Goma de tapioca']]]],
@@ -3368,7 +3369,7 @@ const mdLikes0 = () => new Set((S.settings.gen || {}).likes || []);
 const mdF = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
 // opções de um grupo: o que ela gosta primeiro (na ordem da prioridade), depois o resto; sem restrição nem prato pronto para alérgico
 function mdList(role, prio) {
-  const R = MD_ROLE[role], likes = mdLikes0(), ok = n => { const f = mdF(n); return f && !avoided(f.id) && !(allergyOn() && isDish(f)); };
+  const R = MD_ROLE[role], likes = mdLikes0(), ok = n => { const f = mdF(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); };
   const liked = [], rest = [];
   for (const k of R.chips) for (const n of LIKE_MAP[k] || []) if (ok(n) && !liked.includes(n) && !rest.includes(n)) (likes.has(k) ? liked : rest).push(n);
   const srt = l => prioSort(l, R.key === 'k' ? 'k' : R.key, prio, mdF).map(n => mdF(n).id);
@@ -3378,7 +3379,7 @@ function mdLikes() {
   const on = mdLikes0();
   openSheet(`<h2>Do que você gosta?</h2>
     <div class="small muted" style="margin-bottom:6px">O que você marcar aparece primeiro.</div>
-    ${LIKES.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:10px">${lab}</div><div class="chips">${list.filter(([, , ns]) => ns.some(n => { const f = mdF(n); return f && !avoided(f.id); })).map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="md-like" data-k="${k}">${l}</button>`).join('')}</div>`).join('')}
+    ${LIKES.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:10px">${lab}</div><div class="chips">${list.filter(([, , ns]) => ns.some(n => { const f = mdF(n); return f && !avoided(f.id) && !hardHere(f); })).map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="md-like" data-k="${k}">${l}</button>`).join('')}</div>`).join('')}
     <div class="row" style="margin-top:16px"><button class="btn" data-action="plan-gen-times">Voltar</button><div class="spacer"></div><button class="btn primary" data-action="md-likes-ok">Próximo</button></div>`);
 }
 function mdRep() {
