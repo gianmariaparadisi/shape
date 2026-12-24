@@ -10,7 +10,11 @@ struct Vizinho: App {
     private func gravar() async {
         let loja = HKHealthStore(), peso = HKQuantityType(.bodyMass), gordura = HKQuantityType(.bodyFatPercentage)
         do {
-            try await loja.requestAuthorization(toShare: [peso, gordura, HKObjectType.workoutType()], read: [])
+            // em máquina lenta o simulador desiste antes de mostrar a folha ("Authorization session timed out"): pede de novo
+            for vez in 1...4 {
+                do { try await loja.requestAuthorization(toShare: [peso, gordura, HKObjectType.workoutType()], read: []); break }
+                catch { if vez == 4 { throw error }; try await Task.sleep(for: .seconds(3)) }
+            }
             let agora = Date(), antes = agora.addingTimeInterval(-32 * 60)
             try await loja.save([
                 HKQuantitySample(type: peso, quantity: HKQuantity(unit: .gramUnit(with: .kilo), doubleValue: 72.4), start: antes, end: antes),
