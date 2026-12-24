@@ -21,13 +21,16 @@
   if (fase === '1') {
     localStorage.setItem('teste-fase', '2');
     await caso('dados voltaram do arquivo', () => JSON.parse(localStorage.getItem(CHAVE)).days[hoje].water === 750 && !!document.querySelector('#tabs button'));
-    await caso('leitor de tabela', async () => {
+    diz('camera disponivel', !!navigator.mediaDevices?.getUserMedia);
+    // sem await: em máquina lenta o leitor demora minutos, e o resto não depende dele
+    caso('leitor de tabela', async () => {
+      const t0 = Date.now();
       const el = document.createElement('script'); el.src = 'ocr/tesseract.min.js'; document.head.appendChild(el); await new Promise((r, x) => { el.onload = r; el.onerror = x; });
       const base = new URL('ocr/', location.href).href, w = await Tesseract.createWorker('por', 1, {workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false});
+      console.log(`TESTE info leitor carregado em ${Math.round((Date.now() - t0) / 1000)} s`);
       const c = document.createElement('canvas'); c.width = 600; c.height = 120; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 600, 120); x.fillStyle = '#000'; x.font = '48px Helvetica'; x.fillText('Carboidratos 28 g', 20, 80);
-      const t = (await w.recognize(c)).data.text.trim(); await w.terminate(); return /28/.test(t) && t;
+      const t = (await w.recognize(c)).data.text.trim(); await w.terminate(); return /28/.test(t) && `${t} (${Math.round((Date.now() - t0) / 1000)} s)`;
     });
-    diz('camera disponivel', !!navigator.mediaDevices?.getUserMedia);
   }
   // o resto depende de alguém tocar em permitir (teste/Toques): avisa quando acontecer
   const visto = {};

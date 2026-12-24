@@ -12,7 +12,7 @@ jobs:
   simulador:
     # Mac com Intel: a fila dos Macs arm64 (macos-26) chegou a passar de 15 min e o GitHub desistiu do teste
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,7 +27,7 @@ jobs:
       - run: xcodebuild -version && iphone/teste/rodar.sh compilar
         timeout-minutes: 25
       - run: iphone/teste/rodar.sh abrir
-        timeout-minutes: 15
+        timeout-minutes: 25
       - run: iphone/teste/rodar.sh tocar
         timeout-minutes: 22
       - run: iphone/teste/rodar.sh conferir

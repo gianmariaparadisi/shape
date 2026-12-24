@@ -79,6 +79,9 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
+const CONSENT_V = 1; // aqui em cima porque save() consulta já na abertura do app
+function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
+const APP_V = 116; // versão do app: muda junto com o CACHE do sw.js
 let ageFix = false, wiped = false; // idade: corrigir a data; dados apagados (nada mais é salvo)
 // primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
@@ -1139,7 +1142,7 @@ function renderWizard() {
       <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
-  else if (k === 'water') { const w = g.w; body = `<h2>Água</h2><div class="field"><label for="s-water">Meta por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || (w ? Math.round(w * 35 / 250) * 250 : 2500)}"></div><div class="small muted" style="margin-top:6px">${w ? `35 ml por kg dá ${fmt0(Math.round(w * 35 / 250) * 250)} ml. ` : ''}Mais nos dias de calor e de treino.</div>${nav()}`; }
+  else if (k === 'water') { const w = g.w; body = `<h2>Água</h2><div class="field"><label for="s-water">Meta por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || (w ? Math.round(w * 35 / 250) * 250 : 2500)}"></div><div class="small muted" style="margin-top:6px">${w ? `35 ml por kg dá ${fmt0(Math.round(w * 35 / 250) * 250)} ml. ` : ''}Mais nos dias de calor e de treino.</div>${fonteDet('agua')}${nav()}`; }
   else if (k === 'supps') body = `<h2>Suplementos</h2><div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
     ${supps().map((sp, j) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${j}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${j}" aria-label="Remover">×</button></div>`).join('')}
     <button class="linkish" data-action="add-supp">+ Suplemento</button>${nav()}`;
@@ -1172,6 +1175,7 @@ function render0() {
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
   // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
   { const ag = ageGate(); if (ag === 'minor' && !ageFix) return renderMinor(); if (ag) return renderBorn(); }
+  if (acct() && !consentOk() && !S.demo) return renderConsent();
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
@@ -2432,7 +2436,7 @@ function prefsSheet() {
       <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
     </div>
     ${bornOk(g) ? '' : `<div class="field"><label for="pg-born">Nascimento</label><input class="input" id="pg-born" type="date" max="${todayISO()}" value="${g.born || ''}"></div>`}
-    <div id="pg-est">${genEstHtml(g)}</div>
+    <div id="pg-est">${genEstHtml(g)}</div>${fonteDet('meta', 'macros')}
     <h3>Treino e rotina</h3>
     <div class="grid2">
       <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(st.split || {}).filter(Boolean).length || 0)}"></div>
@@ -2455,6 +2459,7 @@ function prefsSheet() {
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
       <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
+    ${fonteDet('agua')}
     ${priceCfg()}
     <div class="pf-foot" id="pf-foot"><button class="btn soft wide" data-action="close-sheet" id="pf-close">Fechar</button><button class="btn primary wide" data-action="close-sheet" id="pf-ok" hidden>Pronto</button></div>`);
   sheetCtx = {prefs: true, onClose: prefsDone};
@@ -2515,7 +2520,7 @@ function metaSheet(gen0) {
   const revertMeta = () => { const gg = S.settings.gen || {}; for (const k of META_KEYS) { if (gen0[k] === undefined) delete gg[k]; else gg[k] = gen0[k]; } S.settings.u = now(); save(); };
   if (hqState('d') === '') { hqSheet('d', () => { if (metaSheet(gen0)) { if (sheetCtx) sheetCtx.lock = true; } else nextPref(); }, {hqNo: revertMeta, after: nextPref}); return true; }
   if (!bornOk(g)) { revertMeta(); blockSheet('Falta a data de nascimento', 'Para calcular a meta, preencha a data de nascimento em Gerar plano. O objetivo e a meta continuam como antes.', {onClose: nextPref}); return true; }
-  const bl = genBlock(g); if (bl) { revertMeta(); blockSheet(bl.k === 'loss' ? 'Sem objetivo de perda' : HQ.d.t, bl.msg + ' O objetivo e a meta continuam como antes.', {onClose: nextPref}, bl.k === 'hq' ? 'd' : ''); return true; }
+  const bl = genBlock(g); if (bl) { revertMeta(); blockSheet(bl.k === 'loss' ? 'Sem objetivo de perda' : HQ.d.t, bl.msg + ' O objetivo e a meta continuam como antes.', {onClose: nextPref}, bl.k === 'hq' ? 'd' : '', blFo(bl)); return true; }
   const T = genTargets(g), tot = pmeals(S.plan).reduce((t, m) => addM(t, planMealTotal(m.id)), ZERO);
   if (!tot.k) return false;
   if (Math.abs(T.k - tot.k) < tot.k * 0.03 && Math.abs(T.P - tot.p) < 8 && Math.abs(T.C - tot.c) < 15 && Math.abs(T.G - tot.g) < 6) return false;
@@ -2836,9 +2841,70 @@ function genTargets(g) {
   const P = Math.round((g.ppk || defPpk(g.goal)) * g.w), G = Math.round(Math.max(0.7 * g.w, k * 0.25 / 9)), C = Math.max(0, Math.round((k - P * 4 - G * 9) / 4));
   return {e, m, useReg, tdee, k, P, C, G, floored, floor};
 }
+/* ---------- de onde vem cada cálculo (lista pedida para a loja: "mostrar a fonte de cada cálculo") ----------
+   Cada item: [chave, título, como o app calcula (linhas), fontes]. Aparece em "De onde vem", junto de cada cálculo,
+   e inteiro em Ajustes › Ajuda. Mudou uma regra no código, muda aqui também. */
+const FONTES = [
+  ['meta', 'Calorias da meta', [
+    'Gasto em repouso: fórmula de Mifflin-St Jeor, a mais precisa em adultos em geral. Com % de gordura e treino de 2 vezes e 3 horas por semana ou mais, a de Cunningham, que usa a massa magra.',
+    'Dia a dia: fator de atividade de 1,4 a 1,7, da FAO e da OMS. Cada treino soma o gasto da atividade (musculação 3,5 MET, aeróbico moderado 4,5 MET), menos o que aquela hora já gastaria.',
+    'Ritmo: perder até 0,5 a 1% do peso por semana ajuda a não perder músculo. Ganhar: 0,25 a 0,5% por semana. Cada kg conta como 7.700 kcal.',
+    'Na perda, a meta não fica abaixo de 1.200 kcal para mulheres e 1.500 kcal para homens, o mínimo das dietas sem acompanhamento.',
+    'Pelo meu registro: a média do que você comeu em até 35 dias, corrigida pela tendência do peso. Precisa de 14 dias registrados.'],
+    ['Mifflin e cols., Am J Clin Nutr, 1990', 'Frankenfield e cols., J Am Diet Assoc, 2005', 'Cunningham, Am J Clin Nutr, 1980', 'ten Haaf e Weijs, PLoS One, 2014',
+      'FAO/OMS/UNU, Human energy requirements, 2004', 'Ainsworth e cols., Compendium of Physical Activities, 2011', 'Helms e cols., J Int Soc Sports Nutr, 2014',
+      'Garthe e cols., Int J Sport Nutr Exerc Metab, 2011', 'Iraki e cols., Sports, 2019', 'Jensen e cols., diretriz AHA/ACC/TOS, Circulation, 2014', 'Wishnofsky, Am J Clin Nutr, 1958']],
+  ['macros', 'Proteína, gordura e carboidrato', [
+    'Proteína: 1,8 g por kg de peso, ou 2,2 g/kg quando o objetivo é perder. Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg. Em quem tem rim saudável, mais proteína não piorou o rim.',
+    'A proteína é dividida entre as refeições, uns 0,4 g por kg em cada. A partir dos 65 anos o músculo precisa de mais proteína por refeição.',
+    'Gordura: 25% das calorias, e nunca menos de 0,7 g por kg.',
+    'Carboidrato: o que sobra das calorias.'],
+    ['Morton e cols., Br J Sports Med, 2018', 'Helms e cols., J Int Soc Sports Nutr, 2014', 'Devries e cols., J Nutr, 2018', 'Schoenfeld e Aragon, J Int Soc Sports Nutr, 2018',
+      'Moore e cols., J Gerontol, 2015', 'Iraki e cols., Sports, 2019 (gordura de 0,5 a 1,5 g/kg)', 'Institute of Medicine, Dietary Reference Intakes, 2005 (gordura de 20 a 35% das calorias)']],
+  ['micro', 'Fibra, vitaminas e minerais', [
+    'Metas por sexo e idade, das ingestões de referência (DRI) dos Estados Unidos.',
+    'Sódio é limite: até 2.000 mg por dia, ou 1.500 mg com "Menos sal". O sódio dos alimentos não conta o sal que você põe.',
+    'O valor de cada alimento vem da tabela de composição ou do rótulo. Sem dado, o alimento fica fora da conta.'],
+    ['Institute of Medicine e NASEM, Dietary Reference Intakes, 1997 a 2019', 'OMS, Sodium intake for adults and children, 2012', 'NASEM, Dietary Reference Intakes for Sodium and Potassium, 2019']],
+  ['agua', 'Água', [
+    '35 ml por kg de peso, arredondado para 250 ml. É uma regra prática, sem um estudo só por trás. Beba mais em dias de calor e de treino.'],
+    ['Para comparar: EFSA, Dietary Reference Values for water, 2010 (2,0 litros por dia para mulheres e 2,5 para homens, somando a água da comida)']],
+  ['imc', 'Peso baixo', [
+    'Com IMC abaixo de 18,5, ou até 22 a partir dos 60 anos, o app não monta plano para perder peso.',
+    'Abaixo de 17, que a OMS chama de magreza moderada ou grave, o app fica só no diário.'],
+    ['Ministério da Saúde, Guia para a organização da vigilância alimentar e nutricional, 2022, p. 31 e 33', 'OMS, Physical status: the use and interpretation of anthropometry, 1995']],
+  ['perguntas', 'Perguntas de saúde', [
+    'Antes do treino automático, as perguntas seguem o PAR-Q, questionário usado antes de começar exercício.',
+    'Antes da meta e das sugestões, o app pergunta pelas situações em que um cálculo por regras não serve, como gravidez, doença ou dieta passada por um profissional. Essa lista é regra do app.'],
+    ['PAR-Q: Thomas, Reading e Shephard, Can J Sport Sci, 1992']],
+  ['treino', 'Treino', [
+    'Frequência: cada músculo 2 vezes por semana cresce mais do que 1 vez. Com 1 vez por semana e carga alta, dá para manter.',
+    'Volume: 10 séries ou mais por músculo na semana para crescer; 12 a 20 em quem já treina. Na dieta, manter o volume ajuda a não perder músculo.',
+    'Aeróbico: 150 a 300 minutos por semana de moderado. Para perder gordura, perto de 200 ou mais.'],
+    ['Schoenfeld e cols., Sports Med, 2016', 'Spiering e cols., J Strength Cond Res, 2021', 'Schoenfeld e cols., J Sports Sci, 2017', 'Baz-Valle e cols., J Hum Kinet, 2022',
+      'Roth e cols., Eur J Appl Physiol, 2022', 'Schoenfeld e cols., J Strength Cond Res, 2017 (carga e força)', 'OMS, Diretrizes de atividade física, 2020', 'Donnelly e cols., ACSM, Med Sci Sports Exerc, 2009']],
+  ['alimentos', 'Alimentos, trocas e sugestões', [
+    'Calorias e nutrientes vêm da TACO, das tabelas do IBGE e da USDA. Produtos de marca vêm do rótulo ou do Open Food Facts. Os da comunidade, de quem os criou.',
+    'As trocas dão a mesma quantidade do nutriente principal do item. As sugestões do dia procuram o que falta para a meta. Essas duas são regras do app.'],
+    ['TACO, 4ª edição, NEPA/Unicamp, 2011', 'IBGE, Tabelas de composição nutricional dos alimentos consumidos no Brasil (POF 2008-2009), 2011', 'USDA, FoodData Central', 'Open Food Facts, licença ODbL']]];
+const fonteOf = k => FONTES.find(x => x[0] === k);
+const fonteBody = ([, , how, refs]) => `${how.map(x => `<div class="fo-l">${esc(x)}</div>`).join('')}<div class="fo-refs"><b>Fontes</b>${refs.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+// "De onde vem", fechado, junto do cálculo (fica aberto entre as telas, como os outros detalhes)
+function fonteDet(...ks) {
+  const fs = ks.map(fonteOf).filter(Boolean); if (!fs.length) return '';
+  const key = 'fo-' + ks.join('-');
+  return `<details class="fonte" data-keep="${key}" ${keepOpen.has(key) ? 'open' : ''}><summary class="linkish small">De onde vem</summary>
+    ${fs.map(f => `<div class="fo-b">${fs.length > 1 ? `<div class="fo-t">${esc(f[1])}</div>` : ''}${fonteBody(f)}</div>`).join('')}</details>`;
+}
+function fontesSheet() {
+  openSheet(`<h2>De onde vêm os cálculos</h2>
+    <div class="small muted" style="margin-bottom:10px">Como o app chega em cada número e os estudos e guias por trás. O app calcula por regras: não é consulta e não trata doença.</div>
+    ${FONTES.map(f => `<div class="fo-b fo-all"><h3>${esc(f[1])}</h3>${fonteBody(f)}</div>`).join('')}
+    <button class="btn wide" data-action="close-sheet" style="margin-top:12px">Fechar</button>`);
+}
 function genEstHtml(g) {
   if (!(g.w > 25) || !(g.h > 100) || !bornOk(g)) return '<div class="small muted">Preencha peso, altura e data de nascimento para ver a meta.</div>';
-  const bl = genBlock(g); if (bl) return `<div class="est est-block small">${esc(bl.msg)}</div>`;
+  const bl = genBlock(g); if (bl) return `<div class="est est-block small">${esc(bl.msg)}</div>${blFo(bl) === 'imc' ? fonteDet('imc') : ''}`;
   if (hqState('d') !== 'ok') return `<div class="small muted">A meta aparece depois das perguntas de saúde. <button class="linkish small" data-action="hq-ask-pf">Responder</button></div>`;
   const T = genTargets(g), m = T.m, lvl = (S.settings.tgen || {}).level;
   // avisos com base: avançado ganha músculo devagar (Iraki e cols. 2019: 0,25 a 0,5%/sem para iniciante e
@@ -2931,12 +2997,14 @@ function hqSheet(k, onOk, ctx = {}) {
   openSheet(`<h2>Alguma destas situações vale para você?</h2>
     <ul class="hq-l">${HQ[k].q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <button class="btn soft wide" data-action="hq-ans" data-v="sim">Sim, alguma delas</button>
-    <button class="btn soft wide" style="margin-top:8px" data-action="hq-ans" data-v="nao">Nenhuma delas</button>`);
+    <button class="btn soft wide" style="margin-top:8px" data-action="hq-ans" data-v="nao">Nenhuma delas</button>
+    <div style="margin-top:10px">${fonteDet('perguntas')}</div>`);
   sheetCtx = {...ctx, hq: k, hqOk: onOk};
 }
-function blockSheet(title, msg, ctx = {}, redo = '') {
+const blFo = bl => bl.k === 'bmi' || bl.k === 'loss' ? 'imc' : bl.k === 'hq' ? 'perguntas' : '';
+function blockSheet(title, msg, ctx = {}, redo = '', fo = '') {
   openSheet(`<h2>${esc(title)}</h2>
-    <div style="margin-bottom:14px">${esc(msg)}</div>
+    <div style="margin-bottom:14px">${esc(msg)}</div>${fo ? `<div style="margin:-6px 0 14px">${fonteDet(fo)}</div>` : ''}
     <button class="btn primary wide" data-action="hq-done">Entendi</button>
     ${redo ? `<button class="linkish small" style="margin-top:12px" data-action="hq-redo" data-k="${redo}">Mudar minha resposta</button>` : ''}`);
   sheetCtx = {...ctx};
@@ -2945,7 +3013,7 @@ function blockSheet(title, msg, ctx = {}, redo = '') {
 function planGenSheet() {
   const s = hqState('d');
   if (s === 'ok') return planGenSheet0();
-  if (s === 'no') return blockSheet(HQ.d.t, HQ.d.no, {}, 'd');
+  if (s === 'no') return blockSheet(HQ.d.t, HQ.d.no, {}, 'd', 'perguntas');
   hqSheet('d', planGenSheet0);
 }
 // toda entrada do gerador de treino passa pelas perguntas de saúde antes
@@ -2953,7 +3021,7 @@ function tgenGo() {
   if (diaryOnly()) return blockSheet('Sem treino automático', MSG_TRAIN_D, {redoOk: () => tgenGo()}, hqState('d') === 'no' ? 'd' : '');
   const s = hqState('t');
   if (s === 'ok') return tgenSheet();
-  if (s === 'no') return blockSheet(HQ.t.t, HQ.t.no, {}, 't');
+  if (s === 'no') return blockSheet(HQ.t.t, HQ.t.no, {}, 't', 'perguntas');
   hqSheet('t', tgenSheet);
 }
 function planGenSheet0() {
@@ -2978,7 +3046,7 @@ function planGenSheet0() {
     <div class="small muted" style="margin-top:6px">Treino com horário: o plano põe mais carbo nas refeições de 1 a 3h antes e até 2h30 depois. Se varia, deixe vazio.</div>
     <h3>Dieta e ingredientes a evitar</h3>${restrChips()}
     <h3>Restrições e não gosto</h3>${avoidChips(false)}<button class="linkish small" data-action="avoid-gen">Editar lista</button>
-    <h3>Estimativa</h3><div id="pg-est">${genEstHtml(g)}</div>
+    <h3>Estimativa</h3><div id="pg-est">${genEstHtml(g)}</div>${fonteDet('meta', 'macros')}
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-next">Próximo: horários</button></div>`);
   const upd = () => { const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
   upd();
@@ -3021,7 +3089,7 @@ function planGenNext(keep) {
   if (!(g.w > 25 && g.h > 100) || !bornOk(g)) { toast(!(g.w > 25 && g.h > 100) ? 'Preencha peso e altura' : 'Preencha a data de nascimento'); const d = $('#sheet-body details'); if (d) d.open = true; if (g.w > 25 && g.h > 100) $('#pg-born')?.focus(); return; }
   const bl = genBlock(g);
   if (bl && bl.k === 'loss') { toast('Escolha manter ou ganhar'); $('#pg-est')?.scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
-  if (bl) return blockSheet(HQ.d.t, bl.msg, {}, bl.k === 'hq' ? 'd' : '');
+  if (bl) return blockSheet(HQ.d.t, bl.msg, {}, bl.k === 'hq' ? 'd' : '', blFo(bl));
   const trm = toMin(g.tr);
   const ms = keep && sheetCtx && sheetCtx.chosen ? sheetCtx.chosen : proposeMeals(toMin(g.wake), toMin(g.sleep), trm);
   const seed = sheetCtx && sheetCtx.seed || 0;
@@ -4000,7 +4068,7 @@ function microCardHtml(date) {
   const cov = r.cov.fe, nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
   return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
     <div class="mi-grid">${microRows(r, G)}</div>
-    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias. ` : ''}Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>
+    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias. ` : ''}Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>${fonteDet('micro')}
   </details>`;
 }
 function planMicroHtml(P) {
@@ -4009,7 +4077,7 @@ function planMicroHtml(P) {
   const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
   return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
     <div class="mi-grid" style="margin-top:8px">${microRows(r, G)}</div>
-    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos.</div></details>`;
+    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos.</div>${fonteDet('micro')}</details>`;
 }
 // refeições do dia que ainda dá para mudar: hoje, as que não passaram; dia adiante, todas
 function microOpenMeals(date) {
@@ -4353,7 +4421,7 @@ function tgenPreview() {
     <h3>Séries por semana</h3><div class="av-list">${MUSCLES.filter(m => m.t < 3 || (P.weekly[m.id] || 0) >= 1).map(m => `<span class="av">${esc(m.n)} <b>${fmt0(P.weekly[m.id] || 0)}</b></span>`).join('')}</div>
     ${P.short.length ? `<div class="daystat warn" style="margin-top:8px">Com ${P.min} min por treino cabem ~${P.cap} séries; ${esc(P.short.join(', '))} ${P.short.length > 1 ? 'ficam' : 'fica'} abaixo do ideal. Mais tempo ou mais dias resolve.</div>` : ''}
     ${P.cDays ? `<h3>Aeróbico</h3><div class="small">${P.cDays} × ${P.cMin} min por semana, moderado (dá para conversar com esforço). Total ${P.cDays * P.cMin} min.</div>` : ''}
-    <h3>Por quê</h3><ul class="small muted tg-why">${why.map(w => `<li>${w}</li>`).join('')}</ul>
+    <h3>Por quê</h3><ul class="small muted tg-why">${why.map(w => `<li>${w}</li>`).join('')}</ul>${fonteDet('treino')}
     <div class="gen-ask"><b>Ficou bom?</b> Os dias e o tempo funcionam?</div>
     <button class="btn primary wide" data-action="tg-use">Sim, usar este treino</button>
     <div class="row wrap" style="margin-top:8px;gap:8px;justify-content:center"><button class="btn soft sm" data-action="tg-back">Mudar respostas</button></div>`);
@@ -4944,6 +5012,8 @@ function renderSettings() {
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
     <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}`;
   else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
+  <section class="card"><h2>De onde vêm os cálculos</h2><div class="small muted" style="margin-bottom:10px">Meta, proteína, micronutrientes, água, treino e as regras de saúde, com os estudos e guias por trás.</div>
+    <button class="btn soft sm" data-action="fontes">Ver as fontes</button></section>
   <section class="card"><h2>Onde fica</h2><div class="small where">
     <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
     <div><span>Suplementos</span><b>Dieta › Plano</b></div>
@@ -4957,7 +5027,7 @@ function renderSettings() {
     <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
-  <div class="small muted" style="margin:0 6px 20px">Versão 114 · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
+  <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V} · ${Object.keys(S.days).length} dias registrados · ${Object.keys(S.foods).length} alimentos próprios<br>${SOURCES_TXT}</div>`;
   view.innerHTML = html;
 }
 // Gian 23/12: fonte curta. O Open Food Facts fica porque a licença dele (ODbL) pede o crédito.
@@ -5013,7 +5083,9 @@ function mergeData(inc, preferIncoming) {
   }
   if (inc.plan && (inc.plan.u || 0) > (S.plan.u || 0)) { S.plan = inc.plan; S.planVers = inc.planVers || []; S.plan.id = S.plan.id || 'p0'; rotatePlans(); }
   for (const x of inc.assess || []) if (!(S.assess ||= []).some(y => y.data === x.data && srcOf(y) === srcOf(x))) S.assess.push(x);
+  const cs = S.settings.consent;
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
+  if (cs && ((S.settings.consent || {}).at || '') < (cs.at || '')) S.settings.consent = cs;
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
   return n;
@@ -5227,6 +5299,7 @@ var acctBusy = null, acctTimer = null;
 // busca a conta, junta com o aparelho e grava só as partes que mudaram. Se outro aparelho gravou no meio, tenta de novo.
 function acctSync(opt = {}) {
   if (S.demo) return Promise.resolve();
+  if (!consentOk()) return Promise.resolve(null);
   const a = acct(); if (!a || a.out) return Promise.resolve(null);
   if (acctBusy) return acctBusy.then(() => opt.again ? null : acctSync({...opt, again: true}));
   clearTimeout(acctTimer); acctTimer = null;
@@ -5262,7 +5335,7 @@ function acctSync(opt = {}) {
   return acctBusy;
 }
 // depois de mexer em algo, grava em alguns segundos (junta várias mudanças numa gravação só)
-function acctSoon() { const a = acct(); if (!a || a.out) return; clearTimeout(acctTimer); acctTimer = setTimeout(() => { acctTimer = null; acctSync().catch(() => {}); }, 6000); }
+function acctSoon() { const a = acct(); if (!a || a.out || !consentOk()) return; clearTimeout(acctTimer); acctTimer = setTimeout(() => { acctTimer = null; acctSync().catch(() => {}); }, 6000); }
 // logo depois de entrar: aparelho quase vazio recebe plano e configurações da conta; o resto junta por dia
 async function acctFirst() {
   const res = await acctSync({prefer: isFresh()});
@@ -5329,6 +5402,7 @@ async function acctDelete() {
     if (a.how === 'apple' && code) await fbPost(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${FB.key}`, {providerId: 'apple.com', tokenType: 'CODE', token: code, idToken}).catch(() => {});
     await fbAuth('delete', {idToken});
     setAcct(null);
+    delete S.settings.consent; S.settings.u = now(); save(); // apagar a conta retira o consentimento: entrar de novo pede outra vez
     if (local) return wipeLocal();
     closeSheet(true); render(); toast('Conta apagada. Os dados deste aparelho continuam aqui.');
   } catch (e) { busy(false); if (!(e && e.cancelou)) toast('Não deu: ' + errTxt(e)); }
@@ -5447,7 +5521,7 @@ async function natPull() {
 }
 function natHealth() {
   if (natBusy) return natBusy;
-  const c = natCfg(); if (!NAT || S.demo || ageGate() || !(c.le || c.esc)) return Promise.resolve();
+  const c = natCfg(); if (!NAT || S.demo || ageGate() || (acct() && !consentOk()) || !(c.le || c.esc)) return Promise.resolve();
   natBusy = (async () => { if (c.le) await natPull(); if (natCfg().esc) await natSend(); })().finally(() => { natBusy = null; });
   return natBusy;
 }
@@ -5500,10 +5574,58 @@ async function acctReset() {
   catch (e) { toast('Não deu: ' + errTxt(e)); }
 }
 const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+/* ---------- consentimento para dados de saúde (texto da aba "Textos para o app") ----------
+   Pedido antes de entrar ou criar conta, e uma vez para quem já tem conta. Sem ele nada vai para a conta (acctSync
+   para) e o app segue só neste aparelho. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
+   pede de novo. Retirar = apagar a conta (Ajustes › Dados), como diz a política. */
+const PRIV_URL = ''; // a política: só pôr o endereço quando appshapeup.com/privacidade estiver no ar
+const NATIVE = !!window.ShapeNativo; // dentro do aplicativo de iPhone
+const CONSENT_NO = 'Sem esse acordo, você pode usar o Shape Up sem conta, com os dados só neste aparelho.';
+function consentHtml() {
+  return `<div class="consent">
+    <p>Para montar e guardar o seu plano, o Shape Up usa dados de saúde: peso, altura, medidas, alergias, restrições e o que você come.</p>
+    ${NATIVE ? '<p>Se você ligar em Ajustes › Acompanhar, o app lê do app Saúde o peso, o % de gordura e os treinos, e grava lá as refeições, a água, o peso e o % de gordura.</p>' : ''}
+    <p>Com conta, eles ficam no Firebase, serviço do Google, em São Paulo. O e-mail e os dados de login são tratados nos Estados Unidos. O responsável pelo app consegue acessar os dados e só faz isso para dar suporte ou corrigir erro.</p>
+    <p>Você pode baixar ou apagar tudo quando quiser, em Ajustes › Dados.</p>
+    ${PRIV_URL ? `<p><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a></p>` : ''}
+    <label class="consent-ck"><input type="checkbox" id="cs-ok"><span>Concordo com o uso dos meus dados de saúde para essas finalidades.</span></label>
+  </div>`;
+}
+// marcou a caixa: guarda a data e as versões do texto e do app. Sem marcar, avisa e não segue
+function consentTake() {
+  if (consentOk()) return true;
+  const ck = $('#cs-ok');
+  if (!ck || !ck.checked) {
+    const l = ck && ck.closest('.consent-ck'); if (l) { l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); }
+    toast('Para usar a conta, marque que concorda com o uso dos dados de saúde.'); return false;
+  }
+  S.settings.consent = {at: new Date().toISOString(), v: CONSENT_V, app: APP_V}; S.settings.u = now(); save();
+  return true;
+}
+// quem já tem conta e ainda não concordou (ou o texto mudou) vê só esta tela, uma vez
+function renderConsent() {
+  document.body.classList.add('welcome');
+  const a = acct() || {};
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Sua conta</div><h1>Seus dados de saúde</h1><div class="muted">Antes de continuar salvando na conta${a.email || a.name ? ' <b>' + esc(a.email || a.name) + '</b>' : ''}, leia e confirme.</div></div>
+  <section class="card">${consentHtml()}
+    <button class="btn primary wide" style="margin-top:12px" data-action="consent-ok">Continuar</button>
+    <button class="linkish small" style="margin-top:10px" data-action="consent-no">Não concordo</button>
+  </section>`;
+}
+function consentNoSheet() {
+  openSheet(`<h2>Usar sem conta</h2>
+    <div style="margin-bottom:10px">${CONSENT_NO}</div>
+    <div class="small muted" style="margin-bottom:14px">O que já está na conta fica lá até você apagar a conta.</div>
+    <button class="btn primary wide" data-action="consent-out">Usar sem conta</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="acct-del">Apagar a conta</button>
+    <button class="btn wide" style="margin-top:8px" data-action="close-sheet">Voltar</button>`);
+}
+const consentLine = () => { const c = S.settings.consent; return c && c.at ? `<div class="small muted" style="margin-top:8px">Você concordou com o uso dos dados de saúde em ${shortDateFull(c.at.slice(0, 10))}. Para retirar, apague a conta e siga sem ela.</div>` : ''; };
 const hasLocalData = () => !!S.settings.owner && Object.keys(S.days).length > 0;
 function acctSheet() {
   openSheet(`<h2>Entrar</h2>
     <div class="acct-safe">${hasLocalData() ? '<b>Seus dados continuam salvos neste aparelho.</b> Ao entrar, eles vão para a sua conta e ficam guardados lá. Nada é apagado.' : 'Entre para guardar seus dados na nuvem e usar o app em outros aparelhos. Se já usa em outro aparelho, seus dados aparecem aqui.'}</div>
+    ${consentOk() ? '' : consentHtml()}
     ${NAT ? `<button class="btn wide g-btn a-btn" data-action="acct-apple">${A_LOGO}Continuar com a Apple</button>` : ''}
     ${NAT && !FB.googleIos ? '' : `<button class="btn wide g-btn" data-action="acct-google">${G_LOGO}Continuar com o Google</button>`}
     <div class="or"><span>ou com e-mail</span></div>
@@ -5512,13 +5634,13 @@ function acctSheet() {
     <div class="grid2" style="margin-top:12px"><button class="btn primary" data-action="acct-email" data-v="in">Entrar</button><button class="btn soft" data-action="acct-email" data-v="new">Criar conta</button></div>
     <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button>
     <button class="btn wide" data-action="acct-skip" style="margin:14px 0 4px">Continuar sem login</button>
-    <div class="small muted">Sem login os dados ficam só neste aparelho. Dá para entrar depois em Ajustes › Dados.</div>`);
+    <div class="small muted">${consentOk() ? 'Sem login os dados ficam só neste aparelho.' : CONSENT_NO} Dá para entrar depois em Ajustes › Dados.</div>`);
 }
 function acctCard() {
   const a = acct();
   return `${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
     ${a.err && !a.out ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : ''}<button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>`
+    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : ''}<button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}`
   : `<div class="small muted">Entre para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
     <button class="btn primary sm" data-action="acct-open" style="margin-top:8px">Entrar ou criar conta</button>`}`;
 }
@@ -5733,6 +5855,7 @@ document.addEventListener('click', ev => {
     case 'cloud-invite': { const c = cloud(); if (!c) break; const code = inviteCode(c); navigator.clipboard?.writeText(code).then(() => toast('Convite copiado. Mande para a pessoa: ela cola em Ajustes › Dados › Salvar na nuvem.'), () => openSheet(`<h2>Convite</h2><div class="small muted">Copie e mande para a pessoa:</div><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`)) ?? openSheet(`<h2>Convite</h2><textarea class="input" rows="4" readonly>${esc(code)}</textarea>`); break; }
     case 'cloud-connect': cloudConnect(); break;
     case 'acct-open': acctSheet(); break;
+    case 'fontes': fontesSheet(); break;
     case 'price-import': S.settings.priceOn = true; S.settings.priceSP = true; S.settings.u = now(); save(); render(); if (sheetCtx && sheetCtx.prefs) prefsSheet(); toast('Preços de São Paulo importados. Os seus continuam valendo por cima.'); break;
     case 'price-edit': priceSheet(el.dataset.id); break;
     case 'price-save': {
@@ -5743,13 +5866,16 @@ document.addEventListener('click', ev => {
       S.settings.u = now(); save(); closeSheet(); render(); toast('Preço salvo'); break;
     }
     case 'price-del': { const id = sheetCtx && sheetCtx.priceId; if (id) { delete myPrices()[id]; S.settings.u = now(); save(); } closeSheet(); render(); toast('Preço apagado'); break; }
-    case 'acct-google': googleLogin(); break;
-    case 'acct-apple': natLogin('apple'); break;
+    case 'acct-google': if (consentTake()) googleLogin(); break;
+    case 'acct-apple': if (consentTake()) natLogin('apple'); break;
+    case 'acct-email': if (consentTake()) acctEmail(el.dataset.v); break;
+    case 'consent-ok': if (consentTake()) { render(); acctSync().catch(() => {}); toast('Pronto. Seus dados seguem salvos na conta.'); } break;
+    case 'consent-no': consentNoSheet(); break;
+    case 'consent-out': setAcct(null); closeSheet(); render(); toast('Saiu da conta. Os dados continuam neste aparelho.'); break;
     case 'acct-del': acctDelSheet(); break;
     case 'acct-del-go': acctDelete(); break;
     case 'wipe': wipeSheet(); break;
     case 'wipe-go': wipeLocal(); break;
-    case 'acct-email': acctEmail(el.dataset.v); break;
     case 'acct-reset': acctReset(); break;
     case 'acct-skip': localStorage.setItem('shape-conta-ask', Date.now()); closeSheet(); render(); break;
     case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Dados.'); break;
@@ -6213,14 +6339,14 @@ document.addEventListener('click', ev => {
       const c = sheetCtx || {}, k = c.hq; if (!k) break;
       (S.settings.hq ||= {})[k] = {a: el.dataset.v, at: todayISO(), v: HQ_V}; S.settings.u = now(); save();
       if (el.dataset.v === 'nao') { const f = c.hqOk; sheetCtx = c.back ? {back: c.back} : null; if (f) f(); else closeSheet(); }
-      else { if (c.hqNo) c.hqNo(); blockSheet(HQ[k].t, HQ[k].no, {back: c.back, onClose: c.after, redoOk: c.redoOk}, k); render(); }
+      else { if (c.hqNo) c.hqNo(); blockSheet(HQ[k].t, HQ[k].no, {back: c.back, onClose: c.after, redoOk: c.redoOk}, k, 'perguntas'); render(); }
       break;
     }
     case 'hq-done': { const c = sheetCtx || {}; if (c.back === 'prefs' && prefsState) prefsSheet(); else closeSheet(); render(); break; }
     case 'hq-redo': { const k = el.dataset.k, c = sheetCtx || {}; c.onClose = null; delete (S.settings.hq || {})[k]; S.settings.u = now(); save(); hqSheet(k, c.redoOk || (k === 'd' ? (c.back === 'prefs' ? () => prefsSheet() : planGenSheet0) : () => tgenGo()), {back: c.back, redoOk: c.redoOk}); break; }
     case 'hq-card': {
       (S.settings.hq ||= {}).d = {a: el.dataset.v, at: todayISO(), v: HQ_V}; S.settings.u = now(); compMemo = {}; carryMemo = {}; save(); render();
-      if (el.dataset.v === 'sim') blockSheet(HQ.d.t, HQ.d.no, {redoOk: () => { closeSheet(); render(); }}, 'd');
+      if (el.dataset.v === 'sim') blockSheet(HQ.d.t, HQ.d.no, {redoOk: () => { closeSheet(); render(); }}, 'd', 'perguntas');
       break;
     }
     case 'age-ok': {

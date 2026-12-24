@@ -25,7 +25,7 @@ abrir() {
   xcrun simctl install "$S" build/Build/Products/Debug-iphonesimulator/App.app
   xcrun simctl launch --terminate-running-process --stdout="$SAIDA/console.txt" --stderr="$SAIDA/console-erros.txt" "$S" app.shape.dieta
   # espera o teste automático chegar ao fim da primeira parte
-  for _ in $(seq 60); do grep -aq "TESTE.*camera" "$SAIDA"/console*.txt 2>/dev/null && break; sleep 3; done
+  for _ in $(seq 200); do grep -aq "TESTE.* leitor de tabela" "$SAIDA"/console*.txt 2>/dev/null && break; sleep 3; done
   xcrun simctl io "$S" screenshot "$SAIDA/aberto.png"
   # nada de saúde no backup do iCloud
   D=$(xcrun simctl get_app_container "$S" app.shape.dieta data)
