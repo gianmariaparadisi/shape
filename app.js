@@ -1128,9 +1128,9 @@ function renderWizard() {
     : `<div class="small muted" style="margin-bottom:12px">Você já tem um plano (de nutricionista, por exemplo)?</div>
       <div class="choice"><button class="btn primary wide" data-action="plan-gen">Não, gere um para mim</button><button class="btn wide" data-action="wiz-man" data-k="diet" data-v="1">Sim, vou cadastrar o meu</button></div>${nav('Pular')}`}`;
   else if (k === 'carry') body = `<h2>Equilibrar entre dias</h2>
-    <div class="small" style="margin-bottom:10px">Ninguém acerta a dieta certinha todo dia. Com isto ligado, o que passou ou faltou de carbo e gordura num dia é compensado nos dias seguintes, e a média de até 3 dias fica perto do plano.</div>
+    <div class="small" style="margin-bottom:10px">Ninguém acerta a dieta certinha todo dia. Com isto ligado, o que passou ou faltou de carbo e gordura num dia é compensado nos dias seguintes, até zerar, e a média fica perto do plano.</div>
     <ul class="wiz-list small">
-      <li>Diferença pequena vai inteira para o dia seguinte (até 20% da meta). Maior que isso se divide em 2 ou 3 dias.</li>
+      <li>Cada dia compensa até 20% da meta. O que não cabe vai para os dias seguintes, até acabar.</li>
       <li>A proteína não cai: se você passar, a meta de proteína do dia seguinte continua a mesma e o ajuste sai do carbo e da gordura. Se faltar, ela volta no dia seguinte. Assim a ingestão de proteína de todo dia fica garantida.</li>
       <li>Exemplo: comeu 300 kcal a mais no sábado, a meta de domingo fica 300 kcal menor.</li>
     </ul>
@@ -2477,7 +2477,7 @@ function prefsSheet() {
     <div id="av-cur-pf">${avoidChips(true)}</div><button class="linkish" data-action="avoid-add-pf">+ Adicionar</button>
     <h3>Como o app ajusta o dia</h3>
     ${diaryOnly() ? '' : `<label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
-      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura num dia é compensado no dia seguinte, até 20% da meta. Proteína é piso.</span></span></label>`}
+      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura é compensado nos dias seguintes, até 20% da meta por dia, até zerar. Proteína é piso.</span></span></label>`}
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div>
       <div class="field"><label for="s-free">Refeições livres por semana</label><input class="input" id="s-free" inputmode="numeric" value="${st.freeMax || 2}"></div></div>
@@ -3538,43 +3538,58 @@ function trainingCalendar(weeks = 8) {
 const mealTime = m => { const x = m.name.match(/(\d{1,2}):(\d{2})/); return x ? +x[1] * 60 + +x[2] : null; };
 const freeCount = (from, to) => Object.keys(S.days).filter(d => d >= from && d <= to).reduce((s, d) => s + Object.keys(S.days[d].free || {}).length, 0);
 const planDayTotal = date => pmeals(date ? planFor(date) : S.plan).reduce((t, m) => addM(t, planMealTotal(m.id, date)), ZERO);
-// Equilibrar entre dias (opcional): o que passou ou faltou num dia vai inteiro para o dia seguinte
-// se couber no teto (20% da meta). Se não couber, divide igual em 2 dias; se ainda passar, em 3
-// (e aí cada dia fica no teto). Proteína é piso: só a falta é compensada. A refeição livre entra
-// quando tiver macros (com macros pendentes, aquela refeição fica fora da conta).
-const CARRY_DAYS = 3, CARRY_CAP = 0.20;
-// desvio do dia contra a meta que estava valendo naquele dia (plano + ajuste)
-function dayDev(d) {
+// Equilibrar entre dias (opcional; Gian 25/12: "pode", levar o que sobra até zerar): o app guarda um saldo do que passou
+// ou faltou desde que a pessoa ligou. Cada dia compensa até 20% da meta de cada macro, e o que não cabe vai para os dias
+// seguintes, até zerar (antes, o que passava de 3 dias se perdia). Dia sem registro, hoje e dias adiante contam como se
+// a pessoa seguisse a meta ajustada. Proteína é piso: só a falta é compensada; proteína a mais primeiro paga uma falta
+// de proteína e o resto sai metade do carbo, metade da gordura. A refeição livre entra quando tiver macros (com macros
+// pendentes, aquela refeição fica fora da conta).
+const CARRY_CAP = 0.20;
+// o que a pessoa comeu a mais (+) ou a menos (−) que o plano do dia, sem o ajuste; null = dia sem registro
+function dayRawDev(d) {
   const x = S.days[d];
-  if (!x || !dayHasFood(x)) return {p: 0, c: 0, g: 0};
+  if (!x || !dayHasFood(x)) return null;
   let eat = dayTotal(x), plan = planDayTotal(d);
   const neg = v => ({k: -v.k, p: -v.p, c: -v.c, g: -v.g});
   for (const [mid, f] of Object.entries(x.free || {})) if (freePending(f)) { eat = addM(eat, neg(mealTotal(x, mid))); plan = addM(plan, neg(planMealTotal(mid, d))); }
-  const a = carryDelta(d);
-  return {p: eat.p - plan.p - a.p, c: eat.c - plan.c - a.c, g: eat.g - plan.g - a.g};
+  return {p: eat.p - plan.p, c: eat.c - plan.c, g: eat.g - plan.g};
 }
-// em quantos dias um desvio é compensado: 1, 2 ou 3, o menor que cabe no teto
-const carrySplit = (v, cap) => Math.abs(v) <= cap ? 1 : Math.abs(v) / 2 <= cap ? 2 : CARRY_DAYS;
+const kOf = v => v.p * 4 + v.c * 4 + v.g * 9;
+// carryMemo[dia] = {a: ajuste da meta do dia, L: saldo que entra no dia (+ = comeu a mais)}. Calcula do dia em que
+// ligou até a data, um dia depois do outro, guardando cada um.
+function carryCalc(date) {
+  const from = S.settings.carryFrom, Z0 = {p: 0, c: 0, g: 0};
+  const todo = []; let d = date;
+  while (d > from && !carryMemo[d]) { todo.push(d); d = addDays(d, -1); }
+  const t = todayISO();
+  for (const x of todo.reverse()) {
+    const prev = addDays(x, -1), pm = carryMemo[prev], pa = pm ? pm.a : Z0;
+    // o que aconteceu no dia anterior; sem registro (ou ainda não acabou) = seguiu a meta ajustada. Registro com menos de
+    // 60% da meta conta como incompleto (esqueceu de marcar), para um esquecimento não virar dias comendo a mais
+    let dv = prev < t ? dayRawDev(prev) : null;
+    if (dv && kOf(dv) < -0.4 * planDayTotal(prev).k) dv = null;
+    dv ||= pa;
+    const L = {p: (pm ? pm.L.p : 0) + dv.p, c: (pm ? pm.L.c : 0) + dv.c, g: (pm ? pm.L.g : 0) + dv.g};
+    if (L.p > 0) { L.c += L.p / 2; L.g += L.p * 4 / 9 / 2; L.p = 0; }
+    // dieta que desliga as sugestões (feita para tratar doença): sem ajuste e o saldo zera
+    if (sugOff(x)) { carryMemo[x] = {a: {...Z0, k: 0}, L: {...Z0}}; continue; }
+    const plan = planDayTotal(x), a = {};
+    for (const m of ['p', 'c', 'g']) { const cap = plan[m] * CARRY_CAP; a[m] = Math.round(Math.max(-cap, Math.min(cap, -L[m]))); }
+    a.k = kOf(a);
+    carryMemo[x] = {a, L};
+  }
+  return carryMemo[date];
+}
 function carryDelta(date) {
   const from = S.settings.carryFrom, Z = {p: 0, c: 0, g: 0, k: 0};
   if (!S.settings.carry || !from || date <= from || sugOff(date)) return Z;
-  if (carryMemo[date]) return carryMemo[date];
-  carryMemo[date] = Z; // evita recursão infinita
-  const plan = planDayTotal(date), out = {p: 0, c: 0, g: 0};
-  for (let i = 1; i <= CARRY_DAYS; i++) {
-    const d = addDays(date, -i); if (d < from) break;
-    // hoje (ou um dia adiante já planejado) ainda não acabou: conta como se fosse seguir o plano
-    if (d >= todayISO()) continue;
-    const v = dayDev(d);
-    if (v.p > 0) { v.c += v.p / 2; v.g += v.p * 4 / 9 / 2; v.p = 0; } // proteína a mais não baixa a meta de P: as kcal saem metade do carbo, metade da gordura
-    for (const m of ['p', 'c', 'g']) {
-      const cap = plan[m] * CARRY_CAP, n = carrySplit(v[m], cap);
-      if (i <= n) out[m] -= Math.max(-cap, Math.min(cap, v[m] / n));
-    }
-  }
-  for (const m of ['p', 'c', 'g']) { const cap = plan[m] * CARRY_CAP; out[m] = Math.round(Math.max(-cap, Math.min(cap, out[m]))); }
-  out.k = out.p * 4 + out.c * 4 + out.g * 9;
-  return (carryMemo[date] = out);
+  return (carryMemo[date] || carryCalc(date)).a;
+}
+// o que ainda fica para os dias depois deste, se a pessoa seguir a meta ajustada (+ = ainda comer menos)
+function carryLeft(date) {
+  const a = carryDelta(date), mm = carryMemo[date]; if (!mm) return {p: 0, c: 0, g: 0, k: 0};
+  const v = {p: mm.L.p + a.p, c: mm.L.c + a.c, g: mm.L.g + a.g};
+  return {...v, k: kOf(v)};
 }
 // meta do dia = plano + ajuste dos dias anteriores
 const dayGoal = date => { const p = planDayTotal(date), a = carryDelta(date); return {k: p.k + a.k, p: p.p + a.p, c: p.c + a.c, g: p.g + a.g}; };
@@ -6323,10 +6338,11 @@ document.addEventListener('click', ev => {
     case 'meta-no': closeSheet(); break;
     case 'prefs': prefsSheet(); break;
     case 'carry-info': {
-      const a = carryDelta(date), base = planDayTotal(date), g = dayGoal(date), row = (lab, m, u) => `<tr><td>${lab}</td><td>${fmt0(base[m])}${u}</td><td><b>${fmt0(g[m])}${u}</b></td><td class="muted">${a[m] ? (a[m] > 0 ? '+' : '−') + fmt0(Math.abs(a[m])) : '='}</td></tr>`;
+      const a = carryDelta(date), base = planDayTotal(date), g = dayGoal(date), left = carryLeft(date), row = (lab, m, u) => `<tr><td>${lab}</td><td>${fmt0(base[m])}${u}</td><td><b>${fmt0(g[m])}${u}</b></td><td class="muted">${a[m] ? (a[m] > 0 ? '+' : '−') + fmt0(Math.abs(a[m])) : '='}</td></tr>`;
       openSheet(`<h2>Meta ajustada</h2>
-        <div class="small muted" style="margin-bottom:10px">Com “Equilibrar entre dias” ligado, o que sobrou ou faltou nos dias anteriores entra na meta ${date === todayISO() ? 'de hoje' : 'deste dia'}. Assim a média da semana fica perto do plano.</div>
+        <div class="small muted" style="margin-bottom:10px">Com “Equilibrar entre dias” ligado, o que sobrou ou faltou nos dias anteriores entra na meta ${date === todayISO() ? 'de hoje' : 'deste dia'}, até 20% por dia. O que não cabe vai para os próximos dias, até zerar.</div>
         <table class="carry-t"><tr><th></th><th>Plano</th><th>${date === todayISO() ? 'Hoje' : 'Neste dia'}</th><th></th></tr>${row('Calorias', 'k', '')}${row('Proteína', 'p', ' g')}${row('Carbo', 'c', ' g')}${row('Gordura', 'g', ' g')}</table>
+        ${Math.abs(left.k) >= 30 ? `<div class="small" style="margin-top:10px">Seguindo esta meta, ainda ficam <b>${fmt0(Math.abs(left.k))} kcal</b> para ${left.k > 0 ? 'tirar dos' : 'somar aos'} próximos dias.</div>` : ''}
         <div class="small muted" style="margin-top:10px">Para desligar: Plano › Revisar preferências › Equilibrar entre dias.</div>
         <button class="btn primary wide" style="margin-top:14px" data-action="close-sheet">Entendi</button>`);
       break;
