@@ -1,0 +1,29 @@
+# Projeto só de teste (xcodegen): um app "vizinho" que grava no Saúde, como uma balança faria, e os toques na tela
+name: Teste
+options:
+  bundleIdPrefix: app.shape.teste
+  deploymentTarget: {iOS: "17.0"}
+targets:
+  Vizinho:
+    type: application
+    platform: iOS
+    sources: [Vizinho]
+    info:
+      path: Vizinho/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSHealthShareUsageDescription: Usado só no teste automático do Shape Up.
+        NSHealthUpdateUsageDescription: Grava um peso e um treino de mentira para o teste do Shape Up.
+    entitlements:
+      path: Vizinho/Vizinho.entitlements
+      properties: {com.apple.developer.healthkit: true}
+  Toques:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Toques]
+    dependencies: [{target: Vizinho}]
+    settings: {GENERATE_INFOPLIST_FILE: YES}
+schemes:
+  Toques:
+    build: {targets: {Vizinho: all, Toques: [test]}}
+    test: {targets: [Toques]}

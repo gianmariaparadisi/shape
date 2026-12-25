@@ -69,6 +69,8 @@ function defaultState() {
   };
 }
 // memórias de cálculo: declaradas antes de qualquer save() (na primeira abertura o app salva logo ao carregar)
+// dentro do aplicativo de iPhone (pasta iphone/): notificações, app Saúde, login nativo e cópia dos dados em arquivo. No site é null
+const NAT = window.ShapeNativo || null;
 let S, carryMemo = {}, fieldMemo = {}, parMemo = null, miMemo = {}, miDayMemo = {};
 // volta do login do Google: o token vem depois do # no endereço
 const gBack = (() => {
@@ -77,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 118; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 119; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -97,7 +99,7 @@ function save() {
   if (S.demo || wiped) return; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
-  cloudSoon(); acctSoon();
+  cloudSoon(); acctSoon(); natSoon();
 }
 
 const BASE = {};
@@ -823,7 +825,7 @@ const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Ág
   ['gym', 'Musculação', 'divisão, músculos e sugestão de treino'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
 const mod = k => (S.settings.mods || {})[k] !== false;
 const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || mod('cardio') : k === 'corpo' ? mod('body') : true;
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const isStandalone = () => !!NAT || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
 /* ---------- país (Gian 24/12: o app começa pelo Brasil; outro país, ou uma versão neutra, troca só isto) ----------
    themes: nome de cada tema de fruta (o id fica, então quem usa um tema continua nele); icons: desenho de outra fruta.
@@ -912,6 +914,7 @@ function applyTheme() {
   r.dataset.mode = dark ? 'dark' : 'light';
   for (const [k, v] of Object.entries(vars)) r.style.setProperty(k, v);
   document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = bg);
+  if (NAT) NAT.barra(dark);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 function themeCard() {
@@ -5045,7 +5048,7 @@ function renderSettings() {
   if (t === 'aparencia') html = themeCard();
   else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
-    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>`;
+    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}`;
   else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <section class="card"><h2>De onde vêm os cálculos</h2><div class="small muted" style="margin-bottom:10px">Meta, proteína, micronutrientes, água, treino e as regras de saúde, com os estudos e guias por trás.</div>
     <button class="btn soft sm" data-action="fontes">Ver as fontes</button></section>
@@ -5079,6 +5082,7 @@ function parseBrDate(s) {
 function exportData() {
   const blob = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'});
   const name = `shape-backup-${todayISO()}.json`;
+  if (NAT) { NAT.compartilhar(name, JSON.stringify(S, null, 1)).catch(e => toast('Não deu: ' + errTxt(e))); return; }
   const file = new File([blob], name, {type: 'application/json'});
   if (navigator.canShare && navigator.canShare({files: [file]})) {
     navigator.share({files: [file], title: 'Backup do Shape Up'}).catch(() => {});
@@ -5270,7 +5274,9 @@ async function cloudConnect() {
    users/<uid>/parts/<parte> (regra no console do Firebase). Partes: 'base' (tudo menos os dias) e 'd-AAAA-MM'
    (os dias de um mês). Junta por dia como o backup: vale o mais novo. O login fica só neste aparelho, fora do backup.
    Quem já usava sem conta não perde nada: ao entrar, o que está no aparelho sobe para a conta. */
-const FB = {key: 'AIzaSyDdpP1GSOsFTFbnJ-mKTtVCpWaN5VnSemM', project: 'shape-app-60c03', google: '842161832326-kvd1h8o5503g0bpf1532iche1sp45djf.apps.googleusercontent.com'};
+const FB = {key: 'AIzaSyDdpP1GSOsFTFbnJ-mKTtVCpWaN5VnSemM', project: 'shape-app-60c03', google: '842161832326-kvd1h8o5503g0bpf1532iche1sp45djf.apps.googleusercontent.com',
+  // login do Google dentro do aplicativo de iPhone: cliente OAuth do tipo iOS, do mesmo projeto. Vazio = o botão não aparece lá
+  googleIos: ''};
 const FB_REDIR = location.hostname === 'gianmariaparadisi.github.io' ? 'https://gianmariaparadisi.github.io/shape/' : location.origin + location.pathname;
 function acct() { try { return JSON.parse(localStorage.getItem('shape-conta')) || null; } catch { return null; } }
 function setAcct(a) { a ? localStorage.setItem('shape-conta', JSON.stringify(a)) : localStorage.removeItem('shape-conta'); }
@@ -5278,7 +5284,8 @@ const FB_ERR = {EMAIL_EXISTS: 'esse e-mail já tem conta. Toque em Entrar', EMAI
   INVALID_LOGIN_CREDENTIALS: 'e-mail ou senha errados', INVALID_EMAIL: 'e-mail inválido', MISSING_PASSWORD: 'escreva a senha', WEAK_PASSWORD: 'senha com 6 caracteres ou mais',
   TOO_MANY_ATTEMPTS_TRY_LATER: 'muitas tentativas. Espere alguns minutos', USER_DISABLED: 'essa conta foi desativada', TOKEN_EXPIRED: 'entre de novo na sua conta',
   INVALID_REFRESH_TOKEN: 'entre de novo na sua conta', USER_NOT_FOUND: 'entre de novo na sua conta', INVALID_ID_TOKEN: 'entre de novo na sua conta',
-  OPERATION_NOT_ALLOWED: 'esse jeito de entrar não está ligado', INVALID_IDP_RESPONSE: 'o Google não confirmou o login. Tente de novo'};
+  CREDENTIAL_TOO_OLD_LOGIN_AGAIN: 'entre de novo na sua conta e repita',
+  OPERATION_NOT_ALLOWED: 'esse jeito de entrar não está ligado', INVALID_IDP_RESPONSE: 'o login não foi confirmado. Tente de novo'};
 async function fbPost(url, body, form) {
   const r = await fetch(url, {method: 'POST', headers: {'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json', 'X-Firebase-Locale': 'pt-BR'}, body: form ? body : JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
@@ -5287,6 +5294,7 @@ async function fbPost(url, body, form) {
 }
 const fbAuth = (op, body) => fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${FB.key}`, {...body, returnSecureToken: true});
 function acctIn(j, how) {
+  if (j.needConfirmation || !j.idToken) throw new Error('esse e-mail já tem conta no Shape Up. Entre do jeito que você entrou da primeira vez');
   const a = {uid: j.localId, email: j.email || '', name: j.displayName || j.fullName || '', how, id: j.idToken, rt: j.refreshToken, exp: Date.now() + ((+j.expiresIn || 3600) - 120) * 1000};
   setAcct(a); return a;
 }
@@ -5375,6 +5383,7 @@ async function acctFirst() {
 }
 // Google: vai para a tela de login do Google e volta para cá com o id_token no endereço (#id_token=…)
 function googleLogin() {
+  if (NAT) return natLogin('google');
   const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   localStorage.setItem('shape-conta-g', st);
   const q = new URLSearchParams({client_id: FB.google, redirect_uri: FB_REDIR, response_type: 'id_token', scope: 'openid email profile', nonce: st, state: st, prompt: 'select_account'});
@@ -5392,7 +5401,6 @@ async function googleBack(g) {
   } catch (e) { render(); toast('Não deu para entrar: ' + errTxt(e)); }
 }
 // ---------- apagar a conta (a Apple exige dentro do app; vale também no site) ----------
-// Mesmas funções do aplicativo de iPhone (PR 1), sem as partes do aparelho (NAT): lá elas também limpam o arquivo e os lembretes.
 // O Firebase só apaga com login recente (5 min). A hora do login está no próprio passe (auth_time).
 function loginAge() { try { return Date.now() / 1000 - JSON.parse(atob(acct().id.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).auth_time; } catch { return 1e9; } }
 function acctDelSheet() {
@@ -5409,12 +5417,19 @@ async function acctDelete() {
   const local = !!($('#del-local') || {}).checked, btn = $('[data-action=acct-del-go]');
   const busy = on => { if (btn) { btn.disabled = on; btn.textContent = on ? 'Apagando…' : 'Apagar a conta'; } };
   try {
+    let code = null;
     if (a.how === 'email') {
       const pass = ($('#del-pass') || {}).value || ''; if (!pass) return toast('Escreva a senha para confirmar');
       busy(true);
       const j = await fbAuth('signInWithPassword', {email: a.email, password: pass});
       if (j.localId !== a.uid) throw new Error('conta diferente');
       acctIn(j, 'email');
+    } else if (NAT) {
+      busy(true);
+      // o login de novo confirma quem é e, na Apple, dá o código que desfaz a autorização do app
+      const r = await NAT.entrar(a.how, a.how === 'google' ? FB.googleIos : ''), j = await natIdp(a.how, r);
+      if (j.localId !== a.uid) throw new Error('essa é outra conta. Use a mesma com que você entrou');
+      acctIn(j, a.how); code = r.codigo;
     } else if (loginAge() > 240) {
       localStorage.setItem('shape-conta-del', '1'); googleLogin(); return; // volta do Google e abre esta folha de novo
     }
@@ -5423,6 +5438,7 @@ async function acctDelete() {
     const parts = Object.keys(await acctGet(a));
     if (parts.length) await fsReq(':commit', {method: 'POST', body: {writes: parts.map(k => ({delete: `${FS_DOCS}/users/${a.uid}/parts/${k}`}))}});
     const idToken = await fbToken();
+    if (a.how === 'apple' && code) await fbPost(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${FB.key}`, {providerId: 'apple.com', tokenType: 'CODE', token: code, idToken}).catch(() => {});
     await fbAuth('delete', {idToken});
     setAcct(null);
     delete S.settings.consent; S.settings.u = now(); save(); // apagar a conta retira o consentimento: entrar de novo pede outra vez
@@ -5436,11 +5452,143 @@ function wipeSheet() {
     <div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="wipe-go">Apagar</button></div>`);
 }
 async function wipeLocal() {
-  clearTimeout(acctTimer); clearTimeout(cloudTimer); acctTimer = cloudTimer = null;
+  clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
   wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
-  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
+  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
+  if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
 }
+
+/* ---------- aplicativo de iPhone: lembretes, app Saúde e login (o código do aparelho fica em iphone/) ----------
+   As escolhas ficam só neste aparelho (NAT_KEY), fora do backup: {lemb, le, esc, env: {data: {id: valor}}, imp: {}, vis: {}}. */
+var natTimer = null, natBusy = null;
+const NAT_KEY = 'shape-celular';
+function natCfg() { try { return JSON.parse(localStorage.getItem(NAT_KEY)) || {}; } catch { return {}; } }
+function setNat(fn) { const c = natCfg(); fn(c); localStorage.setItem(NAT_KEY, JSON.stringify(c)); return c; }
+// depois de salvar: copia os dados para um arquivo do app (o iPhone pode limpar o armazenamento da tela) e refaz lembretes e Saúde
+function natSoon() { if (!NAT || S.demo) return; clearTimeout(natTimer); natTimer = setTimeout(natFlush, 1500); }
+function natFlush() {
+  clearTimeout(natTimer); natTimer = null;
+  if (!NAT || S.demo || !S.settings.owner) return;
+  NAT.guardar(JSON.stringify(S)).catch(() => {});
+  natRemind().catch(() => {});
+  natHealth().catch(() => {});
+}
+// lembretes: 15 min depois de cada refeição ainda por marcar, de hoje e dos próximos 4 dias (abrir o app refaz a lista;
+// quem para de usar deixa de receber). O texto não diz o que a pessoa come: aparece na tela bloqueada.
+function natReminders(at = new Date()) {
+  if (!mod('diet')) return [];
+  const out = [], t0 = iso(at);
+  for (let i = 0; i < 5; i++) {
+    const date = addDays(t0, i), day = getDay(date), cut = i ? -1 : startCut(date);
+    for (const m of S.settings.meals) {
+      const mt = mealTime(m); if (mt == null || freeOf(day, m.id)) continue;
+      const planned = ((S.plan.meals || {})[m.id] || []).length > 0;
+      if (planned ? !mealWaits(day, m, cut) : (day.meals[m.id] || []).length) continue;
+      const a = (day.ask || {})[m.id]; if (a && a.s === 'ate') continue;
+      const d = parseISO(date); d.setHours(0, Math.max(mt + ASK_AFTER, a ? a.t : 0), 0, 0);
+      if (d > at) out.push({id: +(date.slice(5).replace('-', '') + String(S.settings.meals.indexOf(m)).padStart(2, '0')), quando: d.getTime(), titulo: `${mealShort(m)}, ${hm(mt)}`, texto: 'Já comeu? Toque para marcar.'});
+    }
+  }
+  return out.slice(0, 60); // o iPhone guarda no máximo 64
+}
+async function natRemind() { await NAT.lembretes(natCfg().lemb && !ageGate() ? natReminders() : []); }
+
+// o que vai para o app Saúde num dia: {id: [tipo, valor, minuto do dia]}. A fonte 'saude' veio de lá e não volta
+function natDayOut(date) {
+  const x = S.days[date], out = {}; if (!x) return out;
+  const put = (k, tipo, v, min) => { if (v > 0) out[`shape.${date}.${k}`] = [tipo, Math.round(v * 10) / 10, min]; };
+  // pelas refeições do dia, não pelas de agora: quem mudou de plano hoje tem registro numa refeição que já saiu da lista
+  for (const id of new Set([...Object.keys(x.meals || {}), ...Object.keys(x.free || {})])) {
+    const m = S.settings.meals.find(y => y.id === id), t = mealTotal({...x, meals: x.meals || {}}, id), at = (m && mealTime(m)) ?? 720;
+    put(id + '.k', 'energia', t.k, at); put(id + '.p', 'proteina', t.p, at); put(id + '.c', 'carbo', t.c, at); put(id + '.g', 'gordura', t.g, at);
+  }
+  put('agua', 'agua', x.water, 720);
+  const own = srcList().filter(s => s.id !== 'saude'), w = own.find(s => x[s.w] != null), bf = own.find(s => x[s.bf] != null);
+  if (w) put('peso', 'peso', x[w.w], 420);
+  if (bf) put('bf', 'percentual', x[bf.bf], 420);
+  return out;
+}
+async function natSend() {
+  const env = natCfg().env || {}, t = todayISO(), itens = [], remover = [], vals = {};
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(t, -i), cur = natDayOut(date), old = env[date] || {};
+    for (const [id, [tipo, valor, min]] of Object.entries(cur)) {
+      if (old[id] === valor) continue;
+      const d = parseISO(date); d.setHours(0, min, 0, 0);
+      itens.push({id, tipo, valor, quando: Math.min(d.getTime(), Date.now())}); vals[id] = [date, valor];
+    }
+    for (const id of Object.keys(old)) if (!cur[id]) { remover.push(id); vals[id] = [date, null]; }
+  }
+  if (!itens.length && !remover.length) return;
+  const {feitos = []} = await NAT.saudeGravar(itens, remover);
+  setNat(c => {
+    const e = c.env ||= {};
+    for (const id of feitos) if (vals[id]) { const [date, v] = vals[id]; if (v == null) delete (e[date] || {})[id]; else (e[date] ||= {})[id] = v; }
+    for (const d of Object.keys(e)) if (d < addDays(t, -7)) delete e[d];
+  });
+}
+// traz peso, % de gordura e treinos de outros apps (balança, relógio). Entram na fonte "App Saúde" e nunca por cima do que a pessoa digitou
+async function natPull() {
+  const c0 = natCfg(), since = parseISO(addDays(todayISO(), c0.lido ? -7 : -30)), r = await NAT.saudeLer(since.getTime());
+  if (S.demo) return;
+  const imp = {...(c0.imp || {})}, vis = {...(c0.vis || {})}; let n = 0;
+  const last = {}; for (const [k, f] of [['peso', 'w'], ['percentual', 'bf']]) for (const x of [...(r[k] || [])].sort((a, b) => a.quando - b.quando)) last[iso(new Date(x.quando)) + '|' + f] = Math.round(x.valor * 10) / 10;
+  if (Object.keys(last).length && !srcList().some(s => s.id === 'saude') && srcList().length < MAX_SRC && mod('body')) srcEdit(l => l.push({id: 'saude', n: 'App Saúde', w: 'w_saude', bf: 'bf_saude'}));
+  if (srcList().some(s => s.id === 'saude')) for (const [k, v] of Object.entries(last)) {
+    const [date, f] = k.split('|'), fld = f + '_saude', now0 = (S.days[date] || {})[fld];
+    if (now0 === v || (k in imp ? now0 !== imp[k] : now0 != null)) continue; // igual, corrigido ou apagado pela pessoa
+    editDay(date, d => { d[fld] = v; }); imp[k] = v; n++;
+  }
+  for (const x of r.treinos || []) {
+    if (vis[x.id]) continue;
+    const date = iso(new Date(x.quando)), day = getDay(date), min = Math.round(x.min);
+    if (x.forca) {
+      if (!mod('gym')) continue;
+      if (day.gym == null) { const pt = plannedTraining(date); editDay(date, d => { d.gym = true; d.gymT ||= pt && GYM_TYPES.includes(pt.label) ? pt.label : 'Outro'; }); n++; }
+    } else {
+      if (!mod('cardio')) continue;
+      // já anotou à mão um aeróbico de duração parecida: é o mesmo
+      if (min >= 5 && !(day.cardio || []).some(c => Math.abs(c.min - min) <= Math.max(5, min * .2))) { editDay(date, d => (d.cardio ||= []).push({id: uid(), t: x.nome, min})); n++; }
+    }
+    vis[x.id] = Date.now();
+  }
+  for (const [k, t] of Object.entries(vis)) if (Date.now() - t > 60 * 864e5) delete vis[k];
+  for (const k of Object.keys(imp)) if (k.slice(0, 10) < addDays(todayISO(), -60)) delete imp[k];
+  setNat(c => { c.lido = 1; c.imp = imp; c.vis = vis; });
+  if (n) renderIdle();
+}
+function natHealth() {
+  if (natBusy) return natBusy;
+  const c = natCfg(); if (!NAT || S.demo || ageGate() || (acct() && !consentOk()) || !(c.le || c.esc)) return Promise.resolve();
+  natBusy = (async () => { if (c.le) await natPull(); if (natCfg().esc) await natSend(); })().finally(() => { natBusy = null; });
+  return natBusy;
+}
+function natCard() {
+  const c = natCfg(), row = (k, t, d) => `<label class="row mod-row"><input type="checkbox" data-nat="${k}" ${c[k] ? 'checked' : ''}><span><b>${t}</b><br><span class="small muted">${d}</span></span></label>`;
+  return `<section class="card"><h2>Lembretes</h2>${row('lemb', 'Refeições', '15 minutos depois do horário, se ainda não marcou')}</section>
+  <section class="card"><h2>App Saúde</h2>${row('le', 'Trazer peso e treinos', 'da balança, do relógio e de outros apps')}${row('esc', 'Enviar para o Saúde', 'refeições, água, peso e % de gordura')}
+    <div class="small muted" style="margin-top:8px">O que vem do Saúde só é usado aqui para o seu acompanhamento${acct() ? ' e fica guardado na sua conta' : ''}.</div></section>`;
+}
+async function natToggle(k, on) {
+  try {
+    if (on && k === 'lemb' && !await NAT.permitirLembretes()) { render(); return toast('Ligue as notificações do Shape Up nos Ajustes do iPhone'); }
+    if (on && k !== 'lemb') await NAT.saudePermitir(k === 'le', k === 'esc');
+    setNat(c => { c[k] = on ? 1 : 0; if (!on && k === 'le') delete c.lido; });
+    if (k === 'lemb') await natRemind(); else await natHealth();
+    render(); toast(on ? 'Ligado' : 'Desligado');
+  } catch (e) { render(); toast('Não deu: ' + errTxt(e)); }
+}
+const natIdp = (how, r) => fbAuth('signInWithIdp', {postBody: `id_token=${encodeURIComponent(r.token)}&providerId=${how}.com` + (r.nonce ? '&nonce=' + encodeURIComponent(r.nonce) : ''), requestUri: 'https://' + FB.project + '.firebaseapp.com', returnIdpCredential: true});
+async function natLogin(how) {
+  try {
+    const r = await NAT.entrar(how, how === 'google' ? FB.googleIos : '');
+    toast('Entrando…');
+    const j = await natIdp(how, r); if (r.nome && !j.displayName) j.displayName = r.nome;
+    acctIn(j, how); await acctFirst();
+  } catch (e) { if (!(e && e.cancelou)) toast('Não deu para entrar: ' + errTxt(e)); }
+}
+const A_LOGO = '<span aria-hidden="true">\uF8FF</span>'; // a maçã da fonte do sistema: só existe em aparelho da Apple
 const acctVal = id => (($('#' + id) || {}).value || '').trim();
 async function acctEmail(mode) {
   const email = acctVal('ac-email'), pass = ($('#ac-pass') || {}).value || '';
@@ -5517,7 +5665,8 @@ function acctSheet() {
   openSheet(`<h2>Entrar</h2>
     <div class="acct-safe">${hasLocalData() ? '<b>Seus dados continuam salvos neste aparelho.</b> Ao entrar, eles vão para a sua conta e ficam guardados lá. Nada é apagado.' : 'Entre para guardar seus dados na nuvem e usar o app em outros aparelhos. Se já usa em outro aparelho, seus dados aparecem aqui.'}</div>
     ${consentOk() ? '' : consentHtml()}
-    <button class="btn wide g-btn" data-action="acct-google">${G_LOGO}Continuar com o Google</button>
+    ${NAT ? `<button class="btn wide g-btn a-btn" data-action="acct-apple">${A_LOGO}Continuar com a Apple</button>` : ''}
+    ${NAT && !FB.googleIos ? '' : `<button class="btn wide g-btn" data-action="acct-google">${G_LOGO}Continuar com o Google</button>`}
     <div class="or"><span>ou com e-mail</span></div>
     <div class="field"><label for="ac-email">E-mail</label><input class="input" id="ac-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
     <div class="field" style="margin-top:8px"><label for="ac-pass">Senha</label><input class="input" id="ac-pass" type="password" autocomplete="current-password" enterkeyhint="go"></div>
@@ -5528,16 +5677,16 @@ function acctSheet() {
 }
 function acctCard() {
   const a = acct();
-  return `${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
+  return `${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
     ${a.err && !a.out ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}.</div>` : ''}
     <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : ''}<button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}`
-  : `<div class="small muted">Entre com Google ou e-mail para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
+  : `<div class="small muted">Entre para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
     <button class="btn primary sm" data-action="acct-open" style="margin-top:8px">Entrar ou criar conta</button>`}`;
 }
 // quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
 const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
 const acctAskCard = () => S.demo || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
-  <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar com Google ou e-mail, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
+  <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
 /* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
@@ -5757,6 +5906,7 @@ document.addEventListener('click', ev => {
     }
     case 'price-del': { const id = sheetCtx && sheetCtx.priceId; if (id) { delete myPrices()[id]; S.settings.u = now(); save(); } closeSheet(); render(); toast('Preço apagado'); break; }
     case 'acct-google': if (consentTake()) googleLogin(); break;
+    case 'acct-apple': if (consentTake()) natLogin('apple'); break;
     case 'acct-email': if (consentTake()) acctEmail(el.dataset.v); break;
     case 'consent-ok': if (consentTake()) { render(); acctSync().catch(() => {}); toast('Pronto. Seus dados seguem salvos na conta.'); } break;
     case 'consent-no': consentNoSheet(); break;
@@ -6367,6 +6517,7 @@ document.addEventListener('keydown', e => {
 // campos que salvam ao sair (peso, gordura, tipo de treino, ajustes)
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.dataset.nat) { natToggle(t.dataset.nat, t.checked); return; }
   if (t.id === 'scan-file') { scanFile(t.files && t.files[0]); t.value = ''; return; }
   if (t.dataset.field) {
     const f = t.dataset.field;
@@ -6435,9 +6586,15 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+if (NAT) {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (natTimer) natFlush(); } else natFlush(); });
+  NAT.aoTocarLembrete(() => { closeSheet(true); cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render(); });
+  natSoon();
+}
+
 // sem zoom por pinça no iPhone (o Safari ignora user-scalable=no)
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), {passive: false});
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+if (!NAT && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => {
     r.update();
   // o iPhone deixa o app aberto em segundo plano: ao voltar para ele, procura versão nova
