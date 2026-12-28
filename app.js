@@ -1087,11 +1087,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes']};
-// Ajustes sem aba embaixo: engrenagem no canto da capa, em toda tela menos nos próprios Ajustes
-const gearBtn = () => TREINO_PROG || cur.area === 'ajustes' ? '' : `<button class="gear" data-action="go" data-area="ajustes" data-sub="aparencia" aria-label="Ajustes">${icon('ajustes')}</button>`;
+// Ajustes sem aba embaixo: engrenagem no canto da capa de Hoje (nas outras capas ela cobria os desenhos)
+const gearBtn = () => TREINO_PROG ? '' : `<button class="gear" data-action="go" data-area="ajustes" data-sub="aparencia" aria-label="Ajustes">${icon('ajustes')}</button>`;
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
-  return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span>${gearBtn()}</div>` : '';
+  return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
