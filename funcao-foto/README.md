@@ -15,6 +15,8 @@ Com o Claude de verdade, no Cloud Shell (a chave não aparece na tela):
 
     ANTHROPIC_API_KEY="$(gcloud secrets versions access latest --secret=ANTHROPIC_API_KEY --project=shape-app-60c03)" node teste/fotos.js
 
+Depois de publicar, `node teste/no-ar.js` confere o acesso e `node teste/no-ar.js conta` manda uma foto com uma conta de teste, apagada no fim.
+
 ## Publicar
 
 Só depois do ok do Gian, da política de privacidade nova (o acordo da foto é pedido no app, na primeira vez: `FOTO_V`). Precisa do plano Blaze.
