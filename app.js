@@ -6099,7 +6099,8 @@ function evoTiles(start) {
 // tendência do peso: a mesma do gráfico da Evolução (trendOf, ao lado do lineChart)
 // modo do protótipo: 'p' = em palavras, 'n' = nota de 0 a 10 (o Gian escolhe e o outro sai)
 let notaModo = 'p';
-const NOTA_W = {perder: {w: 0.35, k: 0.3, p: 0.2, t: 0.15}, manter: {w: 0.25, k: 0.35, p: 0.2, t: 0.2}, ganhar: {w: 0.25, k: 0.25, p: 0.2, t: 0.3}};
+// o app ficou só de dieta (28/12): o treino entra pelo registro e pesa pouco
+const NOTA_W = {perder: {w: 0.35, k: 0.35, p: 0.2, t: 0.1}, manter: {w: 0.25, k: 0.4, p: 0.2, t: 0.15}, ganhar: {w: 0.25, k: 0.3, p: 0.25, t: 0.2}};
 const lin = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const pctTxt = v => String(Math.round(Math.abs(v) * 100) / 100).replace('.', ',');
 function notaSemana() {
@@ -6138,9 +6139,10 @@ function notaSemana() {
       parts.p = {s: lin(ap, 0.6, 0.95), a: ap, n: 'Proteína', v: `${fmt0(ap * 100)}% da meta`, m: `média de ${fmt0(p / ds.length)} g`, txt: `a proteína ficou em ${fmt0(ap * 100)}% da meta`};
     } else falta.push(`registre a comida de pelo menos 4 dos últimos 7 dias (${ds.length ? `faltam ${4 - ds.length}` : 'nenhum ainda'})`);
   }
-  // treino: musculação feita / prevista nos 7 dias que acabaram; aeróbico em dias com o mínimo
-  const tw = trainWeek(y), tp = [];
-  if (mod('gym') && tw.gymPlan) tp.push({s: Math.min(1, tw.gymDone / tw.gymPlan), wt: 2, v: `${tw.gymDone} de ${tw.gymPlan} treinos`, miss: tw.gymPlan - tw.gymDone});
+  // treino: musculação feita nos 7 dias que acabaram contra os treinos por semana da meta (ou os previstos, com o
+  // programador ligado); aeróbico em dias com o mínimo
+  const tw = trainWeek(y), tp = [], gWant = tw.gymPlan || Math.round(+g.train || 0);
+  if (mod('gym') && gWant) tp.push({s: Math.min(1, tw.gymDone / gWant), wt: 2, v: `${tw.gymDone} de ${gWant} treinos`, miss: Math.max(0, gWant - tw.gymDone)});
   if (mod('cardio') && tw.cardioGoal && (tw.gymPlan || tw.cardioDays)) tp.push({s: Math.min(1, tw.cardioDays / tw.cardioGoal), wt: 1, v: `aeróbico em ${tw.cardioDays} de ${tw.cardioGoal} dias`, cmiss: Math.max(0, tw.cardioGoal - tw.cardioDays)});
   if (tp.length) {
     const s = tp.reduce((a, x) => a + x.s * x.wt, 0) / tp.reduce((a, x) => a + x.wt, 0);
@@ -6153,13 +6155,16 @@ function notaSemana() {
   if (trava) total = Math.min(total, 0.5);
   return {ok: true, obj, total, trava, parts, ks, falta, hasGoal, nd: parts.k.nd};
 }
+const notaFraca = N => N.ks.filter(k => N.parts[k].s < 0.8).sort((a, b) => (1 - N.parts[b].s) * NOTA_W[N.obj][b] - (1 - N.parts[a].s) * NOTA_W[N.obj][a])[0];
 // o que fazer: a parte mais fraca diz o próximo passo; as travas vêm antes de tudo
 function notaPasso(N) {
   const P = N.parts, carry = S.settings.carry && !diaryOnly();
   if (P.w && P.w.fast) return 'O peso está caindo mais rápido do que é seguro. Coma perto da meta: abaixo dela, sai músculo junto.';
   if (P.k.low) return 'Comer bem abaixo da meta não ajuda: sai músculo junto e fica difícil manter. Tente chegar perto dela nos próximos dias.';
-  const weak = N.ks.filter(k => P[k].s < 0.8).sort((a, b) => P[a].s * NOTA_W[N.obj][a] - P[b].s * NOTA_W[N.obj][b] || 0)[0];
+  // o que mais tira da nota: (1 − parte) × peso. Peso fora do ritmo com as calorias fora da meta: a causa são as calorias
+  let weak = notaFraca(N);
   if (!weak) return 'Siga assim.';
+  if (weak === 'w' && P.k.s < 0.8) weak = 'k';
   if (weak === 'p') return 'Ponha uma fonte de proteína na refeição que fica mais fraca, como o lanche. As sugestões de Hoje mostram onde falta.';
   if (weak === 'k') return P.k.over ? `As calorias passaram da meta. Fique perto dela nos próximos dias${carry ? ': o app já está compensando aos poucos' : ''}.` : 'As calorias ficaram abaixo da meta. Não precisa compensar comendo menos: só chegue perto dela.';
   if (weak === 't') return P.t.miss ? `${P.t.miss === 1 ? 'Faltou 1 treino' : `Faltaram ${P.t.miss} treinos`}. Se a semana apertar, vale um treino mais curto.` : 'Faltou aeróbico. Uma caminhada mais longa já entra na conta.';
@@ -6179,10 +6184,11 @@ function notaCardHtml() {
   const P = N.parts, t = N.total;
   const word = t >= 0.8 ? 'No rumo' : t >= 0.55 ? 'Quase lá' : 'Vale ajustar', lvl = t >= 0.8 ? 'ok' : t >= 0.55 ? 'mid' : 'low';
   // porquê: o melhor e, se houver, o que puxou para baixo
-  const by = [...N.ks].sort((a, b) => P[b].s - P[a].s), best = by[0], worst = by[by.length - 1];
+  const worst = N.trava ? (P.w && P.w.fast ? 'w' : 'k') : notaFraca(N), best = [...N.ks].filter(k => k !== worst).sort((a, b) => P[b].s * NOTA_W[N.obj][b] - P[a].s * NOTA_W[N.obj][a])[0];
   const cap = s => s.replace(/^./, c => c.toUpperCase());
-  let why = cap(P[best].txt) + '.';
-  if (P[worst].s < 0.8 && worst !== best) why += ` ${cap(P[worst].txt)}.`;
+  let why = best && P[best].s >= 0.8 ? cap(P[best].txt) + '.' : '';
+  if (worst) why += `${why ? ' ' : ''}${cap(P[worst].txt)}.`;
+  if (!why) why = cap(P[best].txt) + '.';
   const big = notaModo === 'n' ? `<b class="nota-big nota-num">${String(Math.round(t * 100) / 10).replace('.', ',')}<small> de 10</small></b>` : `<b class="nota-big">${word}</b>`;
   const tag = s => s == null ? '' : s >= 0.8 ? 'bom' : s >= 0.55 ? 'quase' : 'ajustar';
   const rows = ['w', 'k', 'p', 't'].filter(k => P[k]).map(k => `<div class="nota-row"><i class="nota-dot ${tag(P[k].s)}"></i><span>${P[k].n}</span><b>${P[k].v}</b>${P[k].m ? `<small>${P[k].m}</small>` : ''}</div>`).join('');
