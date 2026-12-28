@@ -613,7 +613,7 @@ function deltaText(ref, cand) {
 /* ---------- navegação ---------- */
 const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
-  alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['alimentos', 'Alimentos']]},
+  alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
   treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário'], ['plano', 'Plano']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
@@ -1216,7 +1216,7 @@ function render0() {
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
   if (cur.area === 'treino' && cur.tab === 'plano') return renderTrainPlan();
-  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods})[cur.tab]();
+  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, despensa: renderDespensa})[cur.tab]();
 }
 
 const hasDiet = d => !!d && dayHasFood(d);
@@ -1423,7 +1423,7 @@ function mealCardHtml(date, m, forceOpen) {
         row = `<div class="food done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
           <div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
-            <div class="food-q">${fmt0(e.q)} g · ${fmt0(em.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
       } else {
@@ -1431,7 +1431,7 @@ function mealCardHtml(date, m, forceOpen) {
         row = `<div class="food ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           <div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
             <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}</b>
-            <div class="food-q">${fmt0(aq)} g${adjd ? ` <s>${fmt0(it.opts[oi].q)}</s> <button class="adj" data-action="unadj" data-item="${it.id}">ajustado · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Comi outra coisa</button></div>`;
@@ -1442,7 +1442,7 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -1678,7 +1678,7 @@ function quantityStep(foodId, initialQ) {
   const upd = () => {
     const q = num(inp.value) || 0;
     const m = macrosOf(f, q);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>`;
+    $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>${measure(f, q) ? `<div class="med-l">cerca de ${measure(f, q)}</div>` : ''}`;
     if (sheetCtx.gap && !sheetCtx.ref) {
       const g = sheetCtx.gap, left = ['p', 'c', 'g'].map(k => [k, g[k] - m[k]]).filter(([, v]) => Math.abs(v) >= 2);
       $('#qty-cmp').innerHTML = `<div class="small" style="margin:-4px 0 12px">${left.length ? 'Depois disso: ' + left.map(([k, v]) => v > 0 ? `faltam ${fmt0(v)} g ${MAC_NAME[k]}` : `<span class="pend">+${fmt0(-v)} g ${MAC_NAME[k]}</span>`).join(' · ') : 'Fecha a refeição ✓'}</div>`;
@@ -2186,7 +2186,7 @@ function autoSubs(f, q) {
 }
 function autoSubsHtml(subs, attrs) {
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
-    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
+    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 /* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
@@ -2694,7 +2694,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
   const autoHtml = auto.map((x, j) => {
     const om = macrosOf(x.f, x.q), nr = subNear(refF, x.f), more = order.length + j >= SHOW, c = pOn ? costOf(x.f.id, x.q) : null;
     return `<button class="opt ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="plan-auto" data-f="${esc(x.f.id)}" data-q="${x.q}" ${autoAttrs}>
-      <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${c == null ? '' : ` · ${fmtR(c)}${c0 != null ? ` (${fmtRd(c - c0)})` : ''}`}</div></button>`;
   }).join('');
   return order.map((i, pos) => {
@@ -2704,7 +2704,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
     const more = pos >= SHOW && i !== currentOi;
     const nr = i && refF ? subNear(refF, f) : false;
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
@@ -2765,7 +2765,7 @@ function editEntrySheet(mealId, entryId) {
     const mm = macrosOf(e, q);
     clearTimeout(tmr);
     if (q > 0) tmr = setTimeout(() => { editDay(cur.date, d => { const x = (d.meals[mealId] || []).find(y => y.id === entryId); if (x) x.q = q; }); render(); const a = $('#autosave'); if (a) a.textContent = 'salvo ✓'; }, 500);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>`;
+    $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>${measure(ef, q) ? `<div class="med-l">cerca de ${measure(ef, q)}</div>` : ''}`;
   };
   $('#qty').addEventListener('input', upd);
   const bs = $('#brand');
@@ -2776,6 +2776,470 @@ function editEntrySheet(mealId, entryId) {
     render(); editEntrySheet(mealId, entryId); toast('Trocado para ' + nf.n);
   });
   upd();
+}
+
+/* ---------- medidas caseiras (Gian 28/12): "400 g (2 batatas grandes)" ----------
+   Peso na frente, medida entre parênteses, sempre aproximada. Os pesos e as fontes estão em medidas.js.
+   No prato conta o alimento pronto; na compra, como vem do mercado (cru, com casca), pelo fator de precos.js. */
+const MED = window.MEDIDAS || {}, medOf = f => (f && MED[String(f.id).replace(/^b:/, '')]) || {};
+const facOf = f => { const x = PSP.f[f.id]; return x && x[2] ? x[2] : 1; };
+const nTxt = n => { const i = Math.floor(n), h = n - i >= 0.5; return h ? (i || '') + '½' : String(i); };
+const cnt = (n, one, many) => `${nTxt(n)} ${n >= 2 ? many : one}`;
+const SIZES = ['pequen', 'médi', 'grande'];
+// quantas unidades e de que tamanho dão essa quantidade (g como se compra); null se nada chega perto
+function pickUnit(M, g) {
+  let best = null;
+  M.s.forEach((s, z) => {
+    if (!s) return;
+    for (const n of M.i && !M.x ? [1, 1.5, 2, 3, 4, 5, 6] : M.x ? [0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30] : [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6]) {
+      const err = Math.abs(n * s - g) / g, sc = err + (n % 1 ? 0.06 : 0) + (z !== 1 ? 0.03 : 0) + n * 0.01;
+      if (err <= (M.i ? 0.4 : 0.25) && (!best || sc < best.sc)) best = {n, z, sc};
+    }
+  });
+  return best;
+}
+const unitTxt = (M, n, z) => { const [g, one, many] = M.u, pl = n >= 2; return `${nTxt(n)} ${pl ? many : one}${M.x ? '' : ` ${z === 2 ? 'grande' : SIZES[z] + g}${pl ? 's' : ''}`}`; };
+function measure(f, q) {
+  if (!f || !(q > 0)) return '';
+  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, one, many); };
+  if (M.ov) return part(M.u[1], M.u[2], M.ov);
+  if (M.pp && q < 8) return part(...M.pp);
+  if (M.p) return part(...M.p);
+  if (M.u) { const b = pickUnit(M, q * facOf(f)); return b ? unitTxt(M, b.n, b.z) : ''; }
+  if (f.u && f.un) { const [w, ...r] = f.un.split(' '), pl = /r$/.test(w) ? w + 'es' : w + 's'; return part(f.un, [pl, ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '), f.u); }
+  return '';
+}
+const mq = (f, q) => { const m = measure(f, q); return m ? ` <span class="med">(${m})</span>` : ''; };
+
+/* ---------- despensa e lista de compras (Gian 28/12) ----------
+   Sem quantidades: cada alimento tem, está acabando ou acabou. S.pantry.items[chave] = {n, f, s, l, u, hide}.
+   A chave é o alimento como se compra (ovo frito e ovo cozido são "ovo"). A lista (S.shop) soma o plano de N dias; as
+   trocas feitas nela viram trocas planejadas só daqueles dias (o mesmo adj/adjO do diário) e depois o plano volta. */
+const pantry = () => (S.pantry ||= {u: 0, items: {}});
+const ST = [['tem', 'Tem'], ['pouco', 'Acabando'], ['fim', 'Acabou']];
+const RAW_RX = /\s+(cozid|assad|grelhad|refogad|frit|mexid|cr[uú])[oa]?s?$/i;
+function buyOf(f) {
+  const M = medOf(f), x = PSP.f[f.id];
+  let n = M.n || f.n;
+  if (!M.n && f.id.startsWith('b:') && !/^(amendoim|proteína)/i.test(n)) n = n.replace(RAW_RX, '');
+  return {k: M.k || slug(n), n, how: x && x[2] && x[2] !== 1 && /seco|seca|pó/.test(x[3] || '') ? /pó/.test(x[3]) ? 'em pó' : /flocão/.test(x[3]) ? '(flocão)' : /^crua/.test(x[3]) ? 'crua' : 'cru' : ''};
+}
+const FRIO = new Set(['carne', 'peixe', 'ovo', 'frios', 'laticinio', 'vegetal', 'fruta']);
+function pantryLoc(f, k) {
+  if (!f || /conserva|em-(oleo|agua)|texturizada|passa|desidrat/.test(k)) return 'a';
+  if (/^(banana|abacaxi|abacate|manga|mamao|melancia|melao|cebola|alho$)/.test(k)) return 'a';
+  return FRIO.has(foodCat(f)) || /^(manteiga|acai)/.test(k) ? 'g' : 'a';
+}
+const AISLE = [['horti', 'Frutas, verduras e legumes'], ['carnes', 'Carnes, peixes e ovos'], ['frio', 'Leite, queijos e frios'], ['seco', 'Mercearia']];
+function aisleOf(f, k) {
+  const c = foodCat(f);
+  if (c === 'vegetal' || (c === 'fruta' && !/passa|desidrat/.test(k)) || /^(batata|mandio|inhame|cara$|milho-verde)/.test(k)) return 'horti';
+  if (/conserva|em-(oleo|agua)|texturizada/.test(k)) return 'seco';
+  return ['carne', 'peixe', 'ovo'].includes(c) ? 'carnes' : ['laticinio', 'frios'].includes(c) || k === 'manteiga' ? 'frio' : 'seco';
+}
+// tudo o que aparece na despensa: o plano de hoje (principais) e o que a pessoa anotou
+function pantryRows() {
+  const it = pantry().items, out = {};
+  if (S.plan.meals) for (const m of S.settings.meals) for (const x of S.plan.meals[m.id] || []) { const f = x.opts[0] && food(x.opts[0].f); if (f) { const b = buyOf(f); out[b.k] ||= {k: b.k, n: b.n, f: f.id, plan: 1}; } }
+  for (const [k, v] of Object.entries(it)) out[k] = {...(out[k] || {}), k, ...v};
+  return Object.values(out).filter(x => !x.hide).map(x => ({...x, l: x.l || pantryLoc(food(x.f), x.k)})).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+}
+function pantrySet(k, v, base) {
+  const P = pantry(), r = base || pantryRows().find(x => x.k === k) || {n: k};
+  P.items[k] = {n: r.n, f: r.f || null, ...(P.items[k] || {}), ...v, u: now()};
+  if (v.hide == null) delete P.items[k].hide;
+  if (v.s === '') delete P.items[k].s;
+  P.u = now();
+}
+const stSeg = (act, k, s) => `<div class="seg st-seg" role="group">${ST.map(([v, l]) => `<button class="${s === v ? 'on ' + v : ''}" data-action="${act}" data-k="${esc(k)}" data-s="${v}" aria-pressed="${s === v}">${l}</button>`).join('')}</div>`;
+
+/* ----- a conta: o que o plano pede nos dias da lista ----- */
+const shopDates = sh => Array.from({length: sh.n}, (_, i) => addDays(sh.from, i));
+const pickAt = (parts, i) => { let c = 0; for (const p of parts || []) { c += p.n; if (i < c) return p; } return parts && parts.length ? parts[parts.length - 1] : null; };
+// ao mudar uma lista já feita, as trocas dela não contam como plano: são desfeitas e refeitas ao confirmar
+const listSwap = (sh, d, it) => sh.edit && S.shop && (S.shop.undo || []).find(x => x.d === d && x.id === it.id && (getDay(d).adj || {})[it.id] === x.q);
+const effOi = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.o ?? 0 : planOi(d, it); };
+const effQ = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.a ?? it.opts[x.o ?? 0].q : planQ(d, it); };
+// itens do plano no período: [{key, mid, meal, it, days: [datas]}], sem o que já foi comido, tirado ou é refeição livre
+function shopItems(sh) {
+  const by = new Map();
+  for (const d of shopDates(sh)) {
+    const P = planFor(d), day = getDay(d);
+    for (const m of pmeals(P)) {
+      if (freeOf(day, m.id)) continue;
+      for (const it of P.meals[m.id] || []) {
+        if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id) || (day.adj || {})[it.id] === 0) continue;
+        const key = m.id + '|' + it.id; if (!by.has(key)) by.set(key, {key, mid: m.id, meal: m, it, days: [], its: []});
+        const r = by.get(key); r.days.push(d); r.its.push(it);
+      }
+    }
+  }
+  return [...by.values()];
+}
+function shopNeed(sh) {
+  const acc = {}, ds = shopDates(sh);
+  const add = (f, q, d) => {
+    if (!f || !(q > 0)) return;
+    const b = buyOf(f), M = medOf(f), r = acc[b.k] ||= {k: b.k, n: b.n, f: f.id, how: b.how, g: 0, per: {}, last: 0, cost: []};
+    const g = q * facOf(f); r.g += g; r.last = Math.max(r.last, ds.indexOf(d)); r.cost.push([f.id, q]);
+    if (M.i) { const u = pickUnit(M, g); if (u) r.per[u.z] = (r.per[u.z] || 0) + u.n; else r.loose = 1; }
+  };
+  for (const x of shopItems(sh)) x.days.forEach((d, i) => { const p = pickAt(sh.picks[x.key], i), it = x.its[i]; if (p) add(food(p.f), p.q, d); else add(food(it.opts[effOi(sh, d, it)].f), effQ(sh, d, it), d); });
+  for (const d of ds) for (const arr of Object.values(getDay(d).extra || {})) for (const x of arr) add(food(x.f), x.q, d);
+  for (const r of Object.values(acc)) { const c = {}; for (const [f, q] of r.cost) c[f] = (c[f] || 0) + q; r.cost = Object.entries(c); }
+  return Object.values(acc);
+}
+const wTxt = (g, liq) => { const u = liq ? ['ml', 'L'] : ['g', 'kg']; return g >= 995 ? `${fmt1(Math.ceil(g / 100 - 0.2) / 10)} ${u[1]}` : `${fmt0(g >= 100 ? Math.ceil(g / 10 - 0.2) * 10 : g >= 20 ? Math.ceil(g / 5 - 0.2) * 5 : Math.ceil(g))} ${u[0]}`; };
+// "1,7 kg (13 peras pequenas)". have = conferir em casa: diz a fração da embalagem, não quantas comprar
+function buyTxt(r, have) {
+  const f = food(r.f); if (!f) return '';
+  const M = medOf(f), x = PSP.f[f.id], up = (n, tol = 0.15) => Math.max(1, Math.ceil(n - tol));
+  if (M.ov) return cnt(Math.ceil(r.g / M.ov - 0.1), M.u[1], M.u[2]);
+  const w = wTxt(M.l && f.id !== 'b:leite-integral' && f.id !== 'b:leite-desnatado' ? r.g / 0.92 : r.g, M.l);
+  let m = '';
+  const per = Object.entries(r.per || {});
+  if (x && !x[2] && x[3] === 'maço') { const n = r.g / x[4]; m = have && n < 0.8 ? 'cerca de ½ maço' : cnt(up(n), 'maço', 'maços'); }
+  else if (M.i && per.length && !r.loose) m = per.length === 1 ? unitTxt(M, Math.ceil(per[0][1]), +per[0][0]) : per.map(([z, n]) => unitTxt(M, Math.ceil(n), +z)).join(' e ');
+  else if (M.u) { const z = M.s[1] ? 1 : M.s[2] ? 2 : 0; m = unitTxt(M, up(r.g / M.s[z]), z); }
+  else if (M.b) { const n = r.g / M.b[2]; m = !have || n >= 1 ? cnt(have ? Math.round(n * 2) / 2 : up(n, 0.05), M.b[0], M.b[1]) : n < 0.35 ? `cerca de ¼ de ${M.b[0]}` : n < 0.65 ? `cerca de ½ ${M.b[0]}` : `quase 1 ${M.b[0]}`; }
+  else if (M.c) m = cnt(up(r.g / facOf(f) / M.p[2]), M.p[0], M.p[1]);
+  return w + (m ? ` (${m})` : '');
+}
+// aviso ao lado do item quando não dura até o último dia em que o plano usa
+function keepTxt(r) {
+  const f = food(r.f), c = f && foodCat(f), n = r.last + 1;
+  if (!f || /conserva|em-(oleo|agua)|texturizada|passa|desidrat/.test(r.k)) return '';
+  if (c === 'peixe' || (c === 'carne' && !/^tofu/.test(r.k))) { const d = c === 'peixe' || /frango|moid|coxa/.test(r.k) ? 2 : 4; return n > d ? `Congele o que for usar depois de ${d} dias` : ''; }
+  const h = (window.DURA || []).find(([rx]) => rx.test(norm(r.n))); if (!h || n <= h[1]) return '';
+  return /^pao/.test(r.k) ? `Dura uns ${h[1]} dias. Congele o resto` : `Dura uns ${h[1]} dias, e o plano usa até o ${n}º`;
+}
+
+/* ----- trocas da compra dentro do diário ----- */
+function shopUndoSwaps() {
+  const sh = S.shop; if (!sh || !sh.undo) return;
+  for (const x of sh.undo) {
+    const day = S.days[x.d]; if (!day || (day.adj || {})[x.id] !== x.q || (day.adjO || {})[x.id] !== x.oi) continue; // a pessoa mudou depois: fica o dela
+    if (Object.values(day.meals || {}).some(a => a.some(e => e.pl === x.id))) continue;
+    if (x.a == null) delete day.adj[x.id]; else day.adj[x.id] = x.a;
+    if (x.o == null) delete day.adjO[x.id]; else day.adjO[x.id] = x.o;
+    day.u = now();
+  }
+  sh.undo = [];
+}
+function shopApply() {
+  const sh = S.shop; shopUndoSwaps(); sh.undo = []; let touched = false;
+  for (const x of shopItems(sh)) {
+    const parts = sh.picks[x.key]; if (!parts) continue;
+    x.days.forEach((d, i) => {
+      const p = pickAt(parts, i), it = x.its[i]; let oi = it.opts.findIndex(o => o.f === p.f);
+      if (oi < 0) { it.opts.push({f: p.f, q: p.q}); oi = it.opts.length - 1; touched = true; }
+      const day = S.days[d] || (S.days[d] = blankDay()), a = (day.adj || {})[it.id], o = (day.adjO || {})[it.id];
+      if (oi === 0 && a == null) return;
+      (day.adj ||= {})[it.id] = p.q; (day.adjO ||= {})[it.id] = oi; day.u = now();
+      sh.undo.push({d, id: it.id, q: p.q, oi, a: a ?? null, o: o ?? null});
+    });
+  }
+  if (touched) S.plan.u = now();
+}
+// mexer na ordem das trocas de um item não pode mudar o que já foi planejado para os próximos dias
+function remapOi(id, map) {
+  const t = todayISO(), fix = o => map(o);
+  for (const [d, v] of Object.entries(S.days)) if (d >= t && v.adjO && v.adjO[id] != null) { const n = fix(v.adjO[id]); if (n == null) { delete v.adjO[id]; if (v.adj) delete v.adj[id]; } else v.adjO[id] = n; v.u = now(); }
+  if (S.shop && S.shop.undo) S.shop.undo = S.shop.undo.map(x => x.id === id ? {...x, oi: fix(x.oi), o: x.o == null ? null : fix(x.o)} : x).filter(x => x.oi != null);
+}
+
+/* ----- telas ----- */
+let dpView = 'casa', dpDraft = null, dpEdit = null, dpPlan = null;
+const newShop = () => ({u: now(), from: todayISO(), n: 7, picks: {}, items: [], got: {}, force: {}, undo: []});
+const shopSpan = sh => `${sh.n} ${sh.n === 1 ? 'dia' : 'dias'} (${shortDate(sh.from)}${sh.n > 1 ? ` a ${shortDate(addDays(sh.from, sh.n - 1))}` : ''})`;
+function renderDespensa() {
+  if (dpView === 'periodo') return renderShopPlan();
+  if (dpView === 'lista' && S.shop && S.shop.items.length) return renderShopList();
+  dpView = 'casa';
+  const rows = pantryRows(), sh = S.shop, set = rows.some(x => x.s);
+  const row = x => `<div class="dp-r"><button class="dp-n" data-action="dp-item" data-k="${esc(x.k)}">${esc(x.n)}</button>${stSeg('dp-st', x.k, x.s)}</div>`;
+  const box = (l, t) => { const a = rows.filter(x => x.l === l); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; };
+  const L = sh && sh.items.length ? shopLists(sh) : null;
+  view.innerHTML = `<section class="card"><h2>Despensa</h2>
+      <div class="small muted" style="margin-bottom:10px">${rows.length ? set ? '' : 'Estes são os alimentos do seu plano. Marque o que tem em casa ou descreva tudo de uma vez.' : 'Anote o que tem em casa, sem quantidade.'}</div>
+      <button class="btn primary wide" data-action="dp-say">Descrever o que tenho</button>
+      <button class="btn soft wide" data-action="dp-new" style="margin-bottom:0">${L ? 'Nova lista de compras' : 'Fazer lista de compras'}</button></section>
+    ${L ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados</div></div><span aria-hidden="true">›</span></section>` : ''}
+    ${box('g', 'Geladeira')}${box('a', 'Armário e fruteira')}
+    <button class="btn soft wide" data-action="dp-add">+ Adicionar</button>`;
+}
+function dpItemSheet(k) {
+  const x = pantryRows().find(y => y.k === k); if (!x) return;
+  openSheet(`<h2>${esc(x.n)}</h2>${stSeg('dp-st', k, x.s)}
+    <div class="small muted av-lab" style="margin-top:14px">Onde fica</div>
+    <div class="seg" role="group">${[['g', 'Geladeira'], ['a', 'Armário']].map(([v, l]) => `<button class="${x.l === v ? 'on' : ''}" data-action="dp-loc" data-k="${esc(k)}" data-l="${v}">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn danger" data-action="dp-hide" data-k="${esc(k)}">Tirar da despensa</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
+}
+// 1º passo: quantos dias e se é esse mesmo o plano
+function renderShopPlan() {
+  const sh = dpPlan, rows = shopItems(sh);
+  const line = x => {
+    const parts = sh.picks[x.key], o = x.it.opts[0], n = x.days.length;
+    // sem troca nova: mostra o que já está planejado em cada dia (pode haver troca feita no diário)
+    const cur0 = parts || (() => { const m = new Map(); x.days.forEach((d, i) => { const it = x.its[i], k = it.opts[effOi(sh, d, it)].f, e = m.get(k) || {f: k, q: effQ(sh, d, it), n: 0}; e.n++; m.set(k, e); }); return [...m.values()]; })();
+    const main = food(o.f), sw = cur0.some(p => p.f !== o.f);
+    return `<div class="dp-r"><div class="dp-t">${cur0.map(p => { const f = food(p.f); return `<div><b>${esc(f.n)}</b> <span class="small muted">${fmt0(p.q)} g${mq(f, p.q)}${cur0.length > 1 || n < sh.n ? ` · ${p.n} ${p.n === 1 ? 'dia' : 'dias'}` : ''}</span></div>`; }).join('')}${sw ? `<div class="small muted">no lugar de ${esc(main.n.toLowerCase())}</div>` : ''}</div><button class="btn soft sm" data-action="dp-swap" data-k="${esc(x.key)}">Trocar</button></div>`;
+  };
+  let html = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
+    <section class="card"><h2>Comprar para quantos dias?</h2>
+      <div class="grid2"><div class="field"><label for="dp-from">A partir de</label><input class="input" type="date" id="dp-from" min="${todayISO()}" value="${sh.from}"></div>
+      <div class="field"><label for="dp-n">Dias</label><div class="step"><button class="btn" data-action="dp-n" data-n="-1" aria-label="Menos um dia">−</button><input class="input" id="dp-n" inputmode="numeric" value="${sh.n}"><button class="btn" data-action="dp-n" data-n="1" aria-label="Mais um dia">+</button></div></div></div>
+      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div></section>`;
+  if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Dieta › Plano para o app calcular a lista.</div></section>`;
+  else {
+    html += `<section class="card"><h2>É esse o plano que você quer seguir?</h2><div class="small muted">O que você trocar aqui vale só nesses dias. Depois o plano volta ao normal.</div></section>`;
+    const ms = []; for (const x of rows) if (!ms.some(m => m.id === x.mid)) ms.push(x.meal);
+    ms.sort((a, b) => (mealTime(a) ?? 9999) - (mealTime(b) ?? 9999));
+    for (const m of ms) html += `<section class="card"><h2>${esc(m.name)}</h2>${rows.filter(x => x.mid === m.id).map(line).join('')}</section>`;
+    html += `<button class="btn primary wide" data-action="dp-make">É esse, fazer a lista</button>`;
+  }
+  view.innerHTML = html;
+  $('#dp-from').addEventListener('change', e => { const v = e.target.value; dpPlan.from = v && v >= todayISO() ? v : todayISO(); dpFit(); render(); });
+  $('#dp-n').addEventListener('change', e => { dpPlan.n = Math.min(60, Math.max(1, Math.round(num(e.target.value) || 1))); dpFit(); render(); });
+}
+// mudou o período: as divisões por dia se ajustam ao número novo (a sobra vai para a última)
+function dpFit() {
+  for (const x of shopItems(dpPlan)) { const p = dpPlan.picks[x.key]; if (p) dpPlan.picks[x.key] = fitParts(p, x.days.length); }
+}
+function fitParts(parts, n) {
+  const out = []; let left = n;
+  for (const p of parts) { const k = Math.min(p.n, left); if (k > 0) out.push({...p, n: k}); left -= k; }
+  if (left > 0 && out.length) out[out.length - 1].n += left;
+  return out;
+}
+function dpSwapSheet() {
+  sheetCtx = null;
+  const rows = shopItems(dpPlan), x = rows.find(y => y.key === dpEdit.key); if (!x) return closeSheet();
+  dpEdit.also = rows.filter(y => y.key !== x.key && y.it.opts[0].f === x.it.opts[0].f).map(y => y.key); dpEdit.on ||= {};
+  const E = dpEdit, it = x.it, N = x.days.length, f0 = food(it.opts[0].f);
+  const opts = [...it.opts.filter(o => food(o.f) && !avoided(o.f)).map(o => ({f: food(o.f), q: o.q})), ...itemAutoSubs(it).filter(a => !it.opts.some(o => o.f === a.f.id))];
+  for (const p of E.parts) if (!opts.some(o => o.f.id === p.f) && food(p.f)) opts.push({f: food(p.f), q: p.q});
+  const on = id => E.parts.some(p => p.f === id);
+  openSheet(`<h2>${esc(f0.n)}</h2><div class="small muted" style="margin-bottom:10px">${esc(mealShort(x.meal))} · ${N} ${N === 1 ? 'dia' : 'dias'}</div>
+    ${N > 1 ? `<div class="seg" role="group" style="margin-bottom:10px"><button class="${E.split ? '' : 'on'}" data-action="dp-split" data-v="">Todos os dias</button><button class="${E.split ? 'on' : ''}" data-action="dp-split" data-v="1">Dividir os dias</button></div>` : ''}
+    ${E.split ? `<div class="small muted" style="margin-bottom:6px">${E.parts.length > 1 ? 'Ajuste quantos dias de cada um.' : 'Escolha outra opção para dividir os dias.'}</div>${E.parts.map((p, i) => `<div class="dp-r"><div class="dp-t"><b>${esc(food(p.f).n)}</b></div><div class="step sm"><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="-1" ${E.parts.length < 2 || p.n < 2 ? 'disabled' : ''} aria-label="Menos um dia">−</button><span>${p.n} ${p.n === 1 ? 'dia' : 'dias'}</span><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="1" ${E.parts.every((y, j) => j === i || y.n < 2) ? 'disabled' : ''} aria-label="Mais um dia">+</button></div></div>`).join('')}<div style="height:10px"></div>` : ''}
+    ${opts.map((o, i) => { const m = macrosOf(o.f, o.q), nr = i ? subNear(f0, o.f) : false; return `<button class="opt ${on(o.f.id) ? 'current' : ''} ${nr ? 'near' : ''}" data-action="dp-pick" data-f="${esc(o.f.id)}" data-q="${o.q}" aria-pressed="${on(o.f.id)}"><div class="top-l"><b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b>${i ? '' : '<span class="chip">do plano</span>'}</div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}${costTxt(o.f.id, o.q)}</div></button>`; }).join('')}
+    ${E.also.length ? `<div class="small muted av-lab">Mesma troca também em</div><div class="chips">${E.also.map(k => { const y = rows.find(r => r.key === k); return `<button class="chip ${E.on[k] ? 'on' : ''}" data-action="dp-also" data-k="${esc(k)}" aria-pressed="${!!E.on[k]}">${esc(mealShort(y.meal))}</button>`; }).join('')}</div>` : ''}
+    <div class="row dp-foot"><button class="linkish" data-action="dp-other">Buscar outro</button><div class="spacer"></div><button class="btn primary" data-action="dp-swap-ok">Pronto</button></div>`);
+}
+// a lista: o que comprar, o que conferir em casa e o que acabou fora do plano
+function shopLists(sh) {
+  const P = pantry().items, buy = [], have = [], keys = new Set(sh.items.map(x => x.k));
+  for (const x of sh.items) { const s = (P[x.k] || {}).s; (s === 'tem' && !sh.force[x.k] && !(x.k in sh.got) ? have : buy).push({...x, s}); }
+  for (const [k, v] of Object.entries(P)) if (!keys.has(k) && !v.hide && (v.s === 'pouco' || v.s === 'fim' || k in sh.got)) buy.push({k, n: v.n, f: v.f, s: v.s, free: 1});
+  return {buy, have, done: buy.filter(x => x.k in sh.got).length};
+}
+const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
+function renderShopList() {
+  const sh = S.shop, L = shopLists(sh), cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
+  const tag = x => x.k in sh.got ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
+  const row = x => { const on = x.k in sh.got, k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy ${on ? 'done' : ''}"><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button><div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
+  const g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k), tot = L.buy.reduce((t, x) => t + (pricesOn() ? cost(x) : 0), 0);
+  view.innerHTML = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
+    <section class="card"><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="dp-edit">Mudar dias ou trocas</button></div></section>
+    ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r"><div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
+    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => (p.k in sh.got) - (q.k in sh.got) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
+    <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
+}
+function shopText(sh) {
+  const L = shopLists(sh), out = [`Lista de compras para ${shopSpan(sh)}`], g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k);
+  for (const [k, t] of [...AISLE, ['outros', 'Outros']]) { const a = L.buy.filter(x => g(x) === k && !(x.k in sh.got)); if (a.length) out.push('', t, ...a.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}${x.free ? '' : ': ' + buyTxt(x)}`)); }
+  if (L.have.length) out.push('', 'Conferir em casa', ...L.have.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}: pelo menos ${buyTxt(x, true)}`));
+  return out.join('\n');
+}
+
+/* ----- "descrever o que tenho" (Gian 28/12: por áudio, sem inteligência artificial) -----
+   A pessoa dita com o microfone do teclado; aqui só se acham os alimentos e o estado de cada um, por regras. */
+const NUM_W = 'um uma uns umas dois duas tres quatro cinco seis sete oito nove dez meia meio duzia'.split(' ');
+const SAY_STOP = new Set(('a o as os e de do da dos das no na nos nas em com pra para por la ca aqui ali ai eu tu ele ela a gente nos meu minha meus minhas mais menos muito muita muitos muitas bastante ainda tambem so ja agora tipo assim ne entao ta to esta estao tao estou acho que mas porem nem casa geladeira despensa dispensa armario freezer congelador fruteira quilo quilos kg g grama gramas litro litros pacote pacotes caixa caixas lata latas pote potes garrafa saco maco pedaco unidade unidades resto inteiro inteira aberto aberta fechado fechada comprei compra comprar guardado guardada isso ah bom bem algum alguma alguns algumas outro outra tudo nada cheio cheia hoje ontem la dentro deixa ver ok certo sim nao foi vou ir ser tenho tem').split(' ').concat(NUM_W));
+// [expressão, estado, só vale para o próximo alimento]
+const SAY_ST = [[/^(nao|nem) (tenho|tem|ha|sobrou)( mais)?\b/, 'fim'], [/^(acabou|acabaram|acabo|cabou|terminou|zerou|faltando|falta|faltam|faltou|preciso(?: de)?(?: comprar)?|tem que comprar|tenho que comprar|sem)\b/, 'fim'],
+  [/^((ta|to|esta|estao|tao) )?(quase )?(acabando|no fim|no finzinho|terminando)\b/, 'pouco'], [/^quase (acabou|sem|nada de|no fim)\b/, 'pouco'], [/^(so )?(tem|tenho) (so )?(um )?(pouco|pouca|pouquinho|restinho|resto)( de)?\b/, 'pouco', 1], [/^(um )?(pouco|pouca|poucos|poucas|pouquinho|restinho)( de)?\b/, 'pouco', 1],
+  [/^(tira|tirar|tire|remove|remover|apaga|apagar|exclui|excluir|esquece)\b/, 'tira'], [/^(tenho|tem|temos|sobrou|comprei|ainda (tenho|tem)|tambem (tenho|tem))\b/, 'tem']];
+const stem = w => w.length < 4 ? w : w.replace(/oes$/, 'ao').replace(/aes$/, 'ao').replace(/ns$/, 'm').replace(/([aeou])is$/, '$1l').replace(/([rz])es$/, '$1').replace(/s$/, '');
+const SAY_ALIAS = {ovo: 'ovo-inteiro-cozido', frango: 'peito-de-frango-grelhado', peixe: 'file-de-tilapia-cozido', tilapia: 'file-de-tilapia-cozido', arroz: 'arroz-branco-cozido', feijao: 'feijao-carioca-cozido', macarrao: 'macarrao-cozido', massa: 'macarrao-cozido', 'pao de forma': 'pao-de-forma-integral', pao: 'pao-frances', aveia: 'aveia-em-flocos',
+  tapioca: 'goma-de-tapioca', cuscuz: 'cuscuz-de-milho-cozido', batata: 'batata-inglesa-cozida', leite: 'leite-integral', iogurte: 'iogurte-natural-integral', queijo: 'queijo-mucarela', mussarela: 'queijo-mucarela', mucarela: 'queijo-mucarela', cottage: 'queijo-cottage', 'queijo minas': 'queijo-minas-frescal', 'queijo branco': 'queijo-minas-frescal', requeijao: 'requeijao-cremoso',
+  azeite: 'azeite-de-oliva', oleo: 'oleo-de-soja', whey: 'whey-protein-concentrado', banana: 'banana-prata', laranja: 'laranja-pera', mamao: 'mamao-formosa', manga: 'manga', goiaba: 'goiaba-vermelha', tangerina: 'tangerina-ponca', mexerica: 'tangerina-ponca', bergamota: 'tangerina-ponca', couve: 'couve-manteiga-crua', espinafre: 'espinafre-cru', cenoura: 'cenoura-crua',
+  cebola: 'cebola-crua', pimentao: 'pimentao-verde-cru', repolho: 'repolho-cru', abobora: 'abobora-cabotia-cozida', aipim: 'mandioca-cozida', macaxeira: 'mandioca-cozida', atum: 'atum-em-conserva-agua', sardinha: 'sardinha-em-conserva-oleo', presunto: 'presunto-cozido', 'peito de peru': 'peito-de-peru-fatiado', patinho: 'patinho-grelhado', 'carne moida': 'patinho-moido-refogado',
+  'file mignon': 'file-mignon-grelhado', amendoim: 'amendoim-torrado', 'pasta de amendoim': 'pasta-de-amendoim-integral', castanha: 'castanha-de-caju', amendoa: 'amendoas', cafe: 'cafe-coado-sem-acucar', acai: 'acai-polpa-sem-acucar', milho: 'milho-verde-cozido', chocolate: 'chocolate-70-cacau', salada: 'salada-de-folhas', folha: 'salada-de-folhas', ameixa: 'ameixa-crua', 'grao de bico': 'grao-de-bico-cozido'};
+// coisas de casa que não precisam de tabela nutricional
+const SAY_PLAIN = ['Limão', 'Alho', 'Sal', 'Pimenta', 'Pimenta do reino', 'Linhaça', 'Vinagre', 'Molho de tomate', 'Farinha de trigo', 'Farinha de mandioca', 'Fermento', 'Canela', 'Chá', 'Água', 'Água com gás', 'Creatina', 'Adoçante', 'Papel toalha', 'Papel higiênico', 'Guardanapo', 'Detergente', 'Sabão'];
+function sayDict() {
+  const plan = pantryRows(), D = new Map(), put = (p, f, alt) => { const k = normW(p).split(' ').map(stem).join(' '); if (k && !D.has(k)) D.set(k, {f, alt}); };
+  const base = Object.values(BASE).filter(isGeneric).filter(f => !f.lan), firsts = {};
+  for (const f of base) { const b = buyOf(f), w = stem(normW(b.n).split(' ')[0]); ((firsts[w] ||= {})[b.k] ||= f); }
+  // "arroz" é o do plano ou o que já está na despensa; senão, o mais comum
+  for (const x of plan) { const f = x.f && food(x.f); put(x.n, f || {id: null, n: x.n, x: x.k}); }
+  for (const x of plan) { const f = x.f && food(x.f); if (!f) continue; const w = normW(x.n).split(' ')[0]; if (firsts[stem(w)] && !/^(peito|coxa|file|goma|farelo|mix|semente|pasta|leite|pao)$/.test(w)) put(w, f, Object.values(firsts[stem(w)])); if (/^goma-de-tapioca/.test(x.k)) put('tapioca', f); if (/aveia/.test(x.k)) put('aveia', f, [f, BASE['b:aveia-em-flocos'], BASE['b:farelo-de-aveia']]); if (/^peito-de-frango/.test(x.k)) put('frango', f); if (/^file-de-tilapia/.test(x.k)) put('tilapia', f); }
+  for (const f of base) put(buyOf(f).n, f);
+  for (const [a, id] of Object.entries(SAY_ALIAS)) { const f = BASE['b:' + id]; if (f) put(a, f, Object.values(firsts[stem(a)] || {})); }
+  for (const n of SAY_PLAIN) put(n, {id: null, n, x: slug(n)});
+  return D;
+}
+const lev1 = (a, b) => { // até uma letra de diferença ("brocoles", "abobrinia")
+  if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, e = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return e + (a.length - i) + (b.length - j) <= 1;
+};
+// texto → {items: [{k, n, f, s, alt}], unk: ['...']}. s 'tira' = tirar da lista
+function parseSay(text) {
+  const D = sayDict(), keys = [...D.keys()], maxW = Math.max(...keys.map(k => k.split(' ').length)), out = [], unk = [];
+  for (const sent of norm(text).split(/[.;!?\n]+/)) {
+    const T = []; // sequência de alimento, estado, separador e palavra solta
+    for (const [ci, cl] of sent.split(',').entries()) {
+      if (ci) T.push({t: 'sep'});
+      let w = cl.replace(/[^a-z0-9% ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      while (w.length) {
+        const rest = w.join(' '); let hit = null;
+        for (const [rx, s, one] of SAY_ST) { const m = rx.exec(rest); if (m) { hit = {t: 'st', s, one, many: /aram\b|^(estao|tao)\b/.test(m[0]), len: m[0].trim().split(' ').length}; break; } }
+        if (hit) { T.push(hit); w = w.slice(hit.len); continue; }
+        for (let n = Math.min(maxW, w.length); n > 0 && !hit; n--) {
+          const p = w.slice(0, n).map(stem).join(' '); let k = D.has(p) ? p : null;
+          if (!k && p.length >= 6 && !SAY_STOP.has(p)) k = keys.find(x => x.split(' ').length === n && x.length >= 6 && lev1(x, p));
+          if (k) hit = {t: 'food', ...D.get(k), len: n};
+        }
+        if (hit) { T.push(hit); w = w.slice(hit.len); continue; }
+        if (w[0] === 'e' || w[0] === 'mas') T.push({t: 'sep', mas: w[0] === 'mas'});
+        else if (w[0] === 'tambem') T.push({t: 'tb'});
+        else if (!SAY_STOP.has(w[0]) && !/^\d/.test(w[0])) { const l = T[T.length - 1]; if (l && l.t === 'unk') l.w += ' ' + w[0]; else T.push({t: 'unk', w: w[0]}); }
+        w = w.slice(1);
+      }
+    }
+    // estado antes ("acabou o leite, o café") vale para os seguintes; depois ("o leite acabou") vale para o anterior
+    let run = 'tem', prev = null, group = [];
+    T.forEach((x, i) => {
+      if (x.t === 'food' || x.t === 'unk') {
+        const l = T[i - 1], one = l && l.t === 'st' && l.one ? l.s : null;
+        const it = {...x, s: one || run}; out.push(it); prev = it; group.push(it);
+      } else if (x.t === 'st') {
+        if (x.one && T[i + 1] && /food|unk/.test(T[i + 1].t)) return;
+        const near = T[i - 1] && /food|unk/.test(T[i - 1].t), next = T[i + 1] && /food|unk/.test(T[i + 1].t);
+        if ((near || !next) && prev) { prev.s = x.s; if (x.many) group.forEach(y => { y.s = x.s; }); run = 'tem'; group = []; }
+        else { run = x.s; group = []; }
+      } else if (x.t === 'tb' && prev && out.length > 1 && T[i - 1] && /food|unk/.test(T[i - 1].t)) prev.s = out[out.length - 2].s;
+    });
+  }
+  const by = new Map();
+  for (const x of out) {
+    if (x.t === 'unk') { unk.push({w: x.w, s: x.s}); continue; }
+    const b = x.f.id ? buyOf(x.f) : {k: x.f.x, n: x.f.n};
+    by.set(b.k, {k: b.k, n: b.n, f: x.f.id, s: x.s, alt: (x.alt || []).filter((f, i, a) => a.findIndex(y => buyOf(y).k === buyOf(f).k) === i)});
+  }
+  return {items: [...by.values()], unk};
+}
+function dpSaySheet() {
+  openSheet(`<h2>O que você tem em casa?</h2>
+    <div class="small muted" style="margin-bottom:8px">Fale pelo microfone do teclado, ou escreva.</div>
+    <textarea class="input" id="dp-txt" rows="5" placeholder="Tenho arroz, ovo e banana. O azeite está acabando. O leite acabou."></textarea>
+    <button class="btn primary wide" data-action="dp-read" style="margin-top:10px">Conferir</button>`);
+  $('#dp-txt').focus();
+}
+function dpCheckSheet() {
+  sheetCtx = null;
+  const D = dpDraft;
+  openSheet(`<h2>É isso mesmo?</h2>
+    ${D.items.length ? D.items.map((x, i) => `<div class="dp-r say"><div class="dp-t">${x.alt && x.alt.length > 1 ? `<select class="input dp-alt" data-i="${i}" aria-label="Qual ${esc(x.n)}">${x.alt.map(f => { const b = buyOf(f); return `<option value="${esc(f.id)}" ${b.k === x.k ? 'selected' : ''}>${esc(b.n)}</option>`; }).join('')}</select>` : `<b>${esc(x.n)}</b>`}</div>${stSeg('dp-say-st', String(i), x.s)}<button class="x-btn" data-action="dp-say-del" data-i="${i}" aria-label="Tirar ${esc(x.n)}">×</button></div>`).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
+    ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x.w)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="dp-unk-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="dp-unk-keep" data-i="${i}">Anotar assim</button><button class="btn sm" data-action="dp-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
+    <div class="field" style="margin-top:12px"><label for="dp-txt">Faltou algo ou tem erro? Fale de novo</label><textarea class="input" id="dp-txt" rows="2" placeholder="Tira a banana. O café acabou."></textarea></div>
+    <button class="linkish" data-action="dp-more">Corrigir a lista</button>
+    <button class="btn primary wide" data-action="dp-say-ok" style="margin-top:8px" ${D.items.length ? '' : 'disabled'}>É isso, salvar</button>`);
+  $('#sheet-body').querySelectorAll('.dp-alt').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = food(s.value), b = buyOf(f); Object.assign(x, {k: b.k, n: b.n, f: f.id}); dpCheckSheet(); }));
+}
+function dpMerge(r) {
+  for (const x of r.items) {
+    const i = dpDraft.items.findIndex(y => y.k === x.k);
+    if (x.s === 'tira') { if (i >= 0) dpDraft.items.splice(i, 1); } else if (i >= 0) dpDraft.items[i].s = x.s; else dpDraft.items.push(x);
+  }
+  dpDraft.unk.push(...r.unk.filter(x => x.s !== 'tira'));
+}
+function dpAddSheet() {
+  sheetCtx = null;
+  openSheet(`<h2>Adicionar</h2><input class="input" id="dp-q" placeholder="Alimento ou outro item (ex.: café, guardanapo)" autocomplete="off" enterkeyhint="done"><ul class="search-list" id="dp-res"></ul>`);
+  const draw = () => {
+    const t = normW($('#dp-q').value), have = {};
+    const L = t.length < 2 ? [] : allFoods().filter(f => !f.fam && !f.oba && t.split(' ').every(w => normW(f.n).includes(w))).sort((a, b) => (isGeneric(b) - isGeneric(a)) || a.n.length - b.n.length).filter(f => { const k = buyOf(f).k; return have[k] ? false : (have[k] = 1); }).slice(0, 20);
+    $('#dp-res').innerHTML = (t.length >= 2 ? `<li data-action="dp-add-x"><span class="nm">Anotar “${esc($('#dp-q').value.trim())}”</span></li>` : '') + L.map(f => `<li data-action="dp-add-f" data-f="${esc(f.id)}"><span class="nm">${esc(buyOf(f).n)}</span></li>`).join('');
+  };
+  $('#dp-q').addEventListener('input', draw); $('#dp-q').focus();
+}
+function despAct(a, el) {
+  const k = el.dataset.k, sh = S.shop, done = () => { save(); render(); };
+  switch (a) {
+    case 'dp-st': { const r = pantryRows().find(x => x.k === k); pantrySet(k, {s: r && r.s === el.dataset.s ? '' : el.dataset.s}); done(); if (!$('#sheet').hidden) dpItemSheet(k); break; }
+    case 'dp-item': dpItemSheet(k); break;
+    case 'dp-loc': pantrySet(k, {l: el.dataset.l}); done(); dpItemSheet(k); break;
+    case 'dp-hide': { const was = JSON.stringify(pantry()); pantrySet(k, {hide: 1, s: ''}); closeSheet(); done(); toast('Tirado da despensa', () => { S.pantry = JSON.parse(was); S.pantry.u = now(); done(); }); break; }
+    case 'dp-say': sheetCtx = null; dpDraft = {items: [], unk: []}; dpSaySheet(); break;
+    case 'dp-read': case 'dp-more': { const t = $('#dp-txt').value.trim(); if (!t) { toast('Fale ou escreva alguma coisa'); break; } dpMerge(parseSay(t)); dpCheckSheet(); break; }
+    case 'dp-say-st': dpDraft.items[+k].s = el.dataset.s; dpCheckSheet(); break;
+    case 'dp-say-del': dpDraft.items.splice(+el.dataset.i, 1); dpCheckSheet(); break;
+    case 'dp-unk-del': dpDraft.unk.splice(+el.dataset.i, 1); dpCheckSheet(); break;
+    case 'dp-unk-keep': { const [x] = dpDraft.unk.splice(+el.dataset.i, 1), n = x.w[0].toUpperCase() + x.w.slice(1); dpMerge({items: [{k: slug(n), n, f: null, s: x.s}], unk: []}); dpCheckSheet(); break; }
+    case 'dp-unk-find': { const i = +el.dataset.i, x = dpDraft.unk[i]; dpAddSheet(); sheetCtx = {dpPick: f => { dpDraft.unk.splice(i, 1); const b = f.id ? buyOf(f) : {k: slug(f.n), n: f.n}; dpMerge({items: [{k: b.k, n: b.n, f: f.id || null, s: x.s}], unk: []}); dpCheckSheet(); }}; $('#dp-q').value = x.w; $('#dp-q').dispatchEvent(new Event('input')); break; }
+    case 'dp-say-ok': { const n = dpDraft.items.length; for (const x of dpDraft.items) pantrySet(x.k, {s: x.s}, x); dpDraft = null; closeSheet(); done(); toast(n === 1 ? '1 item anotado' : `${n} itens anotados`); break; }
+    case 'dp-add': dpAddSheet(); break;
+    case 'dp-add-x': case 'dp-add-f': {
+      const f = a === 'dp-add-f' ? food(el.dataset.f) : {n: $('#dp-q').value.trim()}; if (!f || !f.n) break;
+      if (sheetCtx && sheetCtx.dpPick) { sheetCtx.dpPick(f); break; }
+      const b = f.id ? buyOf(f) : {k: slug(f.n), n: f.n[0].toUpperCase() + f.n.slice(1)}, inList = dpView === 'lista';
+      if (inList && sh.items.some(x => x.k === b.k)) sh.force[b.k] = 1; else pantrySet(b.k, {s: inList ? 'fim' : 'tem'}, {n: b.n, f: f.id || null});
+      closeSheet(); done(); toast(inList ? 'Entrou na lista' : 'Anotado'); break;
+    }
+    case 'dp-home': dpView = 'casa'; window.scrollTo(0, 0); render(); break;
+    case 'dp-list': dpView = 'lista'; window.scrollTo(0, 0); render(); break;
+    case 'dp-new': shopStart(newShop()); break;
+    case 'dp-edit': { // os dias que já passaram saem do começo, também das divisões
+      const gone = Math.min(sh.n - 1, Math.max(0, daysBetween(sh.from, todayISO()))), picks = {};
+      for (const [key, P] of Object.entries(sh.picks)) { let g = gone; picks[key] = P.map(p => { const c = Math.min(g, p.n); g -= c; return {...p, n: p.n - c}; }).filter(p => p.n > 0); if (!picks[key].length) delete picks[key]; }
+      shopStart({...newShop(), edit: 1, from: gone ? todayISO() : sh.from, n: sh.n - gone, picks, got: {...sh.got}, force: {...sh.force}}); break;
+    }
+    case 'dp-n': dpPlan.n = Math.min(60, Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
+    case 'dp-swap': { const x = shopItems(dpPlan).find(y => y.key === k); if (!x) break; const p = dpPlan.picks[k]; dpEdit = {key: k, split: !!p && p.length > 1, parts: p ? p.map(y => ({...y})) : [{f: x.it.opts[0].f, q: x.it.opts[0].q, n: x.days.length}]}; dpSwapSheet(); break; }
+    case 'dp-split': { dpEdit.split = !!el.dataset.v; if (!dpEdit.split) { const n = dpEdit.parts.reduce((t, p) => t + p.n, 0); dpEdit.parts = [{...dpEdit.parts[0], n}]; } dpSwapSheet(); break; }
+    case 'dp-pick': { dpPick(el.dataset.f, +el.dataset.q); dpSwapSheet(); if (dpEdit.split) { $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0; } break; }
+    case 'dp-also': dpEdit.on[k] = !dpEdit.on[k]; dpSwapSheet(); break;
+    case 'dp-day': { const P = dpEdit.parts, i = +el.dataset.i, d = +el.dataset.n, js = P.map((_, j) => j).filter(j => j !== i && (d < 0 || P[j].n > 1)), j = js.pop(); if (j == null || P[i].n + d < 1) break; P[i].n += d; P[j].n -= d; dpSwapSheet(); break; }
+    case 'dp-other': { const x = shopItems(dpPlan).find(y => y.key === dpEdit.key), o = x.it.opts[0], f0 = food(o.f); pickFood('Trocar ' + f0.n.toLowerCase(), (fid, q) => { dpPick(fid, q); dpSwapSheet(); }, {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(x.it), label: `${f0.n} ${fmt0(o.q)} g`}}); sheetCtx.confirmLabel = 'Usar'; break; }
+    case 'dp-swap-ok': {
+      const rows = shopItems(dpPlan), x0 = rows.find(y => y.key === dpEdit.key), q0 = x0.it.opts[0].q;
+      for (const x of rows) {
+        if (x !== x0 && !dpEdit.on[x.key]) continue;
+        // na outra refeição a porção acompanha a do plano dela
+        const r = x.it.opts[0].q / q0, main = x.it.opts[0], P = fitParts(dpEdit.parts.map(p => { const q = p.q * r; return {...p, q: x === x0 ? p.q : p.f === main.f ? main.q : q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q))}; }), x.days.length);
+        if (P.length === 1 && P[0].f === main.f && !x.days.some((d, i) => effOi(dpPlan, d, x.its[i]))) delete dpPlan.picks[x.key]; else dpPlan.picks[x.key] = P;
+      }
+      closeSheet(); render(); break;
+    }
+    case 'dp-make': {
+      const chg = Object.keys(dpPlan.picks).length;
+      if (dpPlan.edit) shopUndoSwaps(); // lista nova: as trocas da anterior já fazem parte do diário e ficam
+      delete dpPlan.edit; S.shop = dpPlan; S.shop.undo = []; S.shop.items = shopNeed(S.shop); shopApply(); S.shop.u = now(); dpPlan = null; compMemo = {}; dpView = 'lista'; window.scrollTo(0, 0); done();
+      if (chg) toast('As trocas já estão no diário desses dias'); break;
+    }
+    case 'dp-got': if (k in sh.got) { const s = sh.got[k]; delete sh.got[k]; pantrySet(k, {s}, sh.items.find(x => x.k === k)); } else { sh.got[k] = (pantry().items[k] || {}).s || ''; pantrySet(k, {s: 'tem'}, sh.items.find(x => x.k === k)); } sh.u = now(); done(); break;
+    case 'dp-force': sh.force[k] = 1; sh.u = now(); done(); break;
+    case 'dp-send': {
+      const t = shopText(sh);
+      if (navigator.share) navigator.share({text: t}).catch(() => {});
+      else navigator.clipboard.writeText(t).then(() => toast('Lista copiada'), () => toast('Não consegui copiar'));
+      break;
+    }
+  }
+}
+function shopStart(sh) { dpPlan = sh; dpFit(); dpView = 'periodo'; window.scrollTo(0, 0); render(); }
+function dpPick(fid, q) {
+  const P = dpEdit.parts, i = P.findIndex(p => p.f === fid), N = P.reduce((t, p) => t + p.n, 0);
+  if (!dpEdit.split) { dpEdit.parts = [{f: fid, q, n: N}]; return; }
+  if (i >= 0) { if (P.length > 1) { const [x] = P.splice(i, 1); P[0].n += x.n; } return; }
+  if (P.length >= N) return;
+  // a opção nova divide os dias por igual com as outras
+  P.push({f: fid, q, n: 0}); const b = Math.floor(N / P.length); let r = N - b * P.length; for (const p of P) { p.n = b + (r > 0 ? 1 : 0); r--; }
 }
 
 /* ---------- aba Plano ---------- */
@@ -3376,9 +3840,9 @@ function renderPlan() {
         ${items.length ? items.map(it => {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
-          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
+          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
-            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
+            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${mq(g, o.q)}${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : `<div class="small muted" style="margin:6px 0">Sem alimentos.</div><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button>`}
       </section>`;
       continue;
@@ -4035,7 +4499,7 @@ function liveAdj(date) {
   for (const m of open) {
     for (const it of S.plan.meals[m.id] || []) {
       const a = (d.adj || {})[it.id];
-      if (a != null && a !== 0 && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
+      if (a != null && a !== 0 && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
     }
     for (const x of ((d.extra || {})[m.id] || [])) extra.push([m.id, x.id]);
   }
@@ -5121,6 +5585,9 @@ function mergeData(inc, preferIncoming) {
   const cs = S.settings.consent;
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (cs && ((S.settings.consent || {}).at || '') < (cs.at || '')) S.settings.consent = cs;
+  // despensa: o mais novo de cada alimento; lista de compras: a mais nova inteira
+  for (const [k, v] of Object.entries((inc.pantry || {}).items || {})) { const P = pantry(); if (!P.items[k] || (v.u || 0) > (P.items[k].u || 0)) { P.items[k] = v; P.u = Math.max(P.u || 0, inc.pantry.u || 0); } }
+  if (inc.shop && (inc.shop.u || 0) > ((S.shop || {}).u || 0)) S.shop = inc.shop;
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
   return n;
@@ -5631,6 +6098,7 @@ document.addEventListener('click', ev => {
   if (sBtn) {
     if (sBtn.dataset.area) { cur.area = sBtn.dataset.area; localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', cur.area); }
     if (cur.area !== 'evo') cur.tab = sBtn.dataset.sub;
+    dpView = 'casa';
     window.scrollTo(0, 0); render(); return;
   }
   const el = ev.target.closest('[data-action]');
@@ -5638,6 +6106,7 @@ document.addEventListener('click', ev => {
   const a = el.dataset.action;
   const date = cur.date;
   if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
+  if (a.startsWith('dp-')) return despAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
@@ -6299,14 +6768,14 @@ document.addEventListener('click', ev => {
     case 'plan-main': { // a troca tocada vira a principal (as gramas de cada uma ficam como estão: já são equivalentes)
       const it = (editPlan().meals[el.dataset.meal] || []).find(i => i.id === el.dataset.item), oi = +el.dataset.oi;
       if (!it || !oi || !it.opts[oi]) break;
-      const [o] = it.opts.splice(oi, 1); it.opts.unshift(o);
+      const [o] = it.opts.splice(oi, 1); it.opts.unshift(o); remapOi(it.id, j => j === oi ? 0 : j < oi ? j + 1 : j);
       S.plan.u = now(); save(); render(); toast(`${food(o.f) ? food(o.f).n : 'Troca'} agora é a principal`);
       break;
     }
     case 'plan-del-opt': {
       const arr = editPlan().meals[el.dataset.meal];
       const it = arr.find(i => i.id === el.dataset.item);
-      it.opts.splice(+el.dataset.oi, 1);
+      it.opts.splice(+el.dataset.oi, 1); remapOi(it.id, j => j === +el.dataset.oi ? null : j > +el.dataset.oi ? j - 1 : j);
       if (!it.opts.length) arr.splice(arr.indexOf(it), 1);
       S.plan.u = now(); save(); render();
       break;

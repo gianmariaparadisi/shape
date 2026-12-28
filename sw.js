@@ -2,7 +2,7 @@
 const CACHE = 'shape-v118';
 // leitor de tabela (Tesseract): arquivos que não mudam, ficam guardados entre versões (baixa uma vez só)
 const OCR_CACHE = 'shape-ocr-7';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'medidas.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // cache: 'reload' ignora o cache HTTP do navegador (o GitHub Pages guarda por 10 min)
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting()));

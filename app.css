@@ -1018,3 +1018,37 @@ body.demo #view { padding-bottom: 200px; }
 .gen-note { margin: 8px 0 10px; line-height: 1.4; }
 /* alérgenos (v113): aviso geral junto dos ingredientes a evitar */
 .alg-note { background: var(--bg); color: var(--muted); border-radius: 8px; padding: 8px 10px; line-height: 1.4; }
+
+/* despensa, lista de compras e medidas caseiras */
+.med { color: var(--muted); font-weight: 400; }
+.plan-ro .med { display: block; font-size: 12.5px; }
+.med-l { grid-column: 1 / -1; font-size: 13px; color: var(--muted); padding-top: 4px; }
+.dp-r { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.card > h2 + .dp-r, .sheet h2 + .dp-r { border-top: 0; }
+.dp-n { color: var(--sec-strong); flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; text-align: left; font-weight: 600; }
+.dp-t { flex: 1; min-width: 0; }
+.dp-t > div + div { margin-top: 2px; }
+.st-seg { flex: none; padding: 2px; gap: 0; }
+.st-seg button { padding: 8px 8px; font-size: 12.5px; }
+.st-seg button.on.tem { background: var(--good-soft); color: var(--good); }
+.st-seg button.on.pouco { background: var(--warn-soft); color: var(--warn); }
+.st-seg button.on.fim { background: var(--bad-soft); color: var(--bad); }
+.dp-open { background: var(--accent-soft); display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.dp-open h2 { margin: 0 0 2px; }
+.dp-open > span, .dp-open h2 { color: var(--sec-strong); }
+.dp-open > span { font-size: 24px; }
+.dp-back { margin-bottom: 8px; }
+.dp-r.buy { align-items: flex-start; }
+.dp-r.buy.done .dp-t { opacity: .5; }
+.dp-r.buy.done b { text-decoration: line-through; }
+.dp-w { color: var(--warn); }
+.dp-r.say { flex-wrap: wrap; }
+.dp-r.say .dp-t { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; }
+.dp-r.say .st-seg { flex: 1; }
+.dp-r.say .st-seg button { flex: 1; }
+.dp-alt { width: auto; flex: 1; min-width: 0; padding: 6px 8px; }
+.dp-unk { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; margin-top: 8px; display: grid; gap: 8px; }
+.dp-foot { position: sticky; bottom: 0; background: var(--card); padding: 10px 0 2px; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step .input { text-align: center; min-width: 0; }
+.step span { min-width: 58px; text-align: center; font-size: 14px; }
