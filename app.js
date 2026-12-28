@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 122; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 123; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1030,13 +1030,22 @@ function applyTheme() {
   const th = themeOf(), r = document.documentElement;
   const dark = th.mode === 'dark' || (th.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   const col = id => (TH_P.find(x => x[0] === id) || TH_P[0])[2];
-  const B = TH_B.find(x => x[0] === th.b) || TH_B[0], bg = dark ? B[4] : B[2], card = dark ? B[5] : B[3];
+  let bg, card;
   let P = col(th.p), Sc = col(th.s);
+  // Mesa posta brasileira: papel cru e cacau, com um pouco da cor da fruta
+  const CACAU = '#2b1409', CRU = '#fff6e8', deep = readable(mixC(P, CACAU, .22), CRU, false, 4.5);
+  bg = dark ? mixC('#17110d', P, .05) : mixC('#f6ecdd', P, .07); card = dark ? mixC('#241b16', P, .05) : '#fffdf9';
   if (dark && th.p === 'grafite') P = '#c9ced3';
   if (dark && th.s === 'grafite') Sc = '#c9ced3';
-  const soft = mixC(card, Sc, dark ? .2 : .13), txt = dark ? '#f0f2ef' : '#141414', acc = readable(P, card, dark, 3), vars = {
+  const soft = mixC(card, Sc, dark ? .26 : .2), txt = dark ? '#f6eee4' : CACAU, acc = readable(P, card, dark, 3), vars = {
     // texto e ícone sempre brancos nos botões cheios (Gian 22/12): cor clara como a banana escurece um pouco para o branco aparecer
-    '--bg': bg, '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
+    // página tingida; dentro dos cartões, o que não se toca fica em cinza neutro (só o que se toca leva a cor)
+    '--page': bg, '--bg': mixC(card, txt, dark ? .07 : .06), '--text': txt, '--muted': mixC(txt, card, dark ? .36 : .34),
+    // estampas do alto das telas: fundo e --e-pd seguem o tema; folhas e frutas têm cor própria
+    '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-pd': mixC(P, CACAU, .78),
+    // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
+    '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
+    '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
     // de negrito ou de uma caixinha atrás, nunca de outra cor. Só proteína, carbo e gordura têm cor própria.
@@ -1046,6 +1055,7 @@ function applyTheme() {
     // passou da meta: tom mais escuro (no escuro, mais claro) da principal
     '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
     // barra do dia: planejado no tom claro, comido no escuro (no modo escuro, a cor cheia)
+    '--line': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .18), '--ring': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .14),
     '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
     // gráficos com mais de uma linha: tons da principal
     '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
@@ -1056,6 +1066,13 @@ function applyTheme() {
   if (NAT) NAT.barra(dark);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
+// capa do alto das telas: cor lisa, folhas e frutas só nas bordas
+const capa = (k, h) => `<svg aria-hidden="true" viewBox="0 0 366 ${h}" preserveAspectRatio="xMidYMid slice">${CENAS[k]}</svg>`;
+// alto de Dieta, Treino e Evolução; rola junto com a tela
+function areaScene() {
+  const k = cur.area === 'evo' ? 'evo' : cur.tab !== 'dia' ? '' : {alim: 'dieta', treino: 'treino'}[cur.area];
+  return k ? `<div class="capa">${capa(k, 104)}<span>${{dieta: 'Dieta', treino: 'Treino', evo: 'Evolução'}[k]}</span></div>` : '';
+}
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
   const pre = TH_PRE.find(([, p, sc, b]) => th.p === p && th.s === sc && th.b === b);
@@ -1321,6 +1338,7 @@ function afterRender() {
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
+  $('#cena').innerHTML = '';
   if (forceInstall() && !isStandalone()) return renderInstall();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
   // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
@@ -1344,6 +1362,7 @@ function render0() {
   $('.top').style.display = A.subs.length || subs.length > 1 ? '' : 'none';
   $('#date-text').textContent = prettyDate(cur.date);
   $('#today-btn').hidden = cur.date === todayISO();
+  $('#cena').innerHTML = areaScene();
   if (cur.area === 'hoje') return renderHome();
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
@@ -1455,6 +1474,24 @@ function dayBar(val, target, plan) {
   const w = x => Math.max(0, Math.min(x / target * 100, 130)) / 130 * 100;
   return `<div class="db-t">${plan == null ? '' : `<span class="db-p" style="width:${w(Math.max(plan, val))}%"></span>`}<span class="db-a" style="width:${w(val)}%"></span><i style="left:${w(target)}%"></i></div>`;
 }
+// anel do dia (Mesa posta): volta inteira = meta; claro = planejado (o que passa da meta recomeça a volta num tom acima), cheio = comido, tom escuro = passou da meta
+function dayRing(size, w, val, target, plan, inner, color = 'var(--bar-ate)', soft = 'var(--bar-plan)') {
+  const r = (size - w) / 2, L = 2 * Math.PI * r, f = x => target ? Math.max(0, Math.min(1, x / target)) : 0;
+  const arc = (x, c) => x <= 0 ? '' : `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(L * x).toFixed(1)} ${L.toFixed(1)}"/>`;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft)}${plan > target ? arc(f(plan - target), `color-mix(in srgb, ${color} 45%, ${soft})`) : ''}${arc(f(val), color)}${val > target ? arc(f(val - target), 'var(--over)') : ''}</svg><div class="ring-in">${inner}</div></div>`;
+}
+const MCOL = {p: ['var(--prot)', 'Proteína'], c: ['var(--carb)', 'Carbo'], g: ['var(--fat)', 'Gordura']};
+function ringsHtml(tot, goal, prev, sub = '', should = null) {
+  return `<div class="rings">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
+    <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong>${should ? `<small>agora ${fmt0(should[m])}</small>` : ''}</div>`).join('')}</div></div>`;
+}
+// desenho da refeição: o alimento principal que tiver desenho
+const ARTE_RX = [['feijao', /feijao|feijoada/], ['frango', /frango|peru\b/], ['patinho', /patinho|carne|bife|alcatra|file mignon|contrafile/], ['peixe', /peixe|tilapia|salmao|atum|sardinha|merluza/], ['ovo', /\bovos?\b|omelete/], ['arroz', /arroz/], ['macarrao', /macarrao|espaguete|lasanha/], ['queijo', /pao de queijo/], ['pao', /\bpao\b|torrada|bisnaga/], ['banana', /banana/], ['maca', /\bmaca\b/], ['mamao', /mamao/], ['laranja', /laranja|tangerina|mexerica/], ['iogurte', /iogurte|coalhada/], ['minas', /queijo|ricota|cottage/], ['aveia', /aveia|granola/], ['pera', /\bpera\b/], ['batata', /batata|mandioca|inhame/], ['castanha', /castanha|amendoim|nozes|amendoa/], ['brocolis', /brocolis|couve flor/], ['couve', /couve|espinafre/], ['alface', /alface|salada|rucula|agriao/], ['grao', /grao de bico|lentilha|ervilha/], ['cafe', /\bcafe\b|\bleite\b/]];
+function mealArt(names) {
+  const ns = names.map(n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/-/g, ' ').toLowerCase());
+  const hit = ARTE_RX.find(([, rx]) => ns.some(n => rx.test(n)));
+  return `<span class="mc-art"><svg aria-hidden="true" viewBox="0 0 64 64">${ARTE[hit ? hit[0] : 'prato']}</svg></span>`;
+}
 function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
   const {cls} = status(val, target), f = round ? fmt0 : fmt1;
@@ -1524,7 +1561,7 @@ function mealCardHtml(date, m, forceOpen) {
     const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
     html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && (items.length || fr) ? 'complete' : ''}">
       <button class="mc-head" data-action="toggle-meal" data-meal="${m.id}" aria-expanded="${open}">
-        <div class="mc-t"><h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
+        <div class="mc-t">${mealArt([...items.map(e => e.n), ...planItems.map(it => food(it.opts[0].f).n)])}<h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
         <div class="mc-s">${sumLine}</div>
         ${pt.k && !fr ? `<div class="mc-bar ${pending.length || !ms ? 'prog' : ms.cls}"><span style="width:${pct}%"></span></div>` : ''}
       </button>`;
@@ -1603,18 +1640,13 @@ function renderDay() {
   if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
   if (showD) html += `
   <section class="card summary">
-    <div class="summary-top">
+    ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${statusChip(tot.k, planDay.k, ' kcal', true)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
       <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
       <div class="spacer"></div>
-      ${hasPlan ? statusChip(tot.k, planDay.k, ' kcal', true) : ''}
-    </div>
-    ${hasPlan ? `<div class="pbs pbs2">
-      ${carryA.k || carryTxt(carryA) ? `<div style="grid-column:1/-1"><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
-      ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true, prev.k)}
-      ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true, prev.p)}
-      ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true, prev.c)}
-      ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true, prev.g)}
-    </div>${microCardHtml(date)}` : `
+    </div>`}
+    ${hasPlan ? `
+      ${carryA.k || carryTxt(carryA) ? `<div><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
+    ${microCardHtml(date)}` : `
     <div class="macros">
       <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
       <div class="macro"><div class="lab"><i class="dot c"></i>Carboidrato</div><div class="val">${fmt1(tot.c)} g</div></div>
@@ -5303,11 +5335,15 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && !freeOf(day, m.id) && pendingOf(m))
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
-  view.innerHTML = `<div class="home-head"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
   ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}
-  ${introHid('goals') && introHid('todo') ? '' : `<section class="card goals">
+  ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
+    <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'no ritmo do dia ✓' : `agora deveria ${fmt0(shouldPlan.k)} kcal`) : '', shouldPlan.k > 0 ? shouldPlan : null)}
+    ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
+  ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
     ${introHid('todo') ? '' : `${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
     <div class="todo">
@@ -5315,8 +5351,6 @@ function renderHome() {
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
     </div>`}
-    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k', fmt0, plannedTotal(t).k)}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
-    ${!moreOpen.macros ? '' : `${carryA.k ? `<button class="linkish small" style="margin-top:8px" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}<div class="gr-macros">${['p', 'c', 'g'].map(m => `<div><span>${({p: 'Prot.', c: 'Carbo', g: 'Gord.'})[m]}</span><b>${fmt0(tot[m])}</b><small>agora ${fmt0(shouldPlan[m])} · meta ${fmt0(plan[m])} g</small></div>`).join('')}</div>`}`}
   </section>`}
 
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}

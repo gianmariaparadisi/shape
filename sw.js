@@ -1,8 +1,8 @@
 // Funciona offline: com internet busca sempre a versão nova; sem internet usa a cópia guardada.
-const CACHE = 'shape-v122';
+const CACHE = 'shape-v123';
 // leitor de tabela (Tesseract): arquivos que não mudam, ficam guardados entre versões (baixa uma vez só)
 const OCR_CACHE = 'shape-ocr-7';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'medidas.js', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'medidas.js', 'arte.js', 'fontes/square-peg.woff2', 'fontes/hanken-grotesk.woff2', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   // cache: 'reload' ignora o cache HTTP do navegador (o GitHub Pages guarda por 10 min)
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting()));
