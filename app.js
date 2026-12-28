@@ -1083,18 +1083,14 @@ function themeCard() {
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => { const on = pre && pre[0] === n; return `<button class="th-f ${on ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-pressed="${!!on}">${fruitSvg(p)}<span>${n}</span></button>`; }).join('')}</div></section>`;
 }
-// ícones das abas (traço simples, mesma espessura)
+// ícones das abas: pintados, numa tira só (arte/abas.webp, na ordem de ABAS). Os outros são de traço
+const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
-  hoje: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
-  alim: '<path d="M7 3.5v17M4.5 3.5V8a2.5 2.5 0 0 0 5 0V3.5M17.5 20.5v-17c-2.3 1.3-3.5 3.8-3.5 6.8v3.7h3.5"/>',
-  treino: '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
-  evo: '<path d="M4 19.5h16M5 15.5l4.5-4.5 3.5 3.5L19 8.5M15 8.5h4v4"/>',
-  ajustes: '<path d="M4 7h9M17 7h3M15 5v4M4 12h3M11 12h9M9 10v4M4 17h11M19 17h1M17 15v4"/>',
   barcode: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7.5 8v8M10 8v8M13 8v8M16.5 8v8M11.5 8v8"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
-const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="background-position:${ABAS.indexOf(k) * 25}% 0"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 // <details> que continuam abertos quando a tela redesenha
 const keepOpen = new Set();
 
@@ -5879,7 +5875,7 @@ function goalRow(label, val, should, goal, unit, key, f = fmt0, plan = null) {
   const cls = val >= goal * 0.9 ? 'ok' : val >= should * 0.9 ? 'ok' : 'under';
   const txt = val >= goal * 0.9 ? 'bateu a meta ✓' : should > 0 ? `era pra estar em ${f(should)}${unit}` : 'ainda não começou';
   return `<div class="gr ${cls}"><div class="gr-h"><span><i class="dot ${key}"></i>${label}</span><span><b>${f(val)}</b> / ${f(goal)}${unit}</span></div>
-    ${dayBar(val, goal, plan)}
+    <div class="db-t"><span style="width:${Math.max(0, Math.min(100, val / goal * 100)).toFixed(1)}%"></span></div>
     <div class="gr-s">${txt}</div></div>`;
 }
 // lista de tarefas do dia: bolinha → check; ao marcar pergunta o que fez
