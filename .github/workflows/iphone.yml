@@ -1,0 +1,50 @@
+name: iPhone
+on:
+  pull_request:
+    paths: ['iphone/**', 'app.js', 'app.css', 'index.html', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  simulador:
+    # Mac com Intel: a fila dos Macs arm64 (macos-26) chegou a passar de 15 min e o GitHub desistiu do teste
+    runs-on: macos-26-intel
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 24}
+      - run: npm ci
+        working-directory: iphone
+      # pronto do GitHub: o brew compila do zero nos Macs com Intel (mais de 8 min)
+      - run: |
+          curl -sSfL -o "$RUNNER_TEMP/x.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: xcodebuild -version && iphone/teste/rodar.sh compilar
+        timeout-minutes: 25
+      - run: iphone/teste/rodar.sh abrir
+        timeout-minutes: 25
+      - run: iphone/teste/rodar.sh tocar
+        timeout-minutes: 22
+      - run: iphone/teste/rodar.sh conferir
+        if: success() || failure()
+      # as fotos também vão no registro, reduzidas, para quem só alcança o registro
+      - name: fotos no registro
+        if: always()
+        working-directory: iphone/teste/saida
+        run: |
+          for f in aberto.png fotos/*.png; do [ -f "$f" ] || continue
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 480 "$f" --out /tmp/f.jpg >/dev/null
+            echo "FOTO $f $(base64 -i /tmp/f.jpg | tr -d '\n')"; done
+          cat fotos/manifest.json 2>/dev/null | grep -E "exportedFileName|suggestedHumanReadableName" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulador
+          path: |
+            iphone/teste/saida
+            !iphone/teste/saida/*.xcresult
