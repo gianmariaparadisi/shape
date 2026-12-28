@@ -1465,7 +1465,7 @@ function status(val, target) {
 function statusChip(val, target, unit, round) {
   const {cls} = status(val, target);
   const d = val - target, f = round ? fmt0 : fmt1;
-  const txt = cls === 'ok' ? 'na meta' : d < 0 ? `faltam ${f(-d)}${unit}` : `+${f(d)}${unit} acima`;
+  const txt = cls === 'ok' ? 'bateu a meta' : d < 0 ? `faltam ${f(-d)}${unit}` : `+${f(d)}${unit} acima`;
   return `<span class="chip-s ${cls}">${txt}</span>`;
 }
 // barra do dia (Gian 28/12): fundo = nada ainda, tom claro do tema = planejado, tom escuro = comido, risco = meta.
@@ -1553,7 +1553,7 @@ function mealCardHtml(date, m, forceOpen) {
     const ms = pt.k && items.length ? mealStat(mt, pt) : null;
     let chip;
     if (fr) chip = '<span class="chip-s over">livre</span>';
-    else if (!items.length) chip = `<span class="chip-s">${totN ? `0/${totN}` : nSkip ? 'pulada' : 'vazio'}</span>`;
+    else if (!items.length) chip = `<span class="chip-s">${totN ? `0/${totN}` : nSkip ? 'pulada' : 'nada ainda'}</span>`;
     else if (pending.length) chip = `<span class="chip-s">${doneN}/${totN}</span>`;
     else if (ms) { const dk = Math.round(mt.k - pt.k), kc = status(mt.k, pt.k).cls; chip = `<span class="chip-s ${ms.cls}">${ms.cls === 'ok' ? 'na meta ✓' : kc === 'ok' ? 'kcal ✓' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'}</span>`; }
     else chip = `<span class="chip-s ok">✓</span>`;
@@ -4353,7 +4353,7 @@ const mealShort = m => m.name.replace(/^.*?·\s*/, '');
 function askHtml(date, m) {
   const some = (getDay(date).meals[m.id] || []).length > 0, b = (a, t) => `<button class="linkish" data-action="${a}" data-meal="${m.id}">${t}</button>`;
   return `<div class="ask"><div class="ask-q">${esc(mealShort(m))} (${hm(mealTime(m))}): ${some ? 'terminou?' : 'já comeu?'}</div>
-    <div class="ask-b">${some ? b('ask-no', 'Já comi, não vou comer o resto') + b('ask-later', 'Ainda vou comer') : b('ask-ate', 'Já comi') + b('ask-later', 'Ainda vou comer') + b('ask-no', 'Não vou comer')}</div></div>`;
+    <div class="ask-b">${some ? b('ask-no', 'Já comi, não vou comer o resto') + b('ask-later', 'Ainda vou') : b('ask-ate', 'Já comi') + b('ask-later', 'Ainda vou') + b('ask-no', 'Hoje não')}</div></div>`;
 }
 // itens cinza de uma refeição que o sugestor pode mexer
 function pendOf(date, mid) {
@@ -4994,7 +4994,7 @@ function dietWeekHtml(t, sel = t) {
   // Gian 23/12: só a média e a meta (a meta em negrito), pequeno
   const av = m => fmt0(stats[m] / stats.n), gv = m => `<b>${fmt0(goal[m] / stats.n)}</b>`;
   const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : ['Nenhum dia completo ainda.'];
-  return `<div class="tweek">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
+  return `<div class="tweek bandeiras">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 
 /* ---------- semana de treino: previsto x feito ---------- */
@@ -5028,7 +5028,7 @@ function trainWeekHtml(t, sel = t) {
   if (mod('gym')) lines.push(w.started ? `Musculação: ${w.gymDone} / <b>${w.gymPlan}</b> treinos` : `Musculação: ${w.gymDone} ${w.gymDone === 1 ? 'treino' : 'treinos'}`);
   if (mod('cardio')) lines.push(`Aeróbico: ${w.cardioDays} / <b>${w.cardioGoal}</b> dias com ${w.need} min ou mais`);
   if (w.missed.length) lines.push(`Faltou: ${w.missed.map(x => `${esc(x.label)} (${wdShort(x.d)})`).join(', ')}`);
-  return `<div class="tweek">${cells}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
+  return `<div class="tweek bandeiras">${cells}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 // ---- grupos musculares: estímulos na semana (meta 2x, espaçados) e recuperação ----
 // nível 1 = principais, 2 = secundários, 3 = terciários; rec = dias para recuperar
@@ -5261,7 +5261,7 @@ const dayFrac = nm => Math.max(0, Math.min(1, (nm - DAY_START) / (DAY_END - DAY_
 function goalRow(label, val, should, goal, unit, key, f = fmt0, plan = null) {
   if (!goal) return '';
   const cls = val >= goal * 0.9 ? 'ok' : val >= should * 0.9 ? 'ok' : 'under';
-  const txt = val >= goal * 0.9 ? 'meta ✓' : should > 0 ? `agora deveria ${f(should)}${unit}` : 'ainda não começou';
+  const txt = val >= goal * 0.9 ? 'bateu a meta ✓' : should > 0 ? `era pra estar em ${f(should)}${unit}` : 'ainda não começou';
   return `<div class="gr ${cls}"><div class="gr-h"><span><i class="dot ${key}"></i>${label}</span><span><b>${f(val)}</b> / ${f(goal)}${unit}</span></div>
     ${dayBar(val, goal, plan)}
     <div class="gr-s">${txt}</div></div>`;
@@ -5327,7 +5327,7 @@ function renderHome() {
   const cmin = cardioOf(t), w = trainWeek(t);
   const cardioGoal = pt ? (pt.label ? w.need : 0) : w.need;
   const tt = trainTodayText(t);
-  const gymTxt = !pt ? (day.gym ? 'feito ✓' : 'sem divisão definida ainda') : !pt.label ? (day.gym ? 'descanso, mas treinou' : 'hoje é descanso') : day.gym ? `${esc(pt.label)} ✓` : `${esc(pt.label)}${pt.deload ? ' (deload)' : ''} · ainda não`;
+  const gymTxt = !pt ? (day.gym ? 'feito ✓' : 'sem divisão definida ainda') : !pt.label ? (day.gym ? 'descanso, mas treinou' : 'dia de descanso') : day.gym ? `${esc(pt.label)} ✓` : `${esc(pt.label)}${pt.deload ? ' (deload)' : ''} · ainda não`;
 
   // próxima refeição (a do horário atual, ou a primeira pendente)
   const pendingOf = m => { const its = (S.plan.meals[m.id] || []).filter(it => it.opts[0] && food(it.opts[0].f) && !skipped(day, m.id, it)); const done = day.meals[m.id] || []; return its.length ? its.some(it => !done.some(e => e.pl === it.id)) : !done.length; };
@@ -5335,19 +5335,19 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && !freeOf(day, m.id) && pendingOf(m))
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
   ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'no ritmo do dia ✓' : `agora deveria ${fmt0(shouldPlan.k)} kcal`) : '', shouldPlan.k > 0 ? shouldPlan : null)}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'tá no ritmo ✓' : `era pra estar em ${fmt0(shouldPlan.k)} kcal`) : '', shouldPlan.k > 0 ? shouldPlan : null)}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
   ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
     ${introHid('todo') ? '' : `${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
     <div class="todo">
-      ${!mod('gym') ? '' : todoRow('gym', day.gym === true, 'Musculação', day.gym === true ? esc(day.gymT || 'feito') : !pt ? '' : pt.label ? esc(pt.label) + (pt.deload ? ' · deload' : '') : 'hoje é descanso')}
+      ${!mod('gym') ? '' : todoRow('gym', day.gym === true, 'Musculação', day.gym === true ? esc(day.gymT || 'feito') : !pt ? '' : pt.label ? esc(pt.label) + (pt.deload ? ' · deload' : '') : 'dia de descanso')}
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
     </div>`}
@@ -5359,7 +5359,7 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'Marque o que comeu' : 'Próxima refeição'}</div>
+  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'O que você comeu?' : 'Próxima refeição'}</div>
   ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 

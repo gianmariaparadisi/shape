@@ -1163,3 +1163,32 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .capa-t { position: relative; }
 .home-head.capa .eyebrow { color: inherit; margin: 0; }
 .home-head.capa h1 { font-size: 62px; margin-left: -2px; }
+/* ---- brasilidade nos detalhes (28/12) ---- */
+/* últimos 7 dias: bandeirinhas num fio */
+.bandeiras { position: relative; padding: 2px 0 4px; gap: 5px; }
+.bandeiras::before { content: ''; position: absolute; left: -6px; right: -6px; top: 0; height: 12px; background: var(--accent-strong); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 1Q50 15 100 1' fill='none' stroke='%23000' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 1Q50 15 100 1' fill='none' stroke='%23000' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.bandeiras .tw { border: 0; border-radius: 0; padding: 8px 2px 17px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 11px), 0 100%); }
+.bandeiras .tw:nth-child(1), .bandeiras .tw:nth-child(7) { margin-top: 2px; margin-bottom: 6px; }
+.bandeiras .tw:nth-child(2), .bandeiras .tw:nth-child(6) { margin-top: 5px; margin-bottom: 3px; }
+.bandeiras .tw:nth-child(3), .bandeiras .tw:nth-child(4), .bandeiras .tw:nth-child(5) { margin-top: 7px; margin-bottom: 1px; }
+.bandeiras .tw.ok { background: var(--accent-soft); }
+.bandeiras .tw.today { background: var(--accent-btn); }
+.bandeiras .tw.today span, .bandeiras .tw.today sup { color: var(--on-accent); }
+.bandeiras .tw.today i { background: rgba(255,255,255,.4); }
+.bandeiras .tw.today i.on, .bandeiras .tw.today i.p { background: #fff; }
+/* refeição servida em prato esmaltado: branco, com o fio na cor do tema */
+.mc-art { background: #f3e9da; box-shadow: inset 0 0 0 2.5px var(--accent-btn), inset 0 0 0 6px #fffdf8; width: 50px; height: 50px; }
+.mc-art svg { width: 33px; height: 33px; }
+/* água: a onda do calçadão */
+.gr-w .db-t { height: 14px; background: none; box-shadow: none; }
+.gr-w .db-t::before { content: ''; position: absolute; inset: 0; background: var(--line); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'%3E%3Cpath d='M-6 7q6 -7 12 0t12 0 12 0' fill='none' stroke='%23000' stroke-width='6'/%3E%3C/svg%3E") 0 0 repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'%3E%3Cpath d='M-6 7q6 -7 12 0t12 0 12 0' fill='none' stroke='%23000' stroke-width='6'/%3E%3C/svg%3E") 0 0 repeat-x; }
+.gr-w .db-t span { border-radius: 0; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'%3E%3Cpath d='M-6 7q6 -7 12 0t12 0 12 0' fill='none' stroke='%23000' stroke-width='6'/%3E%3C/svg%3E") 0 0 repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14' viewBox='0 0 24 14'%3E%3Cpath d='M-6 7q6 -7 12 0t12 0 12 0' fill='none' stroke='%23000' stroke-width='6'/%3E%3C/svg%3E") 0 0 repeat-x; }
+/* sugestões: toldo de feira */
+.hub { position: relative; overflow: hidden; padding-top: 36px; }
+.hub::before, .hub::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 20px; background: var(--accent-btn); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='20' viewBox='0 0 44 20'%3E%3Cpath d='M0 0h22v9a11 11 0 0 1-22 0z'/%3E%3C/svg%3E") 0 0 repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='20' viewBox='0 0 44 20'%3E%3Cpath d='M0 0h22v9a11 11 0 0 1-22 0z'/%3E%3C/svg%3E") 0 0 repeat-x; }
+.hub::after { background: var(--soft-page); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='20' viewBox='0 0 44 20'%3E%3Cpath d='M22 0h22v9a11 11 0 0 1-22 0z'/%3E%3C/svg%3E") 0 0 repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='20' viewBox='0 0 44 20'%3E%3Cpath d='M22 0h22v9a11 11 0 0 1-22 0z'/%3E%3C/svg%3E") 0 0 repeat-x; }
+/* evolução: canto de ladrilho hidráulico */
+.evo-tile { position: relative; overflow: hidden; }
+.evo-tile::after { content: ''; position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: var(--soft-page); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath transform='translate%2844 0%29 rotate%280%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Cpath transform='translate%2844 0%29 rotate%2845%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Cpath transform='translate%2844 0%29 rotate%2890%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Ccircle cx='44' cy='0' r='6'/%3E%3Cpath d='M44 40A40 40 0 0 1 4 0H7A37 37 0 0 0 44 37z'/%3E%3C/svg%3E") 0 0 no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath transform='translate%2844 0%29 rotate%280%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Cpath transform='translate%2844 0%29 rotate%2845%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Cpath transform='translate%2844 0%29 rotate%2890%29' d='M0 9C-7 17-7 27 0 34 7 27 7 17 0 9z'/%3E%3Ccircle cx='44' cy='0' r='6'/%3E%3Cpath d='M44 40A40 40 0 0 1 4 0H7A37 37 0 0 0 44 37z'/%3E%3C/svg%3E") 0 0 no-repeat; }
+/* títulos soltos na página: escritos à mão, como na capa */
+.section-title { font: 400 40px/1 "Square Peg", cursive; letter-spacing: 0; -webkit-text-stroke: .4px currentColor; margin: 24px 6px 10px; }
