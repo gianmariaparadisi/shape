@@ -691,7 +691,7 @@ function guideSteps() {
   if (mod('diet')) L.push(['#view .food[data-item] .check', 'Marcar o que comeu', 'Comeu? Toque aqui ou arraste para a direita. Para a esquerda, troca ou tira. Toque no nome para mudar a quantidade.'],
     ['#view [data-action=add-food]', 'Comeu outra coisa?', 'Toque no + e busque o alimento.'],
     ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
-  if (tr) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
+  if (tr && TREINO_PROG) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
   L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
     ['#tabs [data-area=ajustes]', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
   return L.filter(([sel]) => visible(document.querySelector(sel)));
@@ -777,7 +777,7 @@ const INTRO = [
   {k: 'todo', on: () => mod('water') || mod('gym') || mod('cardio') || mod('supps'), go: () => !mod('diet') || introSt().vis, tips: [
     ['#view .goals .gr-w', 'Água', 'Bebeu? Toque no botão para somar 250 ml.'],
     ['#view .todo .td', 'Tarefas do dia', 'Toque para marcar quando fizer.'],
-    ['#tabs [data-area=treino]', 'Treino', TREINO_PROG ? 'A sua divisão da semana e os exercícios de cada dia.' : 'Marque se treinou e o aeróbico de cada dia, e veja a semana.']]},
+    ...(TREINO_PROG ? [['#tabs [data-area=treino]', 'Treino', 'A sua divisão da semana e os exercícios de cada dia.']] : [])]},
   {k: 'hub', on: () => mod('diet') && sugState(todayISO()) === 'on', can: () => hubHtml(todayISO()).includes('hub'), go: () => introFood() > (introSt().n || 0), tips: [
     ['#view .hub', 'Sugestões do dia', 'Comeu a mais ou a menos? O app mostra como fechar o dia, já em gramas.']]},
   {k: 'evo', on: () => true, go: () => introSt().at < todayISO(), tips: [
@@ -981,7 +981,8 @@ function renderWelcome() {
 const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Água', 'meta diária'], ['supps', 'Suplementos', 'tarefas do dia'],
   ['gym', 'Musculação', TREINO_PROG ? 'divisão, músculos e sugestão de treino' : 'treinou ou não, e o tipo'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
 const mod = k => (S.settings.mods || {})[k] !== false;
-const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || mod('cardio') : k === 'corpo' ? mod('body') : true;
+// sem o programador, a aba Treino sai (Gian 28/12, cartão: "Tirar também a aba Treino"): o treino e o aeróbico se marcam em Hoje
+const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? TREINO_PROG && (mod('gym') || mod('cardio')) : k === 'corpo' ? mod('body') : true;
 const isStandalone = () => !!NAT || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
 /* ---------- país (Gian 24/12: o app começa pelo Brasil; outro país, ou uma versão neutra, troca só isto) ----------
@@ -6127,7 +6128,9 @@ function renderEvo() {
   if (!all) {
     const area = {peso: 'corpo', gordura: 'corpo', medidas: 'corpo', kcal: 'alim', macros: 'alim', agua: 'alim', aerobico: 'treino', musc: 'treino'}[sel];
     const prev = cur.area; cur.area = area;
-    html += `<section class="card"><h2>Histórico <span class="sub">toque para abrir o dia</span></h2>${historyTable(start)}</section>`;
+    // sem a aba Treino não há dia de treino para abrir
+    const open = areaOn(area);
+    html += `<section class="card"><h2>Histórico ${open ? '<span class="sub">toque para abrir o dia</span>' : ''}</h2>${historyTable(start, !open)}</section>`;
     cur.area = prev;
   }
   view.innerHTML = html;
@@ -6173,7 +6176,7 @@ function renderProgress() {
   bindCharts();
 }
 
-function historyTable(start) {
+function historyTable(start, noOpen) {
   const A = cur.area;
   const test = A === 'alim' ? hasDiet : A === 'treino' ? hasTraining : hasBody;
   const rows = Object.keys(S.days).filter(d => d >= start && d <= todayISO() && test(S.days[d])).sort().reverse().slice(0, 120);
@@ -6185,7 +6188,7 @@ function historyTable(start) {
     if (A === 'alim') { const tot = dayTotal(x), pg = proteinGoal(d); cells = `<td>${fmt0(tot.k)}</td><td>${fmt0(tot.p)}</td><td>${pg ? r0(tot.p / pg.goal * 100) + '%' : '—'}</td>`; }
     else if (A === 'treino') { const cm = (x.cardio || []).reduce((s, c) => s + c.min, 0); cells = `<td>${x.gym ? (x.gymT ? esc(x.gymT) : '✓') : x.gym === false ? '–' : ''}</td><td>${cm ? cm + ' min' : ''}</td>`; }
     else cells = [...scales().map(sc => sc.f), ...bfMethods().map(m => m.f)].map(f => `<td>${x[f] != null ? fmt1(x[f]) : ''}</td>`).join('');
-    return `<tr class="click" data-action="goto-day" data-d="${d}"><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
+    return `<tr${noOpen ? '' : ` class="click" data-action="goto-day" data-d="${d}"`}><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
 const t0y = String(new Date().getFullYear());
@@ -6325,7 +6328,7 @@ function renderSettings() {
   <section class="card"><h2>Onde fica</h2><div class="small where">
     <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
     <div><span>Suplementos</span><b>Dieta › Plano</b></div>
-    ${TREINO_PROG ? '<div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>' : '<div><span>Meta de aeróbico</span><b>Ajustes › Acompanhar</b></div>'}
+    ${TREINO_PROG ? '<div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>' : '<div><span>Marcar treino e aeróbico</span><b>Hoje › Metas do dia</b></div><div><span>Meta de aeróbico</span><b>Ajustes › Acompanhar</b></div>'}
     <div><span>Balanças e métodos de % de gordura</span><b>Evolução › Medidas</b></div></div></section>`;
   else html = `<section class="card"><h2>Sua conta</h2>
     ${acctCard()}
