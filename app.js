@@ -1030,13 +1030,21 @@ function applyTheme() {
   const col = id => (TH_P.find(x => x[0] === id) || TH_P[0])[2];
   let bg, card;
   let P = col(th.p), Sc = col(th.s);
-  // Mesa posta: o fundo leva um pouco da cor da fruta
-  bg = mixC(dark ? '#141211' : '#ffffff', P, dark ? .05 : .12); card = dark ? mixC('#1f1c1b', P, .06) : '#ffffff';
+  // Mesa posta brasileira: papel cru e cacau, com um pouco da cor da fruta
+  const CACAU = '#2b1409', CRU = '#fff6e8', deep = readable(mixC(P, CACAU, .22), CRU, false, 4.5);
+  bg = dark ? mixC('#17110d', P, .05) : mixC('#f6ecdd', P, .07); card = dark ? mixC('#241b16', P, .05) : '#fffdf9';
   if (dark && th.p === 'grafite') P = '#c9ced3';
   if (dark && th.s === 'grafite') Sc = '#c9ced3';
-  const soft = mixC(card, Sc, dark ? .2 : .13), txt = dark ? '#f0f2ef' : '#141414', acc = readable(P, card, dark, 3), vars = {
+  const soft = mixC(card, Sc, dark ? .26 : .2), txt = dark ? '#f6eee4' : CACAU, acc = readable(P, card, dark, 3), vars = {
     // texto e ícone sempre brancos nos botões cheios (Gian 22/12): cor clara como a banana escurece um pouco para o branco aparecer
-    '--bg': bg, '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
+    // página tingida; dentro dos cartões, o que não se toca fica em cinza neutro (só o que se toca leva a cor)
+    '--page': bg, '--bg': mixC(card, txt, dark ? .07 : .06), '--text': txt, '--muted': mixC(txt, card, dark ? .36 : .34),
+    // paisagem do alto de Hoje: só tons da cor do tema
+    '--p-ceu': deep, '--p-sol': mixC(P, CRU, .68), '--p-m1': mixC(deep, P, .55), '--p-m2': mixC(P, CRU, .18), '--p-m3': mixC(deep, CACAU, .3), '--p-m4': mixC(deep, CACAU, .6), '--p-cru': CRU,
+    // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
+    '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
+    '--estampa': estampa(mixC(bg, dark ? '#ffffff' : P, dark ? .035 : .13)),
+    '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
     // de negrito ou de uma caixinha atrás, nunca de outra cor. Só proteína, carbo e gordura têm cor própria.
@@ -1056,10 +1064,13 @@ function applyTheme() {
   document.querySelectorAll('meta[name=theme-color]').forEach(m => m.content = bg);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
-// a fruta do tema, colorida, no alto da tela Hoje
-function homeFruit() {
-  const p = themeOf().p, f = FRUIT[LOC.icons[p] || p]; if (!f) return '';
-  return `<svg class="home-fruit" aria-hidden="true" viewBox="2 1.5 20 21">${f.body ? `<path d="${f.body}" fill="var(--accent-btn)"/>` : f.balls.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${f.r}" fill="var(--accent-btn)" stroke="var(--bg)" stroke-width=".5"/>`).join('')}${f.leaf ? `<path d="${f.leaf}" fill="var(--accent)"/>` : ''}${f.stem ? `<path d="${f.stem}" fill="none" stroke="var(--accent-strong)" stroke-width="1.4" stroke-linecap="round"/>` : ''}${f.det ? `<path d="${f.det}" fill="none" stroke="var(--card)" stroke-width="1.2" stroke-linecap="round"/>` : ''}</svg>`;
+// estampa do fundo, tom sobre tom: folha, semente e meia-lua, como papel de embrulho
+const estampa = c => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><g fill="${c}">${ESTAMPA}</g></svg>`)}")`;
+// paisagem do alto da tela Hoje: morros, coqueiros e a fruta do tema no galho
+function homeScene() {
+  const p = themeOf().p, f = FRUIT[LOC.icons[p] || p];
+  const fruit = (x, y, k, rot) => !f ? '' : `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k}) translate(-12 -4)">${f.body ? `<path d="${f.body}" fill="var(--p-m2)"/>` : f.balls.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="${f.r}" fill="var(--p-m2)" stroke="var(--p-ceu)" stroke-width=".5"/>`).join('')}${f.stem ? `<path d="${f.stem}" fill="none" stroke="var(--p-m4)" stroke-width="1.4" stroke-linecap="round"/>` : ''}${f.det ? `<path d="${f.det}" fill="none" stroke="var(--p-sol)" stroke-width="1.1" stroke-linecap="round"/>` : ''}</g>`;
+  return `<svg class="home-scene" aria-hidden="true" viewBox="0 0 366 172" preserveAspectRatio="xMaxYMax slice">${CENA}${fruit(286, 27, 1.75, 6)}${fruit(330, 36, 2, -6)}</svg>`;
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
@@ -1460,16 +1471,16 @@ function dayBar(val, target, plan) {
   const w = x => Math.max(0, Math.min(x / target * 100, 130)) / 130 * 100;
   return `<div class="db-t">${plan == null ? '' : `<span class="db-p" style="width:${w(Math.max(plan, val))}%"></span>`}<span class="db-a" style="width:${w(val)}%"></span><i style="left:${w(target)}%"></i></div>`;
 }
-// anel do dia (Mesa posta): volta inteira = meta; claro = planejado, cheio = comido, tom escuro = passou da meta
+// anel do dia (Mesa posta): volta inteira = meta; claro = planejado (o que passa da meta recomeça a volta num tom acima), cheio = comido, tom escuro = passou da meta
 function dayRing(size, w, val, target, plan, inner, color = 'var(--bar-ate)', soft = 'var(--bar-plan)') {
   const r = (size - w) / 2, L = 2 * Math.PI * r, f = x => target ? Math.max(0, Math.min(1, x / target)) : 0;
   const arc = (x, c) => x <= 0 ? '' : `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(L * x).toFixed(1)} ${L.toFixed(1)}"/>`;
-  return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft)}${arc(f(val), color)}${val > target ? arc(f(val - target), 'var(--over)') : ''}</svg><div class="ring-in">${inner}</div></div>`;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft)}${plan > target ? arc(f(plan - target), `color-mix(in srgb, ${color} 45%, ${soft})`) : ''}${arc(f(val), color)}${val > target ? arc(f(val - target), 'var(--over)') : ''}</svg><div class="ring-in">${inner}</div></div>`;
 }
 const MCOL = {p: ['var(--prot)', 'Proteína'], c: ['var(--carb)', 'Carbo'], g: ['var(--fat)', 'Gordura']};
-function ringsHtml(tot, goal, prev, sub = '') {
+function ringsHtml(tot, goal, prev, sub = '', should = null) {
   return `<div class="rings">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
-    <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong></div>`).join('')}</div></div>`;
+    <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong>${should ? `<small>agora ${fmt0(should[m])}</small>` : ''}</div>`).join('')}</div></div>`;
 }
 // desenho da refeição: o alimento principal que tiver desenho
 const ARTE_RX = [['feijao', /feijao|feijoada/], ['frango', /frango|peru\b/], ['patinho', /patinho|carne|bife|alcatra|file mignon|contrafile/], ['peixe', /peixe|tilapia|salmao|atum|sardinha|merluza/], ['ovo', /\bovos?\b|omelete/], ['arroz', /arroz/], ['macarrao', /macarrao|espaguete|lasanha/], ['queijo', /pao de queijo/], ['pao', /\bpao\b|torrada|bisnaga/], ['banana', /banana/], ['maca', /\bmaca\b/], ['mamao', /mamao/], ['laranja', /laranja|tangerina|mexerica/], ['iogurte', /iogurte|coalhada/], ['minas', /queijo|ricota|cottage/], ['aveia', /aveia|granola/], ['pera', /\bpera\b/], ['batata', /batata|mandioca|inhame/], ['castanha', /castanha|amendoim|nozes|amendoa/], ['brocolis', /brocolis|couve flor/], ['couve', /couve|espinafre/], ['alface', /alface|salada|rucula|agriao/], ['grao', /grao de bico|lentilha|ervilha/], ['cafe', /\bcafe\b|\bleite\b/]];
@@ -1626,7 +1637,7 @@ function renderDay() {
   if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
   if (showD) html += `
   <section class="card summary">
-    ${hasPlan ? `<div class="eyebrow">Total do dia</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
+    ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${statusChip(tot.k, planDay.k, ' kcal', true)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
       <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
       <div class="spacer"></div>
     </div>`}
@@ -5321,11 +5332,13 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && !freeOf(day, m.id) && pendingOf(m))
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
-  view.innerHTML = `<div class="home-head"><div><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>${homeFruit()}</div>
+  view.innerHTML = `<div class="home-head"><div><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>${homeScene()}</div>
   ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'no ritmo do dia ✓' : `agora deveria ${fmt0(shouldPlan.k)} kcal`) : '')}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
+    <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'no ritmo do dia ✓' : `agora deveria ${fmt0(shouldPlan.k)} kcal`) : '', shouldPlan.k > 0 ? shouldPlan : null)}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
   ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
