@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 140; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 142; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -6092,13 +6092,11 @@ function evoTiles(start) {
   tile('medidas', 'Medidas', ci.length ? fmt1(ci[ci.length - 1].v.cCintura) + ' cm' : '—', ci.length ? 'cintura · ' + shortDate(ci[ci.length - 1].data) : 'sem medidas', ci.map(a => ({x: a.data, y: a.v.cCintura})));
   return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias.</div>`;
 }
-/* ---------- nota geral da semana (Gian 28/12, "talvez uma nota geral? Conforme o objetivo"; protótipo) ----------
+/* ---------- nota geral da semana (Gian 28/12, "talvez uma nota geral? Conforme o objetivo"), de 0 a 100 ----------
    Olha a semana, não o dia: um dia fora pesa 1/7 na média e não derruba nada. Partes: tendência do peso no ritmo
    escolhido, calorias e proteína na média dos últimos 7 dias e treinos feitos. O peso de cada parte muda com o objetivo.
-   Perder rápido demais ou comer muito abaixo da meta nunca dá "No rumo" (as travas valem aqui também). */
+   Perder rápido demais ou comer muito abaixo da meta deixa a nota em 50 ou menos (as travas valem aqui também). */
 // tendência do peso: a mesma do gráfico da Evolução (trendOf, ao lado do lineChart)
-// modo do protótipo: 'p' = em palavras, 'n' = nota de 0 a 10 (o Gian escolhe e o outro sai)
-let notaModo = 'p';
 // o app ficou só de dieta (28/12): o treino entra pelo registro e pesa pouco
 const NOTA_W = {perder: {w: 0.35, k: 0.35, p: 0.2, t: 0.1}, manter: {w: 0.25, k: 0.4, p: 0.2, t: 0.15}, ganhar: {w: 0.25, k: 0.3, p: 0.25, t: 0.2}};
 const lin = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -6182,7 +6180,7 @@ function notaCardHtml() {
   if (!N.ok) return `<section class="card nota-card">${head}<b class="nota-big nota-wait">Ainda não dá para avaliar</b>
     <p class="nota-why">Para a nota sair: ${N.falta.join('; ') || 'registre a comida e o peso por uma semana'}.</p></section>`;
   const P = N.parts, t = N.total;
-  const word = t >= 0.8 ? 'No rumo' : t >= 0.55 ? 'Quase lá' : 'Vale ajustar', lvl = t >= 0.8 ? 'ok' : t >= 0.55 ? 'mid' : 'low';
+  const lvl = t >= 0.8 ? 'ok' : t >= 0.55 ? 'mid' : 'low';
   // porquê: o melhor e, se houver, o que puxou para baixo
   const worst = N.trava ? (P.w && P.w.fast ? 'w' : 'k') : notaFraca(N), best = [...N.ks].filter(k => k !== worst).sort((a, b) => P[b].s * NOTA_W[N.obj][b] - P[a].s * NOTA_W[N.obj][a])[0];
   const cap = s => s.replace(/^./, c => c.toUpperCase());
@@ -6191,7 +6189,8 @@ function notaCardHtml() {
   // peso fora do ritmo por causa das calorias: diz as duas coisas
   if (worst === 'w' && P.k.s < 0.8 && !why.includes(cap(P.k.txt))) why += ` ${cap(P.k.txt)}.`;
   if (!why) why = cap(P[best].txt) + '.';
-  const big = notaModo === 'n' ? `<b class="nota-big nota-num">${String(Math.round(t * 100) / 10).replace('.', ',')}<small> de 10</small></b>` : `<b class="nota-big">${word}</b>`;
+  // Gian 28/12, depois de ver em palavras e de 0 a 10: "de 0 a 100"
+  const big = `<b class="nota-big nota-num">${Math.round(t * 100)}<small> de 100</small></b>`;
   const tag = s => s == null ? '' : s >= 0.8 ? 'bom' : s >= 0.55 ? 'quase' : 'ajustar';
   const rows = ['w', 'k', 'p', 't'].filter(k => P[k]).map(k => `<div class="nota-row"><i class="nota-dot ${tag(P[k].s)}"></i><span>${P[k].n}</span><b>${P[k].v}</b>${P[k].m ? `<small>${P[k].m}</small>` : ''}</div>`).join('');
   return `<section class="card nota-card nota-${lvl}">${head}${big}
