@@ -716,6 +716,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .gp-it b { white-space: nowrap; font-weight: 650; }
 .gp-it small { color: var(--muted); width: 34px; text-align: right; }
 .gp-it .x-btn { width: 28px; height: 28px; }
+.gp-pick { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; }
+.gp-ar { font-style: normal; }
+.gp-ar::after { content: ' ▾'; font-size: 10px; color: var(--muted); }
+.gp-it.open .gp-ar::after { content: ' ▴'; }
+.gp-alts { padding: 2px 0 10px; }
+.gp-alts .chips { margin-top: 6px; }
 .gen-ask { background: var(--accent-soft); color: var(--text); border-radius: 12px; padding: 10px 12px; margin: 14px 0 10px; font-size: 14px; }
 .tg-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 6px; }
 .tg-d { border-radius: 10px; background: var(--bg); padding: 6px 2px; text-align: center; font-size: 10.5px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; min-height: 52px; }

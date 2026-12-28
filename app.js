@@ -3899,7 +3899,7 @@ const wizSig = () => { const st = S.settings, {from, ...g} = st.gen || {}; retur
 function wizPlan() {
   genFill();
   if (!wizGen || wizGen.sig !== wizSig()) {
-    const keep = sheetCtx; sheetCtx = quickCtx(); planGenBuild(); wizGen = sheetCtx; wizGen.sig = wizSig(); sheetCtx = keep;
+    const keep = sheetCtx, pk = wizGen && wizGen.pick; sheetCtx = quickCtx(); if (pk) sheetCtx.pick = pk; planGenBuild(); wizGen = sheetCtx; wizGen.sig = wizSig(); sheetCtx = keep;
   }
   return wizGen;
 }
@@ -4050,18 +4050,21 @@ function planGenBuild() {
   // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
   const prio = g.prio || 'meio';
-  const L = (list, key) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; return [...ok.slice(r), ...ok.slice(0, r)]; };
+  // a escolha da pessoa (Gian 28/12: ela decide o principal ao montar o plano) vai na frente e não gira
+  const pick = sheetCtx.pick || {}, gname = l => Object.keys(GEN).find(k => GEN[k] === l) || '';
+  const L = (list, key, pk) => { const ok = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F); const r = ok.length ? (seed * (slot++ + 1)) % ok.length : 0; if (pk && pick[pk] && ok.includes(pick[pk])) { const l = [pick[pk], ...ok.filter(n => n !== pick[pk])]; l.def = ok[r]; return l; } return [...ok.slice(r), ...ok.slice(0, r)]; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
   const pw = m => kind[m.id] === 'main' ? 1.1 : 1, psum = meals.reduce((t, m) => t + pw(m), 0);
-  for (const m of meals) {
+  meals.forEach((m, mi) => {
     const share = wt[kind[m.id]] / wsum, tg = {p: P * pw(m) / psum, c: C * wc(m) / wcsum, g: G * share};
     // itens fixos (folhas, legumes, feijão, iogurte, fruta) e variáveis (proteína, carbo, gordura).
     // As variáveis são acertadas juntas, uma de cada vez, até os três macros baterem (cada uma resolve o seu macro).
     const items = [];
-    const fix = (list0, q, key) => { const list = L(list0, key); if (list.length && q > 0) items.push({list, q, key, fixed: true}); };
-    const vary = (list0, key, min, max, keep) => { let list = L(list0, key), pv = false; if (!list.length && key === 'p' && keep) { list = L(GEN.protVeg, key); pv = true; } if (list.length) items.push({list, q: 0, key, min, max, keep, ...(pv ? {minP: min * 0.25, maxP: max * 0.25} : {})}); };
+    const pkOf = l => mi + '|' + gname(l), picked = (pk, list) => !!pick[pk] && list[0] === pick[pk];
+    const fix = (list0, q, key) => { const pk = pkOf(list0), list = L(list0, key, pk); if (list.length && q > 0) items.push({list, q, key, fixed: true, pk, picked: picked(pk, list), def: list.def}); };
+    const vary = (list0, key, min, max, keep) => { let pk = pkOf(list0), list = L(list0, key, pk), pv = false; if (!list.length && key === 'p' && keep) { pk = pkOf(GEN.protVeg); list = L(GEN.protVeg, key, pk); pv = true; } if (list.length) items.push({list, q: 0, key, min, max, keep, pk, picked: picked(pk, list), def: list.def, ...(pv ? {minP: min * 0.25, maxP: max * 0.25} : {})}); };
     const kd = kind[m.id];
     if (kd === 'main') { fix(GEN.leaf, 50, 'k'); fix(GEN.veg, 100, 'k'); fix(GEN.bean, 80, 'c'); vary(GEN.protMain, 'p', 80, 250, true); vary(GEN.carbMain, 'c', 30, 350); vary(GEN.oil, 'g', 2, 15); }
     else if (kd === 'bf') { fix(GEN.fruit, 80, 'c'); vary(GEN.protBf, 'p', 50, 150, true); vary(GEN.clara, 'p', 30, 150); vary(GEN.carbBf, 'c', 15, 100); vary(GEN.nut, 'g', 8, 30); }
@@ -4073,7 +4076,7 @@ function planGenBuild() {
       else { vary(GEN.cottage, 'p', 30, 80); vary(GEN.lean, 'p', 15, 90); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
     }
     built.push({m, tg, items});
-  }
+  });
   // mínimos quadrados em kcal (proteína pesa mais): cada item variável vai para a quantidade que mais aproxima
   // os três macros ao mesmo tempo, sem passar dos limites práticos (abaixo do mínimo, sai da refeição)
   const WM = {p: 8, c: 4, g: 9}, sumOf = (items, mm) => items.reduce((t, x) => t + F(x.list[0])[mm] * x.q / 100, 0);
@@ -4098,7 +4101,7 @@ function planGenBuild() {
     const tot = {p: 0, c: 0, g: 0}; for (const b of built) for (const mm in tot) tot[mm] += sumOf(b.items, mm);
     const short = Object.fromEntries(Object.keys(tot).map(mm => [mm, Tm[mm] - tot[mm]]));
     if (!Object.keys(short).some(mm => short[mm] > Tm[mm] * 0.03)) break;
-    for (const b of built) for (const x of b.items) if (!x.fixed && x.q >= lims(x)[1] && short[x.key] > 0 && x.list.length > 1) {
+    for (const b of built) for (const x of b.items) if (!x.fixed && !x.picked && x.q >= lims(x)[1] && short[x.key] > 0 && x.list.length > 1) {
       const dens = n => F(n)[x.key] || 0, best = [...x.list].sort((a, c) => dens(c) - dens(a))[0];
       if (dens(best) > dens(x.list[0]) * 1.1) x.list = [best, ...x.list.filter(n => n !== best)];
     }
@@ -4126,7 +4129,7 @@ function planGenBuild() {
       built.forEach((b, bi) => {
         const e0 = mErr(b), c0 = mCost(b), save = b.items.map(x => [x.list, x.q]);
         b.items.forEach((x, xi) => {
-          if (x.miDone) return;
+          if (x.miDone || x.picked) return;
           for (let j = 1; j < Math.min(depth, x.list.length); j++) {
             const l0 = save[xi][0]; x.list = [l0[j], ...l0.filter((_, i) => i !== j)];
             // item fixo (a fruta do café) troca pela mesma quantidade do macro principal, até 2,5 vezes em gramas
@@ -4146,6 +4149,29 @@ function planGenBuild() {
       if (kb) x.mi = kb;
     }
   }
+  {
+    const mErr = b => ['p', 'c', 'g'].reduce((t, mm) => t + Math.abs(sumOf(b.items, mm) - b.tg[mm]) * (mm === 'g' ? 9 : 4), 0);
+    for (const b of built) {
+      // a própria escolha do app às vezes erra a refeição em uns 20%: a tolerância acompanha o tamanho da refeição
+      const e0 = mErr(b), save = b.items.map(x => [x.list, x.q]), tol = Math.max(e0 + 40, 80, (b.tg.p * 4 + b.tg.c * 4 + b.tg.g * 9) * 0.25);
+      b.items.forEach((x, xi) => {
+        x.alts = [];
+        if (!(x.q > 0)) return;
+        const l0 = save[xi][0];
+        for (let j = 1; j < Math.min(7, l0.length); j++) {
+          x.list = [l0[j], ...l0.filter((_, i) => i !== j)];
+          if (x.fixed && x.key !== 'k') { const d0 = F(l0[0])[x.key] || 0, d1 = F(l0[j])[x.key] || 0; if (d0 && d1) x.q = Math.min(save[xi][1] * 2.5, save[xi][1] * d0 / d1); }
+          opt(b);
+          // fecha a meta: erro da refeição perto do atual, ou pequeno de todo jeito (assim dá para voltar à anterior)
+          if (x.q > 0 && mErr(b) <= tol) x.alts.push(l0[j]);
+          b.items.forEach((y, yi) => { y.list = save[yi][0]; y.q = save[yi][1]; });
+        }
+        // o que o app tinha posto antes da escolha fica sempre entre as opções, para dar para voltar
+        if (x.picked && x.def && x.def !== l0[0] && !x.alts.includes(x.def)) x.alts.unshift(x.def);
+      });
+    }
+  }
+  const choices = {};
   for (const {m, items} of built) {
     for (const x of items) x.q = rq(x.q);
     for (let i = items.length - 1; i >= 0; i--) if (!(items[i].q > 0)) items.splice(i, 1);
@@ -4153,10 +4179,12 @@ function planGenBuild() {
     out[m.id] = items.map((x, i) => {
       const f0 = F(x.list[0]), key = x.key, v0 = f0[key] * x.q;
       // só o principal (Gian 22/12): as trocas são calculadas na hora, no dia a dia, as parecidas primeiro
+      if (x.alts && x.alts.length) choices[`${m.id}-g${i}`] = {pk: x.pk, alts: x.alts, picked: x.picked};
       return {id: `${m.id}-g${i}`, opts: [{f: f0.id, q: x.q}], ...(x.mi ? {mi: x.mi} : {})};
     });
   }
-  sheetCtx.draft = {id: 'p' + uid(), from, name: 'Gerado em ' + shortDate(todayISO()), u: now(), meals: out, mealsCfg: meals, gen: {k, p: P, c: C, g: G, tdee: Math.round(tdee), prio}};
+  // choices fica só no rascunho (planGenUse tira): o plano guarda só o principal
+  sheetCtx.draft = {id: 'p' + uid(), from, name: 'Gerado em ' + shortDate(todayISO()), u: now(), meals: out, mealsCfg: meals, gen: {k, p: P, c: C, g: G, tdee: Math.round(tdee), prio}, choices};
 }
 // rascunho: a pessoa vê tudo e confirma (ou ajusta e gera de novo) antes de salvar
 const GEN_NOTE = 'Este plano é uma sugestão calculada por regras automáticas, com o que você informou. Nenhum nutricionista ou médico avaliou o seu caso. Ele não trata doenças e não substitui consulta. Se você tem alguma condição de saúde, fale com um profissional antes de mudar a alimentação.';
@@ -4176,8 +4204,11 @@ function genPreviewHtml(v, first) {
       return t && pricesOn() ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
     ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta: as porções já estão no limite do que cabe num prato. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     ${(() => { const t = microLine(v); return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}</div>` : ''; })()}
-    <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque no × de um alimento que você não come: ele sai e o plano é refeito. Cada item vem com trocas equivalentes.</div>
-    ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); return f ? `<div class="gp-it"><span>${esc(f.n)}${it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : ''}</span><b>${fmt0(it.opts[0].q)} g</b>${it.opts.length > 1 ? `<small>⇆ ${it.opts.length - 1}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>` : ''; }).join('')}</div>`).join('')}
+    <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque num alimento para escolher outro do mesmo grupo: as quantidades se refazem para fechar a meta. No ×, sai o que você não come.</div>
+    ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
+      const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
+      return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small>⇆ ${ch.alts.length}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
+        ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}, fechando a meta do mesmo jeito:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
     <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
     <button class="btn primary wide" data-action="plan-gen-use">Sim, usar este plano</button>
@@ -4188,8 +4219,10 @@ function genPreviewHtml(v, first) {
       <button class="btn soft sm" data-action="plan-gen-avoid">Restrições</button>
     </div>`;
 }
+const genFood = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
 function planGenUse() {
   const v = sheetCtx.draft; if (!v) return;
+  delete v.choices; delete v.openIt;
   (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id;
   if (wizOn()) { wizGen = null; S.settings.wiz++; save(); closeSheet(true); render(); scrollTo(0, 0); toast('Plano salvo'); return; }
   save(); closeSheet(); render();
@@ -7325,6 +7358,9 @@ document.addEventListener('click', ev => {
     case 'plan-gen-next': planGenNext(); break;
     case 'plan-gen-times': planGenNext(true); break;
     case 'plan-gen-again': sheetCtx.seed = (sheetCtx.seed || 0) + 1; planGenBuild(); planGenPreview(); break;
+    // escolher o principal (Gian 28/12): abre as opções do item; escolher refaz o plano com ela e as quantidades certas
+    case 'plan-gen-pick': { const v = sheetCtx.draft; v.openIt = v.openIt === el.dataset.it ? null : el.dataset.it; planGenPreview(); break; }
+    case 'plan-gen-alt': (sheetCtx.pick ||= {})[el.dataset.pk] = el.dataset.n; planGenBuild(); planGenPreview(); break;
     case 'plan-gen-no': setAvoid(el.dataset.f, 'd'); planGenBuild(); planGenPreview(); toast(`${food(el.dataset.f)?.n}: anotado que você não come`); break;
     case 'plan-gen-avoid': { const keep = {...sheetCtx}; avoidPicker('prev'); sheetCtx.keep = keep; break; }
     case 'plan-gen-use': planGenUse(); break;
