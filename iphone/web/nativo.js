@@ -20,7 +20,6 @@
   window.ShapeNativo = {
     guardar: texto => P.guardar({texto}),
     apagar: () => P.apagar(),
-    compartilhar: (nome, texto) => P.compartilhar({nome, texto}),
     barra: escura => { P.barra({escura}).catch(() => {}); },
     // {token, nonce?, codigo?, nome?}
     entrar: (com, cliente) => login(com === 'apple' ? P.entrarApple() : P.entrarGoogle({cliente})),

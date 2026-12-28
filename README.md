@@ -5,9 +5,10 @@ assistente que sugere ajustes, água, musculação e aeróbico, peso por balanç
 Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem dependências.
 
 - Link: https://gianmariaparadisi.github.io/shape/
-- Os dados ficam só no aparelho (localStorage). Backup em **Ajustes › Exportar dados**.
+- Só se usa com conta (Google ou e-mail e senha). Os dados ficam no aparelho (localStorage) e na conta (Firebase), que
+  sincroniza sozinha. Quem usava sem conta entra uma vez e o que está no aparelho sobe para ela.
 - No iPhone: abrir no Safari › Compartilhar › Adicionar à Tela de Início. O app da tela de início
-  não divide os dados com o Safari: para passar os dados, exporte de um e importe no outro.
+  não divide os dados com o Safari: entre com a mesma conta nos dois.
 - Bases de alimentos: `taco.js` (TACO 4ª ed., NEPA/Unicamp), `ibge.js` (IBGE POF 2008-2009),
   `foods.js` e `lanches.js` (porções de lanches e refeições prontas).
 - `sw.js` deixa o app abrir sem internet (busca a versão nova sempre que há rede). A cada versão,
