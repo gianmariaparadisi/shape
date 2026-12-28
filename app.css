@@ -279,6 +279,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px; }
 .chart .grid line { stroke: var(--line); stroke-width: 1; }
 .chart .axis text { fill: var(--muted); font-size: 11px; }
 .chart .lbl { fill: var(--text); font-size: 12px; font-weight: 600; }
+.chart .ref path { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 5 5; }
 .chart .ref line { stroke: var(--muted); stroke-dasharray: 4 4; }
 .chart .ref text { fill: var(--muted); font-size: 11px; }
 .tip {
@@ -397,10 +398,10 @@ table.hist tr.click { cursor: pointer; }
 .kpis { display: flex; gap: 18px; margin-bottom: 6px; }
 .kpis b { font-size: 22px; display: block; }
 .kpis span { font-size: 12px; color: var(--muted); }
-.chart rect.kb { fill: var(--accent-btn); cursor: pointer; }
-.chart rect.kb.over { fill: var(--over); }
-.chart rect.kb.under { fill: var(--series-3); }
-.chart line.avg { stroke: var(--text); stroke-width: 2; }
+.chart .kb { fill: var(--accent-btn); cursor: pointer; }
+.chart .kb.over { fill: var(--over); }
+.chart .kb.under { fill: var(--series-3); }
+.chart .avg { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; }
 .chart .lbl { font-size: 10.5px; fill: var(--muted); }
 .chart .axis-t { font-size: 11px; fill: var(--muted); }
 .legend i.lg-avg { background: var(--text); }
@@ -1180,8 +1181,8 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .bandeiras { position: relative; padding: 10px 0 8px; gap: 5px; }
 .bandeiras::before, .bandeiras::after { content: ''; position: absolute; z-index: 1; left: -18px; right: -18px; top: 0; height: 26px; pointer-events: none; }
 .bandeiras::before { background: var(--card); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0V10Q50 30 100 10V0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0 0V10Q50 30 100 10V0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.bandeiras::after { background: var(--accent-strong); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0 10Q50 30 100 10' fill='none' stroke='%23000' stroke-width='1.8' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0 10Q50 30 100 10' fill='none' stroke='%23000' stroke-width='1.8' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.bandeiras .tw { min-width: 0; box-sizing: border-box; border: 0; border-radius: 0; padding: 18px 2px 17px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 11px), 0 100%); }
+.bandeiras::after { background: var(--accent-strong); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0.0 8.91L1.7 9.67L3.3 10.35L5.0 10.95L6.7 11.49L8.3 12.04L10.0 12.63L11.7 13.24L13.3 13.81L15.0 14.27L16.7 14.61L18.3 14.87L20.0 15.17L21.7 15.57L23.3 16.09L25.0 16.66L26.7 17.14L28.3 17.46L30.0 17.57L31.7 17.56L33.3 17.54L35.0 17.61L36.7 17.80L38.3 18.06L40.0 18.30L41.7 18.48L43.3 18.59L45.0 18.67L46.7 18.79L48.3 18.97L50.0 19.16L51.7 19.32L53.3 19.38L55.0 19.34L56.7 19.22L58.3 19.08L60.0 18.91L61.7 18.70L63.3 18.39L65.0 17.95L66.7 17.43L68.3 16.93L70.0 16.54L71.7 16.33L73.3 16.26L75.0 16.24L76.7 16.14L78.3 15.89L80.0 15.50L81.7 15.06L83.3 14.65L85.0 14.31L86.7 14.01L88.3 13.64L90.0 13.13L91.7 12.45L93.3 11.63L95.0 10.78L96.7 9.98L98.3 9.26L100.0 8.61L100.0 11.07L98.3 11.45L96.7 11.84L95.0 12.32L93.3 12.96L91.7 13.71L90.0 14.49L88.3 15.20L86.7 15.79L85.0 16.28L83.3 16.73L81.7 17.17L80.0 17.60L78.3 18.00L76.7 18.33L75.0 18.59L73.3 18.84L71.7 19.11L70.0 19.45L68.3 19.83L66.7 20.16L65.0 20.39L63.3 20.49L61.7 20.50L60.0 20.52L58.3 20.62L56.7 20.81L55.0 21.02L53.3 21.14L51.7 21.10L50.0 20.90L48.3 20.64L46.7 20.43L45.0 20.37L43.3 20.46L41.7 20.64L40.0 20.78L38.3 20.82L36.7 20.73L35.0 20.56L33.3 20.35L31.7 20.14L30.0 19.90L28.3 19.58L26.7 19.16L25.0 18.65L23.3 18.09L21.7 17.56L20.0 17.08L18.3 16.64L16.7 16.17L15.0 15.66L13.3 15.12L11.7 14.62L10.0 14.22L8.3 13.95L6.7 13.74L5.0 13.48L3.3 13.05L1.7 12.40L0.0 11.56z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 26' preserveAspectRatio='none'%3E%3Cpath d='M0.0 8.91L1.7 9.67L3.3 10.35L5.0 10.95L6.7 11.49L8.3 12.04L10.0 12.63L11.7 13.24L13.3 13.81L15.0 14.27L16.7 14.61L18.3 14.87L20.0 15.17L21.7 15.57L23.3 16.09L25.0 16.66L26.7 17.14L28.3 17.46L30.0 17.57L31.7 17.56L33.3 17.54L35.0 17.61L36.7 17.80L38.3 18.06L40.0 18.30L41.7 18.48L43.3 18.59L45.0 18.67L46.7 18.79L48.3 18.97L50.0 19.16L51.7 19.32L53.3 19.38L55.0 19.34L56.7 19.22L58.3 19.08L60.0 18.91L61.7 18.70L63.3 18.39L65.0 17.95L66.7 17.43L68.3 16.93L70.0 16.54L71.7 16.33L73.3 16.26L75.0 16.24L76.7 16.14L78.3 15.89L80.0 15.50L81.7 15.06L83.3 14.65L85.0 14.31L86.7 14.01L88.3 13.64L90.0 13.13L91.7 12.45L93.3 11.63L95.0 10.78L96.7 9.98L98.3 9.26L100.0 8.61L100.0 11.07L98.3 11.45L96.7 11.84L95.0 12.32L93.3 12.96L91.7 13.71L90.0 14.49L88.3 15.20L86.7 15.79L85.0 16.28L83.3 16.73L81.7 17.17L80.0 17.60L78.3 18.00L76.7 18.33L75.0 18.59L73.3 18.84L71.7 19.11L70.0 19.45L68.3 19.83L66.7 20.16L65.0 20.39L63.3 20.49L61.7 20.50L60.0 20.52L58.3 20.62L56.7 20.81L55.0 21.02L53.3 21.14L51.7 21.10L50.0 20.90L48.3 20.64L46.7 20.43L45.0 20.37L43.3 20.46L41.7 20.64L40.0 20.78L38.3 20.82L36.7 20.73L35.0 20.56L33.3 20.35L31.7 20.14L30.0 19.90L28.3 19.58L26.7 19.16L25.0 18.65L23.3 18.09L21.7 17.56L20.0 17.08L18.3 16.64L16.7 16.17L15.0 15.66L13.3 15.12L11.7 14.62L10.0 14.22L8.3 13.95L6.7 13.74L5.0 13.48L3.3 13.05L1.7 12.40L0.0 11.56z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.bandeiras .tw { min-width: 0; box-sizing: border-box; border: 0; border-radius: 0; padding: 18px 2px 17px; }
 .bandeiras .tw:nth-child(1), .bandeiras .tw:nth-child(7) { transform: translateY(-4px); }
 .bandeiras .tw:nth-child(2), .bandeiras .tw:nth-child(6) { transform: translateY(-1px); }
 .bandeiras .tw:nth-child(3), .bandeiras .tw:nth-child(5) { transform: translateY(1px); }
@@ -1241,14 +1242,38 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .capa > img { position: absolute; top: 0; left: 0; width: 50%; height: 100%; object-fit: cover; object-position: left center; pointer-events: none; }
 .capa > img + img { left: auto; right: 0; object-position: right center; }
 .th-f img { width: 62px; height: 62px; }
+/* ---- feito à mão (28/12) ---- */
+/* bandeirinhas recortadas e pintadas: quatro recortes que se alternam e a textura do pincel por cima da cor */
+.tweek.bandeiras .tw { background-image: url(arte/pincel.webp); background-size: 180px 180px; }
+.bandeiras .tw:nth-child(4n+1) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.0 0L97.8 0Q98.8 7.8 98.8 19.4Q96.7 28.6 97.9 37.8Q97.6 47.4 97.6 57.1Q97.1 65.5 98.7 73.8Q97.5 84.4 98.0 95.0Q72.8 91.7 47.8 86.0Q27.0 92.2 2.5 95.6Q2.8 84.8 3.2 74.0Q4.4 64.5 2.2 55.0Q0.8 45.5 1.8 36.0Q3.1 26.5 1.4 17.0Q0.7 8.5 1.0 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.0 0L97.8 0Q98.8 7.8 98.8 19.4Q96.7 28.6 97.9 37.8Q97.6 47.4 97.6 57.1Q97.1 65.5 98.7 73.8Q97.5 84.4 98.0 95.0Q72.8 91.7 47.8 86.0Q27.0 92.2 2.5 95.6Q2.8 84.8 3.2 74.0Q4.4 64.5 2.2 55.0Q0.8 45.5 1.8 36.0Q3.1 26.5 1.4 17.0Q0.7 8.5 1.0 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: 0 0; }
+.bandeiras .tw:nth-child(4n+2) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.2 0L98.7 0Q97.7 7.4 97.0 16.1Q97.1 28.5 96.3 41.0Q97.0 51.5 99.3 62.0Q100.2 67.6 97.8 73.2Q99.5 85.4 98.4 97.6Q71.5 93.3 47.3 86.6Q23.7 93.8 1.9 98.3Q3.0 86.1 1.5 74.0Q0.2 64.5 0.6 55.0Q3.7 45.5 3.5 36.0Q3.3 26.5 3.0 17.0Q2.8 8.5 1.2 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.2 0L98.7 0Q97.7 7.4 97.0 16.1Q97.1 28.5 96.3 41.0Q97.0 51.5 99.3 62.0Q100.2 67.6 97.8 73.2Q99.5 85.4 98.4 97.6Q71.5 93.3 47.3 86.6Q23.7 93.8 1.9 98.3Q3.0 86.1 1.5 74.0Q0.2 64.5 0.6 55.0Q3.7 45.5 3.5 36.0Q3.3 26.5 3.0 17.0Q2.8 8.5 1.2 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: -70px -30px; }
+.bandeiras .tw:nth-child(4n+3) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2.9 0L98.4 0Q99.0 8.2 99.0 19.4Q97.5 29.4 97.0 39.5Q97.7 49.0 99.3 58.5Q99.6 69.4 98.2 80.4Q97.9 88.9 97.2 97.4Q73.6 93.6 54.0 87.4Q29.7 94.2 3.8 98.1Q4.7 86.1 2.8 74.0Q3.2 64.5 1.4 55.0Q2.9 45.5 1.5 36.0Q2.9 26.5 1.3 17.0Q2.2 8.5 2.9 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2.9 0L98.4 0Q99.0 8.2 99.0 19.4Q97.5 29.4 97.0 39.5Q97.7 49.0 99.3 58.5Q99.6 69.4 98.2 80.4Q97.9 88.9 97.2 97.4Q73.6 93.6 54.0 87.4Q29.7 94.2 3.8 98.1Q4.7 86.1 2.8 74.0Q3.2 64.5 1.4 55.0Q2.9 45.5 1.5 36.0Q2.9 26.5 1.3 17.0Q2.2 8.5 2.9 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: -30px -95px; }
+.bandeiras .tw:nth-child(4n+4) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M3.1 0L99.2 0Q99.5 11.2 97.9 21.0Q97.8 30.6 96.6 40.3Q99.1 48.7 98.4 57.2Q97.2 66.7 97.0 76.3Q95.0 85.7 96.3 95.2Q72.2 92.4 48.1 87.1Q24.8 93.9 1.9 97.8Q0.6 85.9 1.6 74.0Q2.3 64.5 1.7 55.0Q0.8 45.5 0.9 36.0Q0.4 26.5 1.8 17.0Q1.8 8.5 3.1 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M3.1 0L99.2 0Q99.5 11.2 97.9 21.0Q97.8 30.6 96.6 40.3Q99.1 48.7 98.4 57.2Q97.2 66.7 97.0 76.3Q95.0 85.7 96.3 95.2Q72.2 92.4 48.1 87.1Q24.8 93.9 1.9 97.8Q0.6 85.9 1.6 74.0Q2.3 64.5 1.7 55.0Q0.8 45.5 0.9 36.0Q0.4 26.5 1.8 17.0Q1.8 8.5 3.1 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: -120px -60px; }
+.cerda { fill: none; stroke: var(--card); opacity: .28; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 9 6 21 11 4 8 14 5; }
+.meta { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 4 5; opacity: .6; }
+/* desenho de cada alimento: recorte da folha única, na mesma medida em qualquer lista */
+.fa { display: block; flex: none; width: 32px; height: 32px; background: url(arte/comidas.webp) 0 0 / 1200% auto no-repeat; }
+.mc .food, .mc .food:not(.done) { gap: 8px; padding-left: 9px; }
+.mc .food:not(.done) .food-main { row-gap: 2px; }
+.mc .food:not(.done) .subs-t { margin-left: 0; padding: 2px 5px; }
+.mc .food .x-btn { width: 26px; }
+.food .fa { cursor: pointer; }
+.opt .top-l .fa { width: 28px; height: 28px; margin: -2px 0; }
+.search-list li.fam-v .fa { width: 26px; height: 26px; }
+.dp-r.buy .fa { margin-top: -2px; }
+.dp-r.buy.done .fa { opacity: .5; }
+.mc-art .fa { width: 36px; height: 36px; }
+.opt .top-l:has(> .fa) + .delta { margin-left: 36px; }
+@media (max-width: 350px) { .plan-opt .fa { width: 24px; height: 24px; } }
+:root[data-mode=dark] .tweek.bandeiras .tw { background-blend-mode: soft-light; }
 .mc-art img { width: 35px; height: 35px; }
 /* descrever a refeição: conferência com a quantidade de cada alimento */
-.md-r { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.md-r { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .sheet h2 + .md-r { border-top: 0; }
-.md-r > :nth-child(n+3) { grid-column: 1 / -1; }
+.md-r > :nth-child(n+4) { grid-column: 2 / -1; }
 .md-alt { min-width: 0; width: 100%; padding: 8px 10px; font-weight: 600; text-overflow: ellipsis; }
 .md-q { display: flex; align-items: center; gap: 8px; }
 .md-q .input { width: 84px; flex: none; padding: 8px 10px; text-align: right; }
-.md-r.need .md-q .input, .md-r.need .md-alt:first-child:last-of-type:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.md-r.need .md-q .input, .md-r.need .md-alt:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .md-r .unit-btns { margin-top: 0; }
 .md-tot { margin-top: 10px; }
