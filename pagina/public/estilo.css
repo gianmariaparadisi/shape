@@ -45,15 +45,17 @@ p { margin: 0; text-wrap: pretty; }
 .cartao p { margin: 14px auto 0; font-size: 18px; max-width: 36ch; }
 .cartao .diz, .cartao .fone { position: relative; z-index: 1; }
 .cartao .fone { flex: none; width: min(300px, 78%); }
-.banana { --f: #f0d37e; } .limao { --f: #b9d692; } .pitanga { --f: #ea958f; } .jabuticaba { --f: #a1a5d5; } .acai { --f: #ba97c3; }
+.banana { --f: #f0d37e; } .limao { --f: #b9d692; } .pitanga { --f: #ea958f; } .acai { --f: #ba97c3; }
 .a-esq, .a-dir { width: 58%; bottom: -14px; }
 .a-esq { left: -12px; }
 .a-dir { right: -12px; transform: scaleX(-1); }
-.a-kettle { width: 24%; right: 3%; bottom: 14px; }
 .a-hibisco { width: 32%; left: -3%; bottom: -14px; }
 .inteiro { grid-column: 1 / -1; height: 540px; flex-direction: row; justify-content: space-between; align-items: center; text-align: left; padding: 0 64px; gap: 56px; }
 .inteiro h2 { font-size: clamp(32px, 4.2vw, 54px); max-width: 11ch; }
 .inteiro p { margin-inline: 0; }
+.acai.inteiro .fone { align-self: flex-start; margin: 48px 7% 0 0; }
+.acai .a-dir { width: min(46%, 520px); }
+.acai .a-hibisco { left: auto; right: calc(5% + 320px); width: min(22%, 220px); }
 
 /* o que salta para fora do celular */
 .salta { position: absolute; left: -11%; width: 122%; background: #fffdf8; color: var(--cacau); border: 0; border-radius: 24px; box-shadow: 0 14px 34px rgb(43 20 9 / .2); text-align: left; font: inherit; }
@@ -171,6 +173,10 @@ details > :not(summary) { padding-bottom: 18px; }
   .cartao { height: 580px; padding-top: 32px; }
   .inteiro { flex-direction: column; align-items: center; text-align: center; height: auto; padding: 32px 24px 28px; }
   .inteiro h2 { max-width: none; }
+  .acai.inteiro { height: 580px; }
+  .acai.inteiro .fone { align-self: center; margin: 0; }
+  .acai .a-dir { width: 58%; }
+  .acai .a-hibisco { left: -3%; right: auto; width: 32%; }
   .inteiro p { margin-inline: auto; }
   .semana { width: 100%; }
   .varal { gap: 5px; } .varal::before { left: -24px; right: -24px; } .bd { font-size: 14px; }
@@ -210,7 +216,7 @@ details > :not(summary) { padding-bottom: 18px; }
   .js .cartao .fone { transition: translate .9s cubic-bezier(.2, .9, .3, 1.1); }
   .js .cartao .salta { transition: opacity .3s .45s, scale .6s .45s cubic-bezier(.3, 1.8, .5, 1); }
   .js .cartao:not(.visto) .arte { opacity: 0; translate: 0 90px; } .js .cartao:not(.visto) .fone { translate: 0 110px; } .js .cartao:not(.visto) .salta { opacity: 0; scale: .7; }
-  .a-kettle { transform-origin: 50% 100%; animation: pendulo 2.6s ease-in-out infinite alternate; } .a-hibisco { animation: flor 9s ease-in-out infinite alternate; }
+  .a-hibisco { animation: flor 9s ease-in-out infinite alternate; }
   .bd { animation: vento 3.2s ease-in-out infinite alternate; } .bd:nth-child(2n) { animation-duration: 2.7s; animation-delay: -1s; } .bd:nth-child(3n) { animation-duration: 3.8s; animation-delay: -2s; }
   .js .fatos > div { transition: opacity .6s, translate .6s; } .js .fatos > div:nth-child(2) { transition-delay: .12s; } .js .fatos > div:nth-child(3) { transition-delay: .24s; }
   .js .fatos:not(.visto) > div { opacity: 0; translate: 0 28px; }
