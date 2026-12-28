@@ -408,10 +408,7 @@ table.hist tr.click { cursor: pointer; }
 .legend i.lg-ok, .legend i.lg-over, .legend i.lg-under { width: 10px; height: 10px; border-radius: 3px; }
 .legend i.lg-ok { background: var(--accent-btn); } .legend i.lg-over { background: var(--over); } .legend i.lg-under { background: var(--series-3); }
 .stat.over b { color: var(--warn); }
-.free-row { padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
-.free-row:first-of-type { border-top: 0; }
 .pend { color: var(--warn); font-weight: 700; }
-.free-card .food-q { white-space: normal; }
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 table.assess tr.grp td { text-align: left; font-weight: 700; color: var(--accent-strong); padding-top: 14px; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
 table.assess td:first-child { white-space: normal; }
