@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 140; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 142; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -498,9 +498,15 @@ function offsetsHtml() {
 // meta de proteína = proteína do plano do nutricionista
 const proteinGoal = () => { const p = S.settings.meals.reduce((t, m) => t + planMealTotal(m.id).p, 0); return p ? {goal: p} : null; };
 
+// programador de treino escondido (Gian 28/12: "vai ser um app só de dieta mesmo", "Por ora", "Apenas esconda essa
+// parte de treino", "Nao apague"). Com false somem a divisão da semana, o previsto do dia, os exercícios, os músculos,
+// a sugestão de treino, o gerador e o deload, para todo mundo. Fica o registro: treinou ou não, o tipo, o aeróbico e o
+// que vem do app Saúde, que seguem na semana, em Hoje e na Evolução. Código e dados (split, tplan, tgen, deloads) ficam
+// guardados: true traz tudo de volta como estava
+const TREINO_PROG = false;
 function plannedTraining(date) {
   const st = S.settings;
-  if (!st.splitStart || date < st.splitStart) return null;
+  if (!TREINO_PROG || !st.splitStart || date < st.splitStart) return null;
   const label = st.split[parseISO(date).getDay()] || '';
   const deload = (st.deloads || []).some(d => date >= d && daysBetween(d, date) < 7);
   return {label, deload};
@@ -628,7 +634,7 @@ function deltaText(ref, cand) {
 const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
   alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
-  treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário'], ['plano', 'Plano']]},
+  treino: {label: 'Treino', icon: '↯', subs: TREINO_PROG ? [['dia', 'Diário'], ['plano', 'Plano']] : [['dia', 'Diário']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
   ajustes: {label: 'Ajustes', icon: '⚙', subs: [['aparencia', 'Aparência'], ['acomp', 'Acompanhar'], ['ajuda', 'Ajuda'], ['dados', 'Dados']]},
@@ -638,11 +644,19 @@ const tabOf = a => a === 'corpo' ? 'evo' : a;
 const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : [])];
 function tabBar() {
   const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
+  const show = k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>';
+  // sem a aba Treino (Gian 28/12: "deixar tipo, só 3 menus"): Dieta, Hoje no meio e Evolução; os Ajustes ficam na
+  // engrenagem do alto (gearBtn)
+  if (!TREINO_PROG) return [areaOn('alim') ? 'alim' : null, 'hoje', 'evo'].map(show).join('');
   const left = ['alim', 'treino'].filter(areaOn);
   while (left.length < 2) left.unshift(null);
   return [...left, 'hoje', 'evo', 'ajustes'].map(k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>').join('');
 }
-let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
+// depois de um tempo sem usar, o app abre em Hoje, no dia de hoje (Gian 28/12: "quando você não tiver utilizado ele,
+// volta sempre no hoje, no dia"). 10 minutos foi escolha minha. diario-visto = quando o app saiu da tela
+const IDLE_MS = 10 * 60e3;
+const idleBack = () => Date.now() - (+localStorage.getItem('diario-visto') || 0) > IDLE_MS;
+let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
 const view = $('#view');
@@ -685,9 +699,9 @@ function guideSteps() {
   if (mod('diet')) L.push(['#view .food[data-item] .check', 'Marcar o que comeu', 'Comeu? Toque aqui ou arraste para a direita. Para a esquerda, troca ou tira. Toque no nome para mudar a quantidade.'],
     ['#view [data-action=add-food]', 'Comeu outra coisa?', 'Toque no + e busque o alimento.'],
     ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
-  if (tr) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
+  if (tr && TREINO_PROG) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
   L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
-    ['#tabs [data-area=ajustes]', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
+    [TREINO_PROG ? '#tabs [data-area=ajustes]' : '.gear', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
   return L.filter(([sel]) => visible(document.querySelector(sel)));
 }
 let guideL = [];
@@ -771,7 +785,7 @@ const INTRO = [
   {k: 'todo', on: () => mod('water') || mod('gym') || mod('cardio') || mod('supps'), go: () => !mod('diet') || introSt().vis, tips: [
     ['#view .goals .gr-w', 'Água', 'Bebeu? Toque no botão para somar 250 ml.'],
     ['#view .todo .td', 'Tarefas do dia', 'Toque para marcar quando fizer.'],
-    ['#tabs [data-area=treino]', 'Treino', 'A sua divisão da semana e os exercícios de cada dia.']]},
+    ...(TREINO_PROG ? [['#tabs [data-area=treino]', 'Treino', 'A sua divisão da semana e os exercícios de cada dia.']] : [])]},
   {k: 'hub', on: () => mod('diet') && sugState(todayISO()) === 'on', can: () => hubHtml(todayISO()).includes('hub'), go: () => introFood() > (introSt().n || 0), tips: [
     ['#view .hub', 'Sugestões do dia', 'Comeu a mais ou a menos? O app mostra como fechar o dia, já em gramas.']]},
   {k: 'evo', on: () => true, go: () => introSt().at < todayISO(), tips: [
@@ -973,9 +987,10 @@ function renderWelcome() {
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
 const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Água', 'meta diária'], ['supps', 'Suplementos', 'tarefas do dia'],
-  ['gym', 'Musculação', 'divisão, músculos e sugestão de treino'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
+  ['gym', 'Musculação', TREINO_PROG ? 'divisão, músculos e sugestão de treino' : 'treinou ou não, e o tipo'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
 const mod = k => (S.settings.mods || {})[k] !== false;
-const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? mod('gym') || mod('cardio') : k === 'corpo' ? mod('body') : true;
+// sem o programador, a aba Treino sai (Gian 28/12, cartão: "Tirar também a aba Treino"): o treino e o aeróbico se marcam em Hoje
+const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? TREINO_PROG && (mod('gym') || mod('cardio')) : k === 'corpo' ? mod('body') : true;
 const isStandalone = () => !!NAT || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 
 /* ---------- país (Gian 24/12: o app começa pelo Brasil; outro país, ou uma versão neutra, troca só isto) ----------
@@ -1072,6 +1087,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes']};
+// Ajustes sem aba embaixo: engrenagem no canto da capa de Hoje (nas outras capas ela cobria os desenhos)
+const gearBtn = () => TREINO_PROG ? '' : `<button class="gear" data-action="go" data-area="ajustes" data-sub="aparencia" aria-label="Ajustes">${icon('ajustes')}</button>`;
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
   return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
@@ -1083,18 +1100,14 @@ function themeCard() {
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => { const on = pre && pre[0] === n; return `<button class="th-f ${on ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-pressed="${!!on}">${fruitSvg(p)}<span>${n}</span></button>`; }).join('')}</div></section>`;
 }
-// ícones das abas (traço simples, mesma espessura)
+// ícones das abas: pintados, numa tira só (arte/abas.webp, na ordem de ABAS). Os outros são de traço
+const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
-  hoje: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
-  alim: '<path d="M7 3.5v17M4.5 3.5V8a2.5 2.5 0 0 0 5 0V3.5M17.5 20.5v-17c-2.3 1.3-3.5 3.8-3.5 6.8v3.7h3.5"/>',
-  treino: '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
-  evo: '<path d="M4 19.5h16M5 15.5l4.5-4.5 3.5 3.5L19 8.5M15 8.5h4v4"/>',
-  ajustes: '<path d="M4 7h9M17 7h3M15 5v4M4 12h3M11 12h9M9 10v4M4 17h11M19 17h1M17 15v4"/>',
   barcode: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7.5 8v8M10 8v8M13 8v8M16.5 8v8M11.5 8v8"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
-const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="background-position:${ABAS.indexOf(k) * 25}% 0"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 // <details> que continuam abertos quando a tela redesenha
 const keepOpen = new Set();
 
@@ -1254,7 +1267,7 @@ function wizSteps() {
   // (28/12) equilibrar, preços, água e suplementos saíram daqui: a água sai do peso e o resto o app oferece depois (TIPS)
   const st = ['about', 'mods'];
   if (mod('diet')) st.push('hq');
-  if (mod('gym') || mod('cardio')) st.push('train');
+  if (TREINO_PROG ? mod('gym') || mod('cardio') : mod('cardio')) st.push('train');
   if (mod('diet')) st.push('restr', 'diet');
   return [...st, 'done'];
 }
@@ -1300,14 +1313,14 @@ function renderWizard() {
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
     const spTxt = [1, 2, 3, 4, 5, 6, 0].filter(d => (st.split || {})[d]).map(d => `${WEEKDAYS[d].slice(0, 3)} ${esc(st.split[d])}`).join(' · ');
-    body = `<h2>Treino</h2>
-    ${!mod('gym') ? '' : st.tplan || (sp.length && !wizManual.train) ? `<div class="daystat ok">✓ ${spTxt || 'Treino pronto'}</div><div class="small muted" style="margin-top:6px">Os exercícios de cada dia aparecem em Treino.</div><div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="tgen">Gerar de novo</button></div>`
+    body = `<h2>${TREINO_PROG ? 'Treino' : 'Aeróbico'}</h2>
+    ${!mod('gym') || !TREINO_PROG ? '' : st.tplan || (sp.length && !wizManual.train) ? `<div class="daystat ok">✓ ${spTxt || 'Treino pronto'}</div><div class="small muted" style="margin-top:6px">Os exercícios de cada dia aparecem em Treino.</div><div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="tgen">Gerar de novo</button></div>`
       : wizManual.train ? `<div class="small muted" style="margin-bottom:8px">O que você treina em cada dia? Deixe "descanso" nos dias sem treino.</div>
         <div class="grid2">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="field"><label>${WEEKDAYS[d]}</label><select class="input" data-split="${d}"><option value="">descanso</option>${GYM_TYPES.filter(x => x !== 'Outro').map(x => `<option ${st.split[d] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`).join('')}</div>
         <button class="linkish small" data-action="wiz-man" data-k="train" data-v="" style="margin-top:8px">Prefiro gerar um</button>`
       : `<div class="small muted" style="margin-bottom:12px">Você já tem uma divisão de treino?</div>
         <div class="choice"><button class="btn primary wide" data-action="tgen">Não, monte uma para mim</button><button class="btn wide" data-action="wiz-man" data-k="train" data-v="1">Sim, vou colocar a minha</button></div>`}
-    ${!mod('cardio') ? '' : `<h3>Aeróbico</h3><div class="grid2"><div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
+    ${!mod('cardio') ? '' : `${TREINO_PROG ? '<h3>Aeróbico</h3>' : '<div class="small muted" style="margin-bottom:8px">Qual a sua meta de aeróbico?</div>'}<div class="grid2"><div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
       <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
@@ -1351,7 +1364,7 @@ function render0() {
   if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
-  $('#tabs').innerHTML = tabBar();
+  $('#tabs').innerHTML = tabBar(); $('#tabs').classList.toggle('tres', !TREINO_PROG);
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
   const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
@@ -1367,7 +1380,7 @@ function render0() {
   if (cur.area === 'hoje') return renderHome();
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
-  if (cur.area === 'treino' && cur.tab === 'plano') return renderTrainPlan();
+  if (cur.area === 'treino' && cur.tab === 'plano') { if (TREINO_PROG) return renderTrainPlan(); cur.tab = 'dia'; }
   ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, despensa: renderDespensa})[cur.tab]();
 }
 
@@ -1676,8 +1689,8 @@ function renderDay() {
       ${day.gym ? `<select class="input" style="width:auto;flex:1" data-field="gymT" aria-label="Tipo de treino">
         <option value="">Tipo…</option>${GYM_TYPES.map(t => `<option ${day.gymT === t ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
     </div>
-    ${day.gym ? gymMusclesEditHtml(day) : ''}${todayExHtml(date)}
-    ${!S.settings.splitStart && !S.settings.tplan ? '<div class="gen-ask" style="margin-top:10px">Ainda sem plano de treino. <button class="linkish" data-action="tgen">Gerar meu treino</button></div>' : ''}`}
+    ${!TREINO_PROG ? '' : day.gym ? gymMusclesEditHtml(day) : ''}${TREINO_PROG ? todayExHtml(date) : ''}
+    ${TREINO_PROG && !S.settings.splitStart && !S.settings.tplan ? '<div class="gen-ask" style="margin-top:10px">Ainda sem plano de treino. <button class="linkish" data-action="tgen">Gerar meu treino</button></div>' : ''}`}
     ${!mod('cardio') ? '' : `<h3>Aeróbico ${cmin ? `· ${cmin} min` : ''}</h3>
     ${cardio.length ? `<ul class="cardio-list">${cardio.map(c => `<li class="sw-row"${swA([['del-cardio', '−', 'Apagar', 3, {id: c.id}]])}><span style="flex:1">${esc(c.t)}</span><b>${c.min} min</b><button class="x-btn" data-action="del-cardio" data-id="${c.id}" aria-label="Remover">×</button></li>`).join('')}</ul>` : ''}
     <div class="row" style="margin-top:8px">
@@ -1687,7 +1700,7 @@ function renderDay() {
     </div>
     <datalist id="cardio-types">${cardioTypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
   </section>
-  ${mod('gym') ? muscleCardHtml(date) : ''}`;
+  ${mod('gym') && TREINO_PROG ? muscleCardHtml(date) : ''}`;
 
   view.innerHTML = html;
 }
@@ -4051,7 +4064,7 @@ function fonteDet(...ks) {
 function fontesSheet() {
   openSheet(`<h2>De onde vêm os cálculos</h2>
     <div class="small muted" style="margin-bottom:10px">Como o app chega em cada número e os estudos e guias por trás. O app calcula por regras: não é consulta e não trata doença.</div>
-    ${FONTES.map(f => `<div class="fo-b fo-all"><h3>${esc(f[1])}</h3>${fonteBody(f)}</div>`).join('')}
+    ${FONTES.filter(f => TREINO_PROG || f[0] !== 'treino').map(f => `<div class="fo-b fo-all"><h3>${esc(f[1])}</h3>${fonteBody(f)}</div>`).join('')}
     <button class="btn wide" data-action="close-sheet" style="margin-top:12px">Fechar</button>`);
 }
 function genEstHtml(g) {
@@ -5620,7 +5633,7 @@ function trainWeek(t) {
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = addDays(t, -i), pt = plannedTraining(d), x = S.days[d] || {}, now = todayISO();
-    days.push({d, label: pt ? pt.label : null, gym: x.gym, cm: cardioOf(d), today: d === now, fut: d > now});
+    days.push({d, label: pt ? pt.label : null, gym: x.gym, gymT: x.gymT, cm: cardioOf(d), today: d === now, fut: d > now});
   }
   // só conta como perdido o que já passou (hoje e os dias à frente ainda podem acontecer)
   const missed = days.filter(x => !x.today && !x.fut && x.label && x.gym !== true);
@@ -5636,7 +5649,7 @@ function trainWeekHtml(t, sel = t) {
     const past = !x.today && !x.fut, cls = x.gym === true ? 'ok' : x.label && past ? 'miss' : x.label === '' ? 'rest' : '';
     return `<button class="tw ${cls} ${x.fut ? 'fut' : ''} ${x.d === sel ? 'today' : ''}" data-action="goto-day" data-area="treino" data-d="${x.d}" aria-label="${esc(shortDate(x.d) + ' ' + (x.label || 'descanso'))}">
       <span class="tw-d">${WEEKDAYS[parseISO(x.d).getDay()][0]}</span>
-      <span class="tw-l">${x.label ? esc(({Inferiores: 'Inf.', Superiores: 'Sup.'})[x.label] || x.label.slice(0, 5)) : x.label === '' ? 'desc.' : '—'}</span>
+      <span class="tw-l">${x.label ? esc(({Inferiores: 'Inf.', Superiores: 'Sup.'})[x.label] || x.label.slice(0, 5)) : x.label === '' ? 'desc.' : x.gym === true && x.gymT && x.gymT !== 'Outro' ? esc(({Inferiores: 'Inf.', Superiores: 'Sup.', 'Full body': 'Full'})[x.gymT] || x.gymT.slice(0, 5)) : '—'}</span>
       <span class="tw-m">${x.gym === true ? '✓' : x.label && past ? '✗' : ''}</span>
       <i class="${x.cm >= w.need ? 'on' : ''}"></i></button>`;
   }).join('');
@@ -5880,7 +5893,7 @@ function goalRow(label, val, should, goal, unit, key, f = fmt0, plan = null) {
   const cls = val >= goal * 0.9 ? 'ok' : val >= should * 0.9 ? 'ok' : 'under';
   const txt = val >= goal * 0.9 ? 'bateu a meta ✓' : should > 0 ? `era pra estar em ${f(should)}${unit}` : 'ainda não começou';
   return `<div class="gr ${cls}"><div class="gr-h"><span><i class="dot ${key}"></i>${label}</span><span><b>${f(val)}</b> / ${f(goal)}${unit}</span></div>
-    ${dayBar(val, goal, plan)}
+    <div class="db-t"><span style="width:${Math.max(0, Math.min(100, val / goal * 100)).toFixed(1)}%"></span></div>
     <div class="gr-s">${txt}</div></div>`;
 }
 // lista de tarefas do dia: bolinha → check; ao marcar pergunta o que fez
@@ -5937,17 +5950,38 @@ function renderHome() {
   // próxima refeição (a do horário atual, ou a primeira pendente)
   const pendingOf = m => { const its = (S.plan.meals[m.id] || []).filter(it => it.opts[0] && food(it.opts[0].f) && !skipped(day, m.id, it)); const done = day.meals[m.id] || []; return its.length ? its.some(it => !done.some(e => e.pl === it.id)) : !done.length; };
   const ask = askMeal(t);
-  const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m))
-    || S.settings.meals.find(m => pendingOf(m));
+  // refeição que passou sem resposta (Gian 28/12: "Seria importante ele ainda mostrar a pendente"): fica em Hoje até
+  // ele marcar o que comeu ou dizer que não vai comer, e a próxima aparece embaixo
+  const open = homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m)), cut0 = startCut(t);
+  const late0 = !open && S.settings.meals.find(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && pendingOf(m) && mealWaits(day, m, cut0); });
+  const soon = S.settings.meals.find(m => m !== late0 && mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m));
+  const next = open || late0 || soon || S.settings.meals.find(m => pendingOf(m));
+  const after = late0 && soon;
+  // Gian 28/12: "você abre o app, tá no hoje, tem que aparecer o botão de mais". Fica logo embaixo das calorias e
+  // vai para a refeição de agora (a pendente, ou a próxima); as Metas do dia descem e ficam mais discretas
+  const addMeal = next || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60) || S.settings.meals[S.settings.meals.length - 1];
+  const addTop = !mod('diet') || !addMeal ? '' : `<button class="btn primary wide add-top" data-action="add-food" data-meal="${addMeal.id}"><b>+</b> Adicionar comida<small>${esc(mealShort(addMeal))}</small></button>`;
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje')}${gearBtn()}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
   ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t))}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
-  ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals">
+  ${addTop}
+  ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
+
+
+
+
+  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
+  ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
+  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after)}` : ''}
+  ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
+
+  `}
+  ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals metas-d">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
     ${introHid('todo') ? '' : `${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
     <div class="todo">
@@ -5956,17 +5990,7 @@ function renderHome() {
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
     </div>`}
   </section>`}
-
-  ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
-
-
-
-
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'O que você comeu?' : 'Próxima refeição'}</div>
-  ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
-  ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
-
-  `}${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
+  ${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
   bindCharts();
 }
 
@@ -6116,7 +6140,9 @@ function renderEvo() {
   if (!all) {
     const area = {peso: 'corpo', gordura: 'corpo', medidas: 'corpo', kcal: 'alim', macros: 'alim', agua: 'alim', aerobico: 'treino', musc: 'treino'}[sel];
     const prev = cur.area; cur.area = area;
-    html += `<section class="card"><h2>Histórico <span class="sub">toque para abrir o dia</span></h2>${historyTable(start)}</section>`;
+    // sem a aba Treino não há dia de treino para abrir
+    const open = areaOn(area);
+    html += `<section class="card"><h2>Histórico ${open ? '<span class="sub">toque para abrir o dia</span>' : ''}</h2>${historyTable(start, !open)}</section>`;
     cur.area = prev;
   }
   view.innerHTML = html;
@@ -6162,7 +6188,7 @@ function renderProgress() {
   bindCharts();
 }
 
-function historyTable(start) {
+function historyTable(start, noOpen) {
   const A = cur.area;
   const test = A === 'alim' ? hasDiet : A === 'treino' ? hasTraining : hasBody;
   const rows = Object.keys(S.days).filter(d => d >= start && d <= todayISO() && test(S.days[d])).sort().reverse().slice(0, 120);
@@ -6174,7 +6200,7 @@ function historyTable(start) {
     if (A === 'alim') { const tot = dayTotal(x), pg = proteinGoal(d); cells = `<td>${fmt0(tot.k)}</td><td>${fmt0(tot.p)}</td><td>${pg ? r0(tot.p / pg.goal * 100) + '%' : '—'}</td>`; }
     else if (A === 'treino') { const cm = (x.cardio || []).reduce((s, c) => s + c.min, 0); cells = `<td>${x.gym ? (x.gymT ? esc(x.gymT) : '✓') : x.gym === false ? '–' : ''}</td><td>${cm ? cm + ' min' : ''}</td>`; }
     else cells = [...scales().map(sc => sc.f), ...bfMethods().map(m => m.f)].map(f => `<td>${x[f] != null ? fmt1(x[f]) : ''}</td>`).join('');
-    return `<tr class="click" data-action="goto-day" data-d="${d}"><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
+    return `<tr${noOpen ? '' : ` class="click" data-action="goto-day" data-d="${d}"`}><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
   }).join('')}</tbody></table></div>`;
 }
 const t0y = String(new Date().getFullYear());
@@ -6304,14 +6330,17 @@ function renderSettings() {
   if (t === 'aparencia') html = themeCard();
   else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
-    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}`;
+    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}${!TREINO_PROG && mod('cardio') ? `<section class="card"><h2>Meta de aeróbico</h2><div class="grid2">
+    <div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
+    <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
+    <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div></section>` : ''}`;
   else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <section class="card"><h2>De onde vêm os cálculos</h2><div class="small muted" style="margin-bottom:10px">Meta, proteína, micronutrientes, água, treino e as regras de saúde, com os estudos e guias por trás.</div>
     <button class="btn soft sm" data-action="fontes">Ver as fontes</button></section>
   <section class="card"><h2>Onde fica</h2><div class="small where">
     <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
     <div><span>Suplementos</span><b>Dieta › Plano</b></div>
-    <div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>
+    ${TREINO_PROG ? '<div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>' : '<div><span>Marcar treino e aeróbico</span><b>Hoje › Metas do dia</b></div><div><span>Meta de aeróbico</span><b>Ajustes › Acompanhar</b></div>'}
     <div><span>Balanças e métodos de % de gordura</span><b>Evolução › Medidas</b></div></div></section>`;
   else html = `<section class="card"><h2>Sua conta</h2>
     ${acctCard()}
@@ -7932,6 +7961,14 @@ document.addEventListener('visibilitychange', () => {
     render();
   }
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { localStorage.setItem('diario-visto', Date.now()); return; }
+  // com uma folha aberta a pessoa estava no meio de algo: fica onde estava
+  if (!idleBack() || !$('#sheet').hidden) return;
+  localStorage.setItem('diario-visto', Date.now());
+  cur.area = 'hoje'; cur.date = todayISO(); homeMeal = null; localStorage.setItem('diario-area', 'hoje'); window.scrollTo(0, 0); render();
+});
+addEventListener('pagehide', () => localStorage.setItem('diario-visto', Date.now()));
 
 if (NAT) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (natTimer) natFlush(); } else natFlush(); });
