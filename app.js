@@ -6120,7 +6120,7 @@ function notaSemana() {
       // perder mais de 1% por semana tira músculo junto (o mesmo limite da meta)
       const fast = o < -1 && want <= 0;
       if (fast) s = Math.min(s, 0.3);
-      const dir = Math.abs(o) < 0.1 ? 'estável' : `${o < 0 ? 'caindo' : 'subindo'} ${pctTxt(o)}% por semana`;
+      const dir = Math.abs(o) < 0.1 ? 'estável' : `${o < 0 ? 'caindo' : 'subindo'} ${String(Math.round(Math.abs(o) * 10) / 10).replace('.', ',')}% por semana`;
       const meta = !hasGoal ? '' : want ? `a meta é ${want < 0 ? 'perder' : 'ganhar'} ${pctTxt(want)}%` : 'a meta é manter';
       parts.w = {s, o, fast, slow: hasGoal && want < 0 && o > want + inner, quick: hasGoal && want > 0 && o > want + inner, wrong: hasGoal && !want && dev > inner,
         n: 'Peso', v: `${dir.replace(/^./, c => c.toUpperCase())}`, m: meta, txt: `Peso ${dir}${meta ? `; ${meta}` : ''}`};
@@ -6146,7 +6146,7 @@ function notaSemana() {
   if (mod('cardio') && tw.cardioGoal && (tw.gymPlan || tw.cardioDays)) tp.push({s: Math.min(1, tw.cardioDays / tw.cardioGoal), wt: 1, v: `aeróbico em ${tw.cardioDays} de ${tw.cardioGoal} dias`, cmiss: Math.max(0, tw.cardioGoal - tw.cardioDays)});
   if (tp.length) {
     const s = tp.reduce((a, x) => a + x.s * x.wt, 0) / tp.reduce((a, x) => a + x.wt, 0);
-    parts.t = {s, n: 'Treino', v: tp.map(x => x.v).join(' · ').replace(/^./, c => c.toUpperCase()), miss: (tp.find(x => x.miss != null) || {}).miss || 0, cmiss: (tp.find(x => x.cmiss != null) || {}).cmiss || 0, txt: tp.map(x => x.v).join(' e ')};
+    parts.t = {s, n: 'Treino', v: tp[0].v.replace(/^./, c => c.toUpperCase()), m: tp.slice(1).map(x => x.v).join(''), miss: (tp.find(x => x.miss != null) || {}).miss || 0, cmiss: (tp.find(x => x.cmiss != null) || {}).cmiss || 0, txt: tp.map(x => x.v).join(' e ')};
   }
   const W = NOTA_W[obj], ks = Object.keys(parts).filter(k => parts[k].s != null);
   if (!parts.k || ks.length < 2) return {ok: false, obj, falta, parts, hasGoal};
@@ -6179,7 +6179,7 @@ function notaCardHtml() {
   if (isMinor() || diaryOnly() || (planFor(todayISO()) || {}).sugOff || !(mod('diet') || mod('body'))) return '';
   const N = notaSemana(), OBJ = {perder: 'perder peso', manter: 'manter o peso', ganhar: 'ganhar massa'};
   const head = `<div class="nota-eb">A sua semana${N.hasGoal ? ` · objetivo: ${OBJ[N.obj]}` : ''}</div>`;
-  if (!N.ok) return `<section class="card nota-card">${head}<b class="nota-big">Ainda não dá para avaliar</b>
+  if (!N.ok) return `<section class="card nota-card">${head}<b class="nota-big nota-wait">Ainda não dá para avaliar</b>
     <p class="nota-why">Para a nota sair: ${N.falta.join('; ') || 'registre a comida e o peso por uma semana'}.</p></section>`;
   const P = N.parts, t = N.total;
   const word = t >= 0.8 ? 'No rumo' : t >= 0.55 ? 'Quase lá' : 'Vale ajustar', lvl = t >= 0.8 ? 'ok' : t >= 0.55 ? 'mid' : 'low';
@@ -6188,6 +6188,8 @@ function notaCardHtml() {
   const cap = s => s.replace(/^./, c => c.toUpperCase());
   let why = best && P[best].s >= 0.8 ? cap(P[best].txt) + '.' : '';
   if (worst) why += `${why ? ' ' : ''}${cap(P[worst].txt)}.`;
+  // peso fora do ritmo por causa das calorias: diz as duas coisas
+  if (worst === 'w' && P.k.s < 0.8 && !why.includes(cap(P.k.txt))) why += ` ${cap(P.k.txt)}.`;
   if (!why) why = cap(P[best].txt) + '.';
   const big = notaModo === 'n' ? `<b class="nota-big nota-num">${String(Math.round(t * 100) / 10).replace('.', ',')}<small> de 10</small></b>` : `<b class="nota-big">${word}</b>`;
   const tag = s => s == null ? '' : s >= 0.8 ? 'bom' : s >= 0.55 ? 'quase' : 'ajustar';

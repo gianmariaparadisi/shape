@@ -1325,3 +1325,4 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .nota-dot.bom { background: var(--accent); }
 .nota-dot.quase { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .nota-det .small { margin: 8px 0 0; line-height: 1.4; }
+.nota-big.nota-wait { font-size: 22px; color: var(--text); }
