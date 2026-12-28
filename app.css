@@ -1052,3 +1052,4 @@ body.demo #view { padding-bottom: 200px; }
 .step { display: flex; align-items: center; gap: 6px; }
 .step .input { text-align: center; min-width: 0; }
 .step span { min-width: 58px; text-align: center; font-size: 14px; }
+.food-q .med { color: inherit; }

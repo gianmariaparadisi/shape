@@ -3090,6 +3090,7 @@ const lev1 = (a, b) => { // até uma letra de diferença ("brocoles", "abobrinia
 // texto → {items: [{k, n, f, s, alt}], unk: ['...']}. s 'tira' = tirar da lista
 function parseSay(text) {
   const D = sayDict(), keys = [...D.keys()], maxW = Math.max(...keys.map(k => k.split(' ').length)), out = [], unk = [];
+  const raw = Object.fromEntries(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(w => [norm(w), w])); // com os acentos, para mostrar o que não entendeu
   for (const sent of norm(text).split(/[.;!?\n]+/)) {
     const T = []; // sequência de alimento, estado, separador e palavra solta
     for (const [ci, cl] of sent.split(',').entries()) {
@@ -3127,7 +3128,7 @@ function parseSay(text) {
   }
   const by = new Map();
   for (const x of out) {
-    if (x.t === 'unk') { unk.push({w: x.w, s: x.s}); continue; }
+    if (x.t === 'unk') { unk.push({w: x.w.split(' ').map(w => raw[w] || w).join(' '), s: x.s}); continue; }
     const b = x.f.id ? buyOf(x.f) : {k: x.f.x, n: x.f.n};
     by.set(b.k, {k: b.k, n: b.n, f: x.f.id, s: x.s, alt: (x.alt || []).filter((f, i, a) => a.findIndex(y => buyOf(y).k === buyOf(f).k) === i)});
   }
