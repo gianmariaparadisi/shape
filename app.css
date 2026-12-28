@@ -1313,3 +1313,10 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .metas-d .td { padding: 7px 0; font-size: 14px; }
 .metas-d .td:last-child { border-bottom: 0; }
 @media (max-width: 359px) { .home-head.capa h1 { font-size: 48px; } .mc-home .mc-t h2 { font-size: 16px; } }
+/* passou da meta: a segunda volta corre por fora do anel, e o que passou vem escrito */
+.ring svg { overflow: visible; }
+.rings.fora { padding-top: 10px; }
+.rings.fora3 .rings3 { margin-top: 12px; }
+.rings.fora3 .rings3 .ring { margin-bottom: 9px; }
+.mais { font-style: normal; font-weight: 700; color: var(--accent-strong); font-size: 13.5px; line-height: 1.3; }
+.ring-in .mais { font-size: 15px; margin-top: 4px; }
