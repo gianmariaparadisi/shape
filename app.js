@@ -1041,11 +1041,10 @@ function applyTheme() {
     // texto e ícone sempre brancos nos botões cheios (Gian 22/12): cor clara como a banana escurece um pouco para o branco aparecer
     // página tingida; dentro dos cartões, o que não se toca fica em cinza neutro (só o que se toca leva a cor)
     '--page': bg, '--bg': mixC(card, txt, dark ? .07 : .06), '--text': txt, '--muted': mixC(txt, card, dark ? .36 : .34),
-    // paisagem do alto de Hoje: só tons da cor do tema
-    '--p-ceu': deep, '--p-sol': mixC(P, CRU, .68), '--p-m1': mixC(deep, P, .55), '--p-m2': mixC(P, CRU, .18), '--p-m3': mixC(deep, CACAU, .3), '--p-m4': mixC(deep, CACAU, .6), '--p-cru': CRU,
+    // estampas do alto das telas: fundo e --e-p* seguem o tema; folhas e frutas têm cor própria
+    '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-p1': P, '--e-p2': mixC(P, CACAU, .22), '--e-p3': mixC(P, CRU, .55), '--e-pd': mixC(P, CACAU, .78),
     // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
     '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
-    '--estampa': estampa(mixC(bg, dark ? '#ffffff' : P, dark ? .035 : .13)),
     '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
@@ -1067,18 +1066,13 @@ function applyTheme() {
   if (NAT) NAT.barra(dark);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
-// estampa do fundo, tom sobre tom: folha, semente e meia-lua, como papel de embrulho
-const estampa = c => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><g fill="${c}">${ESTAMPA}</g></svg>`)}")`;
-// paisagem do alto da tela Hoje: morros, coqueiros e a fruta do tema no galho
-function homeScene() {
-  const p = themeOf().p, f = FRUIT[LOC.icons[p] || p];
-  const fruit = (x, y, k, rot) => !f ? '' : `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k}) translate(-12 -4)">${f.body ? `<path d="${f.body}" fill="var(--p-m2)"/>` : f.balls.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="${f.r}" fill="var(--p-m2)" stroke="var(--p-ceu)" stroke-width=".5"/>`).join('')}${f.stem ? `<path d="${f.stem}" fill="none" stroke="var(--p-m4)" stroke-width="1.4" stroke-linecap="round"/>` : ''}${f.det ? `<path d="${f.det}" fill="none" stroke="var(--p-sol)" stroke-width="1.1" stroke-linecap="round"/>` : ''}</g>`;
-  return `<svg class="home-scene" aria-hidden="true" viewBox="0 0 366 172" preserveAspectRatio="xMaxYMax slice">${CENA}${fruit(286, 27, 1.75, 6)}${fruit(330, 36, 2, -6)}</svg>`;
-}
-// paisagem do começo de Dieta (feira), Treino (orla) e Evolução (ladeira); rola junto com a tela
+// estampa do alto das telas: a = uma estampa por aba, com etiqueta; b = cor lisa, folhas e frutas só nas bordas
+const CAPA = 'b';
+const capa = (k, h) => `<svg aria-hidden="true" viewBox="0 0 366 ${h}" preserveAspectRatio="xMidYMid slice">${CENAS[CAPA][k]}</svg>`;
+// alto de Dieta, Treino e Evolução; rola junto com a tela
 function areaScene() {
-  const c = cur.area === 'evo' ? CENAS.evo : cur.tab !== 'dia' ? '' : {alim: CENAS.dieta, treino: CENAS.treino}[cur.area];
-  return c ? `<svg aria-hidden="true" viewBox="0 0 366 104" preserveAspectRatio="xMidYMax slice">${c}</svg>` : '';
+  const k = cur.area === 'evo' ? 'evo' : cur.tab !== 'dia' ? '' : {alim: 'dieta', treino: 'treino'}[cur.area];
+  return k ? `<div class="capa ${CAPA}">${capa(k, 104)}<span>${{dieta: 'Dieta', treino: 'Treino', evo: 'Evolução'}[k]}</span></div>` : '';
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
@@ -5342,7 +5336,7 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && !freeOf(day, m.id) && pendingOf(m))
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
-  view.innerHTML = `<div class="home-head"><div><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>${homeScene()}</div>
+  view.innerHTML = `<div class="home-head capa ${CAPA}">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
   ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}

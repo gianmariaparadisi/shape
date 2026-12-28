@@ -1073,13 +1073,13 @@ body.demo #view { padding-bottom: 200px; }
 .step span { min-width: 58px; text-align: center; font-size: 14px; }
 .food-q .med { color: inherit; }
 
-/* ---- Mesa posta (28/12): letra macia nos títulos, fundo tingido pela fruta, anéis e desenhos. Só aparência ---- */
-@font-face { font-family: Fraunces; src: url(fontes/fraunces.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: Figtree; src: url(fontes/figtree.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
-:root { --ring: #eee; --shadow: none; }
-body { font-family: Figtree, "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+/* ---- Mesa posta (28/12): letra à mão só no alto das telas, papel cru, anéis e estampas. Só aparência ---- */
+@font-face { font-family: "Square Peg"; src: url(fontes/square-peg.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: "Hanken Grotesk"; src: url(fontes/hanken-grotesk.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { --ring: #eee; --shadow: none; --e-g0: #1c4630; --e-g1: #2a5c3c; --e-g2: #4b7f3c; --e-g3: #93a83a; --e-am: #efb52c; --e-am2: #d08f1c; --e-lr: #e8742c; --e-vm: #c23a26; --e-vm2: #8e2a1c; --e-rx: #6e2440; --e-rx2: #a8486a; --e-cr: #fff3dc; }
+body { font-family: "Hanken Grotesk", "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 .home-head h1, .card h2, .sheet h2, .section-title, .mc-t h2, .meal-title h2, .meal-head h2, .hero, .et-v, .ring-in b, .plan-sum b, .date-label, .stat b {
-  font-family: Fraunces, Georgia, serif; font-variation-settings: "SOFT" 100; font-weight: 550; letter-spacing: -.01em; text-transform: none;
+  font-family: "Hanken Grotesk", sans-serif; font-weight: 650; letter-spacing: -.015em; text-transform: none;
 }
 .top { border-bottom: 0; }
 .icon-btn { border: 0; border-radius: 50%; color: var(--accent-strong); }
@@ -1089,7 +1089,7 @@ body { font-family: Figtree, "Avenir Next", Avenir, -apple-system, BlinkMacSyste
 .card, .meal.mc, .evo-tile { border: 0; border-radius: 24px; }
 .card { padding: 18px; }
 .card h2 { font-size: 20px; }
-.card h2 .sub { font-family: Figtree, sans-serif; letter-spacing: 0; }
+.card h2 .sub { font-family: "Hanken Grotesk", sans-serif; letter-spacing: 0; }
 .section-title { font-size: 22px; }
 .eyebrow { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; }
 .ring { position: relative; flex: none; }
@@ -1103,7 +1103,7 @@ body { font-family: Figtree, "Avenir Next", Avenir, -apple-system, BlinkMacSyste
 .rings3 { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin-top: 4px; }
 .rings3 > div { display: flex; flex-direction: column; align-items: center; font-size: 13.5px; line-height: 1.35; }
 .rings3 .ring { margin-bottom: 6px; }
-.rings3 .ring-in b { font: 700 17px Figtree, sans-serif; }
+.rings3 .ring-in b { font: 700 17px "Hanken Grotesk", sans-serif; }
 .rings3 span { color: var(--muted); }
 .summary .linkish.small, .kcal > .linkish { margin-top: 12px; }
 .mc-t { gap: 10px; }
@@ -1126,18 +1126,18 @@ body { font-family: Figtree, "Avenir Next", Avenir, -apple-system, BlinkMacSyste
 .ring-in b, .hero, .et-v { letter-spacing: 0; font-feature-settings: "lnum", "liga" 0; }
 .hub { background: var(--card); border: 0; border-radius: 24px; padding: 16px; }
 .hub .comp-o { background: var(--accent-soft); border: 0; }
-.hub .eyebrow { font: 550 20px Fraunces, Georgia, serif; font-variation-settings: "SOFT" 100; color: var(--text); }
+.hub .eyebrow { font: 650 20px "Hanken Grotesk", sans-serif; color: var(--text); }
 .meal-head h2 { font-size: 18px; }
 .linkish.small, button.linkish.small { border-radius: 999px; }
 .ring-in b, .hero, .et-v, .plan-sum b { font-kerning: none; }
-.hub-t { font: 550 20px/1.2 Fraunces, Georgia, serif; font-variation-settings: "SOFT" 100; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 4px; }
+.hub-t { font: 650 20px/1.2 "Hanken Grotesk", sans-serif; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 4px; }
 .ask-card { padding: 6px 4px; }
 .ask-b .linkish { border-radius: 999px; padding-left: 10px; padding-right: 10px; font-size: 13px; }
 .home-head { padding-bottom: 14px; }
 .mc .food:not(.done) .food-main b, .mc .food:not(.done) .food-q { color: color-mix(in srgb, var(--muted) 88%, var(--card)); }
 .meal.mc { margin-bottom: 12px; }
 /* só o que se toca leva a cor do tema sobre o fundo suave dele (regra do Gian, 23/12) */
-body { background: var(--page, var(--bg)) var(--estampa, none) 0 0 / 96px; }
+body { background: var(--page, var(--bg)); }
 .top { background: color-mix(in srgb, var(--page, var(--bg)) 88%, transparent); }
 .icon-btn { background: var(--accent-soft); color: var(--sec-strong); }
 .mc-art { background: var(--bg); }
@@ -1150,14 +1150,18 @@ body { background: var(--page, var(--bg)) var(--estampa, none) 0 0 / 96px; }
 .filter button:not(.on) { color: var(--sec-strong); }
 button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-soft); border-color: transparent; color: var(--sec-strong); }
 .more-d > summary, .ist-d:not(.main) > summary { border-radius: 999px; }
-/* paisagem do alto de Hoje */
-.home-head:has(.home-scene) { position: relative; overflow: hidden; border-radius: 24px; margin: calc(env(safe-area-inset-top) + 4px) 0 12px; padding: 20px 18px; min-height: 172px; background: var(--p-ceu); color: var(--p-cru); }
-.home-head:has(.home-scene) .eyebrow, .home-head:has(.home-scene) h1 { position: relative; z-index: 1; color: var(--p-cru); }
-.home-head h1 { font-size: 33px; line-height: 1.1; }
-.home-head:has(.home-scene) h1 { font-size: 34px; line-height: 1.08; max-width: 5.2em; }
-.home-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .filter, .top .icon-btn, #view > .btn.soft { background: var(--soft-page); color: var(--on-soft-page); }
 .filter button:not(.on) { color: var(--on-soft-page); }
 .cena { max-width: 640px; margin: 0 auto; padding: 0 12px; }
 .cena:empty { display: none; }
-.cena svg { display: block; width: 100%; height: 104px; margin-top: 4px; border-radius: 24px; background: var(--p-ceu); }
+.home-head h1 { font-size: 30px; line-height: 1.1; }
+/* capa: estampa no alto das telas, com o nome escrito à mão */
+.capa { position: relative; overflow: hidden; border-radius: 24px; height: 104px; margin-top: 4px; background: var(--e-fundo); color: var(--e-tinta); display: grid; place-items: center; }
+.capa > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.capa > span, .home-head.capa h1 { position: relative; font: 400 58px/1 "Square Peg", cursive; letter-spacing: 0; -webkit-text-stroke: .5px currentColor; }
+.home-head.capa { height: 172px; margin: calc(env(safe-area-inset-top) + 4px) 0 12px; padding: 0 22px 14px; justify-items: start; }
+.capa-t { position: relative; }
+.home-head.capa .eyebrow { color: inherit; margin: 0; }
+.home-head.capa h1 { font-size: 62px; margin-left: -2px; }
+.capa.a > span, .capa.a .capa-t { background: #fffaf1; color: #2b1409; border-radius: 4px; padding: 6px 24px 12px; }
+.capa.a .capa-t { padding: 12px 20px 14px; }
