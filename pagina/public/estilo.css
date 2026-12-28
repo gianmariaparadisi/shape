@@ -15,13 +15,8 @@ p { margin: 0; text-wrap: pretty; }
 .faixa { padding-inline: max(20px, 5vw, calc((100vw - 1120px) / 2)); }
 .arte { position: absolute; pointer-events: none; user-select: none; max-width: none; }
 
-.capa { --f: #f8bfa2; --forte: #c8714c; --claro: #fbd3c1; --mx: 0; --my: 0; position: relative; overflow: hidden; background: var(--f); color: var(--cacau); transition: background-color .6s; }
-.capa[data-fruta=pitanga] { --f: #ea958f; --forte: #b92f2f; --claro: #f5c9c5; }
-.capa[data-fruta=banana] { --f: #f0d37e; --forte: #b38c15; --claro: #f5e2a4; }
-.capa[data-fruta=limao] { --f: #b9d692; --forte: #5f9535; --claro: #d3e6bd; }
-.capa[data-fruta=jabuticaba] { --f: #a1a5d5; --forte: #4a5bc4; --claro: #c7ccee; }
-.capa[data-fruta=acai] { --f: #ba97c3; --forte: #7b3fa0; --claro: #dcc5e6; }
-.capa h1 { font: 400 clamp(68px, 9.2vw, 136px)/.86 "Square Peg", cursive; letter-spacing: 0; -webkit-text-stroke: .8px currentColor; }
+.capa { --f: #f8bfa2; --forte: #c8714c; --claro: #fbd3c1; --mx: 0; --my: 0; position: relative; overflow: hidden; background: var(--f); color: var(--cacau); }
+.capa h1 { font: 400 clamp(68px, 9.2vw, 122px)/.86 "Square Peg", cursive; letter-spacing: 0; -webkit-text-stroke: .8px currentColor; }
 .capa a { color: inherit; }
 .topo { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; padding-block: 16px; }
 .topo nav { display: flex; gap: 8px; }
@@ -35,11 +30,12 @@ p { margin: 0; text-wrap: pretty; }
 .abre .fone { margin: 24px 16% 56px -16%; position: relative; z-index: 1; width: 100%; }
 .a-topo { top: 0; right: 0; width: clamp(250px, 41vw, 640px); aspect-ratio: 320 / 250; }
 .a-topo > *, .a-base > * { height: auto; }
-.a-topo .folhas, .a-base .folhas { inset: 0; width: 100%; }
+/* as folhas passam da borda da tela: o balanço e o ponteiro nunca mostram o corte */
+.a-topo .folhas { left: 0; top: -20%; width: 115.7%; } .a-base .folhas { left: 0; top: 0; width: 116.7%; }
 .a-topo .h { left: 37%; top: -7%; width: 36%; } .a-topo .c1 { left: 71%; top: 3%; width: 21%; } .a-topo .c2 { left: 87%; top: 1%; width: 18%; }
 .a-base .b { left: 36%; top: 43%; width: 31%; } .a-base .f { left: 64%; top: 52%; width: 34%; }
 .a-base { bottom: 0; right: 0; width: clamp(330px, 50vw, 790px); aspect-ratio: 360 / 260; }
-.a-pe { bottom: 0; left: 0; width: clamp(170px, 27vw, 420px); }
+.a-pe { --w: clamp(170px, 27vw, 420px); bottom: calc(var(--w) * -.16); left: calc(var(--w) * -.16); width: calc(var(--w) * 1.17); }
 .fone { background: #1c0d06; padding: 9px; border-radius: 40px; }
 .fone img { border-radius: 32px; width: 100%; }
 
@@ -50,9 +46,9 @@ p { margin: 0; text-wrap: pretty; }
 .cartao .diz, .cartao .fone { position: relative; z-index: 1; }
 .cartao .fone { flex: none; width: min(300px, 78%); }
 .banana { --f: #f0d37e; } .limao { --f: #b9d692; } .pitanga { --f: #ea958f; } .jabuticaba { --f: #a1a5d5; } .acai { --f: #ba97c3; }
-.a-esq, .a-dir { width: 56%; bottom: 0; }
-.a-esq { left: 0; }
-.a-dir { right: 0; transform: scaleX(-1); }
+.a-esq, .a-dir { width: 58%; bottom: -14px; }
+.a-esq { left: -12px; }
+.a-dir { right: -12px; transform: scaleX(-1); }
 .a-kettle { width: 24%; right: 3%; bottom: 14px; }
 .a-hibisco { width: 32%; left: -3%; bottom: -14px; }
 .inteiro { grid-column: 1 / -1; height: 540px; flex-direction: row; justify-content: space-between; align-items: center; text-align: left; padding: 0 64px; gap: 56px; }
@@ -79,14 +75,10 @@ p { margin: 0; text-wrap: pretty; }
 .sug small { display: block; color: #6d5648; font-weight: 600; margin-top: 4px; } .sug small:first-child { margin: 0; }
 .sug s { color: #6d5648; } .sug em { display: block; font-style: normal; font-weight: 700; color: #725a0f; margin-top: 6px; }
 .troca { top: 50%; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.troca[hidden], .frutas[hidden] { display: none; }
+.troca[hidden] { display: none; }
 .troca .ic { width: 58px; flex: none; } .troca span:nth-child(2) { flex: 1; } .troca b { display: block; font-size: 17px; line-height: 1.2; } .troca i { font-style: normal; font-size: 14px; color: #6d5648; }
 .troca .bt { background: #d1ddb0; color: #35521e; font-weight: 700; font-size: 15px; border-radius: 99px; padding: 9px 14px; }
-.troca:focus-visible, .feira button:focus-visible, .frutas button:focus-visible, input:focus-visible { outline: 3px solid var(--cacau); outline-offset: 3px; }
-.frutas { display: flex; gap: 8px; flex-wrap: wrap; }
-.frutas button { width: 54px; height: 54px; padding: 8px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--cru) 60%, transparent); cursor: pointer; transition: transform .25s cubic-bezier(.3, 1.8, .5, 1), background-color .2s; }
-.frutas button:hover { transform: scale(1.12) rotate(-6deg); }
-.frutas [aria-pressed=true] { background: var(--cru); box-shadow: 0 0 0 3px var(--cacau); }
+.troca:focus-visible, .feira button:focus-visible, input:focus-visible { outline: 3px solid var(--cacau); outline-offset: 3px; }
 
 /* bandeirinhas: o comprimento é a meta do dia */
 .semana { width: min(500px, 52%); position: relative; z-index: 1; display: grid; gap: 10px; }
@@ -174,7 +166,7 @@ details > :not(summary) { padding-bottom: 18px; }
   .abre .fone img { border-radius: 26px; }
   .inicio .a-topo { width: 47%; }
   .inicio .a-base { width: 88%; }
-  .inicio .a-pe { width: 56%; }
+  .inicio .a-pe { --w: 56vw; }
   .cartoes { grid-template-columns: minmax(0, 1fr); }
   .cartao { height: 580px; padding-top: 32px; }
   .inteiro { flex-direction: column; align-items: center; text-align: center; height: auto; padding: 32px 24px 28px; }
@@ -182,7 +174,6 @@ details > :not(summary) { padding-bottom: 18px; }
   .inteiro p { margin-inline: auto; }
   .semana { width: 100%; }
   .varal { gap: 5px; } .varal::before { left: -24px; right: -24px; } .bd { font-size: 14px; }
-  .frutas { gap: 6px; flex-wrap: nowrap; } .frutas button { width: 50px; height: auto; aspect-ratio: 1; padding: 13%; padding: clamp(6px, 2vw, 8px); }
   .aneis .grande b { font-size: 27px; } .aneis .grande i { font-size: 11px; } .aneis .tres { font-size: 11px; } .aneis .tres .r { width: 42px; } .aneis .tres b { font-size: 12px; }
   .feira ul { gap: 14px 4px; margin: 4px 0 8px; }
   .feira { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lista { display: contents; } .lista h2 { order: -3; } .lista .sub { order: -2; margin: 0; }
@@ -202,7 +193,7 @@ details > :not(summary) { padding-bottom: 18px; }
 @media (prefers-reduced-motion: no-preference) {
   .a-topo, .a-base, .a-pe, .abre .fone { transition: translate .5s ease-out; }
   .a-topo { translate: calc(var(--mx) * -22px) calc(var(--my) * -16px); scale: 1.03; transform-origin: 100% 0; animation: chega-topo 1.1s cubic-bezier(.2, .9, .3, 1.1) backwards; }
-  .a-base { translate: calc(var(--mx) * -34px) calc(var(--my) * -20px); scale: 1.05; transform-origin: 100% 100%; animation: chega-base 1.1s .1s cubic-bezier(.2, .9, .3, 1.1) backwards; }
+  .a-base { translate: calc(var(--mx) * -24px) calc(var(--my) * -14px); scale: 1.05; transform-origin: 100% 100%; animation: chega-base 1.1s .1s cubic-bezier(.2, .9, .3, 1.1) backwards; }
   .a-pe { translate: calc(var(--mx) * -26px) calc(var(--my) * -14px); scale: 1.06; transform-origin: 0 100%; animation: chega-pe 1.1s .15s cubic-bezier(.2, .9, .3, 1.1) backwards; }
   .capa .fone { translate: calc(var(--mx) * 10px) calc(var(--my) * 8px); }
   .folhas { animation: folha 8s ease-in-out infinite alternate; } .a-topo .folhas { transform-origin: 100% 20%; } .a-base .folhas { transform-origin: 100% 100%; animation-duration: 10s; }
@@ -210,7 +201,7 @@ details > :not(summary) { padding-bottom: 18px; }
   .a-topo .c1 { transform-origin: 60% 0; animation: pendulo 3.4s ease-in-out infinite alternate; } .a-topo .c2 { transform-origin: 60% 0; animation: pendulo 4.1s -1.5s ease-in-out infinite alternate; }
   .a-base .b { transform-origin: 55% 10%; animation: folha 6s ease-in-out infinite alternate; } .a-base .f { animation: flor 9s ease-in-out infinite alternate; }
   .capa h1 span { animation: escreve 1s .25s cubic-bezier(.5, 0, .3, 1) backwards; } .capa h1 span + span { animation: escreve .7s 1.1s cubic-bezier(.5, 0, .3, 1) backwards; }
-  .capa .txt > p, .frutas { animation: sobe .7s 1.3s ease-out backwards; } .frutas { animation-delay: 1.5s; }
+  .capa .txt > p { animation: sobe .7s 1.3s ease-out backwards; }
   .abre .fone { animation: celular 1s .2s cubic-bezier(.2, .9, .3, 1.1) backwards; }
   .aneis { animation: salta .7s .9s cubic-bezier(.3, 1.7, .5, 1) backwards; }
   .aneis .v { animation: enche 1.5s 1s ease-out backwards; }

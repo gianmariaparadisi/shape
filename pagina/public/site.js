@@ -24,7 +24,7 @@
     el._r = requestAnimationFrame(f);
   };
 
-  // capa: folhas acompanham o ponteiro e a fruta escolhida muda a cor
+  // capa: as folhas acompanham o ponteiro
   const capa = $('.capa');
   if (matchMedia('(hover: hover)').matches) capa.addEventListener('pointermove', e => {
     if (calmo.matches) return;
@@ -32,23 +32,7 @@
     capa.style.setProperty('--mx', ((e.clientX - r.left) / r.width - .5).toFixed(3));
     capa.style.setProperty('--my', ((e.clientY - r.top) / r.height - .5).toFixed(3));
   });
-  const frutas = $('.frutas');
-  if (frutas) {
-    frutas.hidden = false;
-    $$('.aneis b[data-n]').forEach(b => conta(b, +b.dataset.n, 0, 1500));
-    let vez = 0;
-    frutas.addEventListener('click', async e => {
-      const b = e.target.closest('button'); if (!b) return;
-      const f = b.dataset.fruta, n = ++vez, i = new Image();
-      $$('button', frutas).forEach(x => x.setAttribute('aria-pressed', x === b));
-      i.src = `/tela-hoje-${f}.webp`;
-      await i.decode().catch(() => {});
-      if (n !== vez) return;
-      $('#tela').src = i.src;
-      capa.dataset.fruta = f;
-      $('meta[name=theme-color]').content = getComputedStyle(capa).getPropertyValue('--f').trim();
-    });
-  }
+  $$('.aneis b[data-n]').forEach(b => conta(b, +b.dataset.n, 0, 1500));
 
   // trocar o arroz
   const tr = $('.troca');
