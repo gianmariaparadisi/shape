@@ -1266,3 +1266,13 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .opt .top-l:has(> .fa) + .delta { margin-left: 36px; }
 @media (max-width: 350px) { .plan-opt .fa { width: 24px; height: 24px; } }
 :root[data-mode=dark] .tweek.bandeiras .tw { background-blend-mode: soft-light; }
+/* descrever a refeição: conferência com a quantidade de cada alimento */
+.md-r { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sheet h2 + .md-r { border-top: 0; }
+.md-r > :nth-child(n+4) { grid-column: 2 / -1; }
+.md-alt { min-width: 0; width: 100%; padding: 8px 10px; font-weight: 600; text-overflow: ellipsis; }
+.md-q { display: flex; align-items: center; gap: 8px; }
+.md-q .input { width: 84px; flex: none; padding: 8px 10px; text-align: right; }
+.md-r.need .md-q .input, .md-r.need .md-alt:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.md-r .unit-btns { margin-top: 0; }
+.md-tot { margin-top: 10px; }

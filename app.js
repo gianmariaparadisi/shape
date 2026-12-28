@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 138; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 139; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1781,6 +1781,7 @@ function pickFood(title, onPick, opts = {}) {
   const gap = opts.gap;
   const gapHtml = gap && ['p', 'c', 'g'].some(k => gap[k] >= 1) ? `<div class="gap-n">${['p', 'c', 'g'].map(k => `<span><i class="dot ${k}"></i>${k.toUpperCase()} ${gap[k] >= 1 ? '−' + fmt0(gap[k]) : '0'} g</span>`).join('')}</div>` : '';
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
+    ${opts.say ? `<button class="btn soft wide" data-action="md-open" data-meal="${esc(opts.say)}" style="margin-bottom:10px">Falar ou escrever tudo de uma vez</button>` : ''}
     <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
     <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline">Código de barras</button>${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
@@ -3079,6 +3080,7 @@ function pickUnit(M, g) {
   return best;
 }
 const unitTxt = (M, n, z) => { const [g, one, many] = M.u, pl = n >= 2; return `${nTxt(n)} ${pl ? many : one}${M.x ? '' : ` ${z === 2 ? 'grande' : SIZES[z] + g}${pl ? 's' : ''}`}`; };
+const plUn = s => { const [w, ...r] = s.split(' '); return [/r$/.test(w) ? w + 'es' : w + 's', ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '); };
 function measure(f, q) {
   if (!f || !(q > 0)) return '';
   const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, one, many); };
@@ -3086,7 +3088,7 @@ function measure(f, q) {
   if (M.pp && q < 8) return part(...M.pp);
   if (M.p) return part(...M.p);
   if (M.u) { const b = pickUnit(M, q * facOf(f)); return b ? unitTxt(M, b.n, b.z) : ''; }
-  if (f.u && f.un) { const [w, ...r] = f.un.split(' '), pl = /r$/.test(w) ? w + 'es' : w + 's'; return part(f.un, [pl, ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '), f.u); }
+  if (f.u && f.un) return part(f.un, plUn(f.un), f.u);
   return '';
 }
 const mq = (f, q) => { const m = measure(f, q); return m ? ` <span class="med">(${m})</span>` : ''; };
@@ -3558,6 +3560,273 @@ function dpAddSheet() {
     $('#dp-res').innerHTML = (t.length >= 2 ? `<li data-action="dp-add-x"><span class="nm">Anotar “${esc($('#dp-q').value.trim())}”</span></li>` : '') + L.map(f => `<li data-action="dp-add-f" data-f="${esc(f.id)}"><span class="nm">${esc(buyOf(f).n)}</span></li>`).join('');
   };
   $('#dp-q').addEventListener('input', draw); $('#dp-q').focus();
+}
+/* ----- "descrever a refeição" no + do diário (Gian 28/12: falar ou escrever e entrar tudo de uma vez) -----
+   Mesmo caminho da despensa: ditado do teclado e regras, sem inteligência artificial. A quantidade vem do que a pessoa
+   disse ("2 ovos", "150 g de arroz", "3 colheres de sopa"); se não disse, vale a do plano para aquele alimento; se não
+   está no plano, o app pede. Nunca inventa. mdOpen(refeição, dia, itens) abre a conferência com itens de outra origem. */
+let mdDraft = null, mdDict = null;
+const NUMS = Object.fromEntries('um:1 uma:1 dois:2 duas:2 tres:3 quatro:4 cinco:5 seis:6 sete:7 oito:8 nove:9 dez:10 onze:11 doze:12 treze:13 quatorze:14 catorze:14 quinze:15 dezesseis:16 dezessete:17 dezoito:18 dezenove:19 vinte:20 trinta:30 quarenta:40 cinquenta:50 sessenta:60 setenta:70 oitenta:80 noventa:90 cem:100 cento:100 duzentos:200 duzentas:200 trezentos:300 trezentas:300 quatrocentos:400 quatrocentas:400 quinhentos:500 quinhentas:500 seiscentos:600 setecentos:700 oitocentos:800 novecentos:900'.split(' ').map(x => x.split(':')).map(([w, n]) => [w, +n]));
+// medida dita → chave; a mesma lista lê os nomes de medida das tabelas ("filé médio", "pote de 170 g")
+const MD_UN = [[/^(g|gr|grs|gramas?)\b/, 'g'], [/^(kg|kgs|quilos?|kilos?)\b/, 'kg'], [/^(ml|mls|mililitros?)\b/, 'ml'], [/^(l|litros?)\b/, 'l'],
+  [/^colher(es)? (de )?sopa\b/, 'sopa'], [/^colher(es)? (de )?sobremesa\b/, 'sobremesa'], [/^colher(es)? (de )?cha\b/, 'cha'], [/^colher(es)? (de )?servir\b/, 'servir'], [/^colher(es)?\b/, 'colher'],
+  [/^conchas?\b/, 'concha'], [/^xicaras?( de cha)?\b/, 'xicara'], [/^copos?( americanos?)?\b/, 'copo'], [/^fatias?\b/, 'fatia'], [/^files?\b/, 'file'], [/^bifes?\b/, 'bife'], [/^pegador(es)?\b/, 'pegador'], [/^rodelas?\b/, 'rodela'],
+  [/^pedacos?\b/, 'pedaco'], [/^latas?\b/, 'lata'], [/^latinhas?\b/, 'lata'], [/^(potes?|potinhos?)\b/, 'pote'], [/^(scoops?|dosador(es)?|doses?)\b/, 'scoop'], [/^capsulas?\b/, 'capsula'], [/^bolas?\b/, 'bola'], [/^tacas?\b/, 'taca'],
+  [/^prato fundo\b/, 'fundo'], [/^(pratos?|pratinhos?)\b/, 'prato'], [/^(porcao|porcoes)\b/, 'porcao'], [/^(punhados?|garrafas?|pacotes?|caixas?|potao|tigelas?|barras?|quadradinhos?|pitadas?|fio|sache|saches)\b/, 'outra'], [/^(unidades?|un)\b/, 'un']];
+const unKey = s => { const t = normW(s), u = MD_UN.find(([rx]) => rx.test(t)); return u ? u[1] : /^(ovos?|claras?|lanches?|pecas?|sanduiches?|cookies?|folha)/.test(t) ? 'un' : ''; };
+const MD_ML = {xicara: 200, copo: 200, fundo: 250, sopa: 10, cha: 5}; // Anvisa, RDC 359/2003, item 3.1
+const isLiq = f => medOf(f).l === 1 || (/^(leite|cafe|cha|suco|agua|cerveja|vinho|refrigerante|vitamina|iogurte liquido|bebida)\b|\bsuco\b/.test(normW(f.n)) && !/\b(po|condensado|torrado|concentrado|farinha)\b/.test(normW(f.n)));
+// quanto pesa uma medida deste alimento; null quando não há fonte
+function unitG(f, un, z) {
+  const M = medOf(f), L = [M.p, M.pp, f.u && f.un ? [f.un, '', f.u] : null, M.b].filter(Boolean).map(x => [unKey(x[0]), x[2]]), get = k => (L.find(x => x[0] === k) || [])[1];
+  const dens = M.l && /azeite|oleo/.test(f.id) ? 0.92 : 1;
+  if (un === 'g' || un === 'kg') return un === 'g' ? 1 : 1000;
+  if (un === 'ml' || un === 'l') return (un === 'ml' ? 1 : 1000) * dens;
+  if (un === 'un' || !un) {
+    if (M.ov) return M.ov;
+    if (M.u) { const s = M.s[z ?? 1] || (z == null ? M.s[2] || M.s[0] : 0); return s ? s / facOf(f) : null; }
+    for (const k of ['un', 'fatia', 'file', 'bife', 'bola', 'capsula', 'lata', 'pote', ...(/^cafe\b/.test(normW(f.n)) ? ['xicara'] : [])]) if (get(k)) return get(k);
+    // castanha, morango, uva: a medida é o próprio alimento
+    return M.p && normW(f.n).startsWith(normW(M.p[0]).slice(0, 5)) ? M.p[2] : null;
+  }
+  if (un === 'colher') return unitG(f, 'sopa') ?? get('servir') ?? null;
+  if (get(un)) return get(un);
+  if (un === 'pedaco' && M.u && unKey(M.u[1]) === 'pedaco') return unitG(f, 'un', z);
+  if (un === 'sopa' && get('cha')) return get('cha') * 2;
+  if (un === 'cha' && get('sopa')) return get('sopa') / 2;
+  return MD_ML[un] && isLiq(f) ? MD_ML[un] * dens : null;
+}
+const mdRound = q => q >= 20 ? Math.round(q) : r1(q);
+
+// nomes que a pessoa pode dizer → alimento. O que está no plano da refeição ganha do resto
+function mealDict(mid, date) {
+  const D = new Map(), key = s => normW(s).split(' ').map(stem).join(' '), put = (p, f, alt) => { const k = key(p); if (k && f && !D.has(k)) D.set(k, {f, alt}); };
+  const all = allFoods(), base = all.filter(isGeneric), has = (f, a) => (' ' + key(f.n) + ' ').includes(' ' + a + ' ');
+  const alts = a => base.filter(f => has(f, a) && !/\bcr[ua]a?$/.test(normW(f.n))).slice(0, 14);
+  const plan = [], ms = [...S.settings.meals].sort((a, b) => (b.id === mid) - (a.id === mid));
+  for (const m of ms) for (const it of S.plan.meals[m.id] || []) { const oi = planOi(date, it); for (const o of [it.opts[oi], ...(m.id === mid ? it.opts : [])]) { const f = o && food(o.f); if (f && !plan.includes(f)) plan.push(f); } }
+  for (const f of plan) put(f.n, f);
+  const own = Object.values(S.foods).filter(f => !f.del && !BASE[f.id]);
+  for (const f of own) put(f.n, f);
+  for (const f of plan) {
+    put(buyOf(f).n, f, alts(key(buyOf(f).n)));
+    const m = /^(?:(?:peito|file|coxa|farelo|goma) de )?([a-z]+)/.exec(normW(f.n)); // "frango" é o peito de frango do plano
+    if (m && !/^(pasta|mix|semente|proteina|creme|molho|castanha|suco)$/.test(m[1])) put(m[1], f, alts(stem(m[1])));
+  }
+  for (const f of base) put(f.n, f);
+  for (const [a, id] of Object.entries(SAY_ALIAS)) put(a, BASE['b:' + id], alts(key(a)));
+  for (const f of base) if (!/\bcr[ua]a?$/.test(normW(f.n))) put(buyOf(f).n, f, alts(key(buyOf(f).n)));
+  put('suco de laranja', BASE['b:laranja-pera-suco']); put('clara', BASE['b:clara-de-ovo-cozida']); put('refrigerante', BASE['b:refrigerante-comum']); put('refri', BASE['b:refrigerante-comum']); put('cerveja', BASE['b:cerveja-comum']); put('cafezinho', BASE['b:cafe-coado-sem-acucar']); put('batata frita', BASE['b:batata-inglesa-frita']); put('ovo inteiro', D.get('ovo').f, D.get('ovo').alt);
+  D.set('bife', {f: null, w: 'bife', alt: base.filter(f => unKey((medOf(f).p || [''])[0]) === 'bife')});
+  // preparações das tabelas TACO e IBGE e lanches: só pelo nome inteiro. "Arroz com feijão" são dois alimentos
+  for (const f of all) if (!f.oba && !isGeneric(f) && !/ com | cr[ua]a?$/.test(normW(f.n).replace(/^cafe com leite$/, ''))) put(f.n, f);
+  const heads = {}; for (const f of all) if (!f.oba && !/\bcr[ua]a?$/.test(normW(f.n))) (heads[stem(normW(f.n).split(' ')[0])] ||= []).push(f);
+  for (const L of Object.values(heads)) L.sort((a, b) => a.n.length - b.n.length);
+  return {D, keys: [...D.keys()], max: Math.min(8, Math.max(...[...D.keys()].map(k => k.split(' ').length))), heads, all};
+}
+const MD_STOP = new Set([...SAY_STOP, ...'comi comemos comendo bebi tomei tomar beber almocei jantei lanchei fiz coloquei pus depois antes acompanhado junto prato refeicao cheia cheio rasa raso cheias rasas boa bom belo so apenas cerca aproximadamente uns umas quase meio meia ao comer estava era eram teve deu gostoso gostosa delicioso mesmo'.split(' ')]);
+const MD_COOK = /^(cozid|assad|grelhad|refogad|frit|mexid|cru|crua|quente|gelad|fri[oa]$|pic[ad]|ralad|desfiad|temperad|puro|pura|fresc|natural|tostad|amassad|fatiad|caseir)/;
+const MD_ADD = /^(coloca|colocar|poe|por|bota|adiciona|adicionar|acrescenta|inclui|era|eram)$/;
+const MD_ZERO = /^(agua com gas|agua|sal|gelo|adocante|pimenta do reino|pimenta|vinagre|canela|alho|limao|oregano)\b/;
+// número no começo da lista de palavras: {n, len} ("2", "1/2", "meia", "cento e cinquenta", "meia duzia")
+function numAt(w) {
+  const m = /^(\d+)\/(\d+)$/.exec(w[0]); if (m && +m[2]) return {n: m[1] / m[2], len: 1};
+  let n, len = 1;
+  if (/^\d+(\.\d+)?$/.test(w[0])) n = +w[0];
+  else if (/^mei[oa]$/.test(w[0])) n = 0.5;
+  else if (NUMS[w[0]]) { n = NUMS[w[0]]; let last = n; while (w[len] === 'e' && NUMS[w[len + 1]] && last >= 20 && NUMS[w[len + 1]] < (last >= 100 ? 100 : 10)) { last = NUMS[w[len + 1]]; n += last; len += 2; } }
+  else return null;
+  if (w[len] === 'e' && /^mei[oa]$/.test(w[len + 1] || '')) { n += 0.5; len += 2; }
+  if (/^duzias?$/.test(w[len] || '')) { n *= 12; len++; }
+  return {n, len};
+}
+// texto → {items: [{f, q, alt, del}], unk: ['...'], zero: ['...']}. q null = não disse quanto
+function parseMeal(text, X) {
+  const {D, keys, max, heads, all} = X, out = [], unk = [], zero = [];
+  const raw = Object.fromEntries(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(w => [norm(w), w]));
+  const txt = norm(text).replace(/½/g, ' 1/2 ').replace(/¼/g, ' 1/4 ').replace(/(\d)[.,](\d)/g, '$1_$2').replace(/(\d)([a-z])/g, '$1 $2').replace(/\b(no|na|de|do|meu|minha) (cafe da manha|almoco|jantar|janta|lanche( da (manha|tarde))?|ceia)\b/g, ' ');
+  for (const sent of txt.split(/[.;!?\n]+/)) {
+    const T = [];
+    for (const [ci, cl] of sent.split(',').entries()) {
+      if (ci) T.push({t: 'sep'});
+      let w = cl.replace(/_/g, '.').replace(/[^a-z0-9./% ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const foodAt = (w, lim = max) => {
+        for (let n = Math.min(lim, w.length); n > 0; n--) {
+          const p = w.slice(0, n).map(stem).join(' '); let k = D.has(p) ? p : null;
+          if (!k && p.length >= 6 && w[0].length > 2 && !MD_STOP.has(w[0]) && !MD_COOK.test(p)) k = keys.find(x => x.length >= 6 && Math.abs(x.length - p.length) < 2 && x.split(' ').length === n && lev1(x, p));
+          if (k) return {t: 'food', ...D.get(k), len: n};
+        }
+        return null;
+      };
+      while (w.length) {
+        const rest = w.join(' '), last = T[T.length - 1]; let m;
+        const eat = (x, n) => { T.push(x); w = w.slice(n); };
+        if ((m = /^(tira|tirar|tire|remove|remover|apaga|apagar|troca|trocar|troque|sem|nem|nao (comi|tomei|bebi|teve|tinha|quis|foi))\b/.exec(rest))) { eat({t: 'no', del: /^(tir|rem|apag|troc)/.test(m[0])}, m[0].split(' ').length); continue; }
+        if ((m = /^(um |uma )?(pouco|pouca|pouquinho|pouquinha|bocado|tiquinho)( de)?\b/.exec(rest))) { eat({t: 'qty', n: null, de: true}, m[0].split(' ').length); continue; }
+        const N = numAt(w);
+        let v = N ? w.slice(N.len) : w, ug = null;
+        const longF = foodAt(v), un = !(longF && longF.len > 1) && MD_UN.find(([rx]) => rx.test(v.join(' ')));
+        const bif = un && un[1] === 'bife' && !(v[1] === 'de' && foodAt(v.slice(2))); // só "bife": qual carne, a pessoa escolhe
+        if (un && !bif && (N || un[1].length > 2)) { // "150 g", "3 colheres de sopa", "filé de frango"
+          const um = un[0].exec(v.join(' ')), plural = /s$/.test(um[0].split(' ')[0]); v = v.slice(um[0].split(' ').length); ug = un[1];
+          let n = N ? N.n : plural ? null : 1; if (N && v[0] === 'e' && /^mei[oa]$/.test(v[1] || '')) { n += 0.5; v = v.slice(2); }
+          let z = null; while (v[0] && /^(pequen|medi[oa]|grand|chei|ras[oa]|bem$|gord)/.test(v[0])) { z = v[0][0] === 'p' ? 0 : v[0][0] === 'm' ? 1 : /^gran/.test(v[0]) ? 2 : z; v = v.slice(1); }
+          const de = /^(de|do|da|dos|das)$/.test(v[0] || ''); T.push({t: 'qty', n, un: ug, z, de}); w = de ? v.slice(1) : v; continue;
+        }
+        if (N) {
+          if (v[0] === 'ou' && numAt(v.slice(1))) { eat({t: 'qty', n: null}, N.len + 1 + numAt(v.slice(1)).len); continue; } // "2 ou 3": a pessoa decide
+          eat({t: 'qty', n: N.n}, N.len); continue;
+        }
+        if ((m = /^(pequen|medi[oa]|grand)/.exec(w[0]))) { eat({t: 'size', z: m[1][0] === 'p' ? 0 : m[1][0] === 'm' ? 1 : 2}, 1); continue; }
+        if (longF && !(longF.len === 1 && last && last.t === 'food' && MD_COOK.test(w[0]))) { eat(longF, longF.len); continue; }
+        if ((m = MD_ZERO.exec(rest))) { eat({t: 'zero', w: m[0]}, m[0].split(' ').length); continue; }
+        const s0 = stem(w[0]).replace(/[ao]$/, '');
+        if (last && last.t === 'food' && s0.length > 3 && !MD_STOP.has(w[0])) { // "frango assado", "queijo prato": a variação que tem essa palavra
+          const hd = stem(normW(last.said || last.f.n).split(' ')[0]), hw = w0 => (' ' + normW(w0) + ' '), said = last.words || [hd];
+          const c = normW(last.f.n).includes(s0) ? last.f : all.filter(f => !f.oba && said.every(x => hw(f.n).includes(' ' + x)) && hw(f.n).includes(' ' + s0)).sort((a, b) => isGeneric(b) - isGeneric(a) || a.n.length - b.n.length)[0];
+          if (c) { last.f = c; w = w.slice(1); continue; }
+        }
+        if (MD_COOK.test(w[0])) { w = w.slice(1); continue; }
+        if (w[0] === 'e' || w[0] === 'com' || w[0] === 'mais' || w[0] === 'mas' || w[0] === 'por' || MD_ADD.test(w[0])) T.push({t: 'sep', cut: !/^(e|com)$/.test(w[0])});
+        else if (!MD_STOP.has(w[0]) && w[0].length > 1 && !/^\d/.test(w[0])) {
+          const H = heads[stem(w[0])]; // "lasanha": existe na base, mas só com sobrenome. A pessoa escolhe qual
+          if (H && w[0].length > 3 && !(last && last.t === 'unk')) T.push({t: 'food', f: null, alt: H.slice(0, 14), w: w[0]});
+          else if (last && last.t === 'unk') last.w += ' ' + w[0]; else T.push({t: 'unk', w: w[0]});
+        }
+        w = w.slice(1);
+      }
+    }
+    // quem é dono de cada quantidade: "2 ovos" (antes) ou "arroz 150 g" (depois)
+    const isF = x => x && /food|unk|zero/.test(x.t);
+    T.forEach((x, i) => {
+      if (x.t === 'size') { const p = T[i - 1]; if (isF(p)) { p.z = x.z; } else if (isF(T[i + 1])) T[i + 1].z = x.z; return; }
+      if (x.t !== 'qty') return;
+      let nx = i + 1; while (T[nx] && T[nx].t === 'size') nx++;
+      let e = i; while (T[e + 1] && T[e + 1].t !== 'sep' && T[e + 1].t !== 'no') e++;
+      const prev = isF(T[i - 1]) && !T[i - 1].qy ? T[i - 1] : null, next = isF(T[nx]) ? T[nx] : null;
+      const to = next && (x.de || !prev || T[e].t !== 'qty') ? next : prev || (T[i - 1] && T[i - 1].t === 'sep' && isF(T[i - 2]) && !T[i - 2].qy && !next ? T[i - 2] : null);
+      if (to) to.qy = x;
+    });
+    T.forEach((x, i) => {
+      if (!isF(x)) return;
+      let j = i - 1; while (j >= 0 && /size|qty/.test(T[j].t)) j--;
+      let no = T[j] && T[j].t === 'no' ? T[j] : null;
+      if (!no && !x.qy && T[j] && T[j].t === 'sep' && !T[j].cut) { const b = T.slice(0, j).reverse().find(y => isF(y) || y.cut); if (b && b.no && b.no.del) no = b.no; } // "tira o pão e a manteiga"
+      x.no = no;
+      if (no && !no.del) return;
+      if (x.t === 'unk') { if (!no) unk.push(x.w.split(' ').map(w => raw[w] || w).join(' ')); return; }
+      if (x.t === 'zero') { zero.push(x.w.split(' ').map(w => raw[w] || w).join(' ')); return; }
+      const said = x.qy || (x.z != null ? {n: 1} : null);
+      out.push({f: x.f ? x.f.id : null, said: said && {n: said.n, un: said.un, z: x.z ?? said.z}, alt: (x.alt || []).map(f => f.id), w: x.w ? raw[x.w] || x.w : '', del: !!no});
+    });
+  }
+  return {items: out, unk, zero};
+}
+// quantidade do item e se ele é um dos previstos no plano da refeição
+function mdResolve(x) {
+  const {mid, date} = mdDraft, f = x.f && food(x.f), day = getDay(date);
+  x.pl = null; x.fromPlan = false; if (!x.hand) x.q = x.q0 ?? null;
+  if (!f) return x;
+  const used = new Set([...(day.meals[mid] || []).map(e => e.pl), ...mdDraft.items.filter(y => y !== x && y.pl).map(y => y.pl)]);
+  let best = null;
+  for (const it of S.plan.meals[mid] || []) {
+    if (used.has(it.id) || !it.opts[0] || skipped(day, mid, it)) continue;
+    const oi = planOi(date, it), k = it.opts.findIndex(o => o.f === f.id), same = food(it.opts[oi].f) && buyOf(food(it.opts[oi].f)).k === buyOf(f).k;
+    const sc = it.opts[oi].f === f.id ? 3 : same ? 2 : k >= 0 ? 1 : 0;
+    if (sc && (!best || sc > best.sc)) best = {sc, it, oi: sc === 3 ? oi : k >= 0 ? k : -1, q: sc >= 2 ? planQ(date, it) : it.opts[k].q};
+  }
+  if (best) { x.pl = best.it.id; x.oi = best.oi; }
+  if (x.hand) return x;
+  if (x.said) { const u = x.said.n > 0 ? unitG(f, x.said.un, x.said.z) : null; x.q = u ? mdRound(u * x.said.n) : null; }
+  else if (x.q == null && best) { x.q = best.q; x.fromPlan = true; }
+  return x;
+}
+function mdOpen(mid, date, items = [], r = {}) {
+  mdDraft = {mid, date, items: [], unk: r.unk || [], zero: r.zero || []}; mdDict = null;
+  mdMerge({items, unk: [], zero: []}); mdCheckSheet();
+}
+function mdMerge(r, fix) {
+  const D = mdDraft;
+  for (const x of r.items) {
+    const i = fix || x.del ? D.items.findIndex(y => y.f && y.f === x.f || (y.f && x.f && buyOf(food(y.f)).k === buyOf(food(x.f)).k) || (!y.f && y.w && x.w && stem(norm(y.w)) === stem(norm(x.w)))) : -1;
+    if (x.del) { if (i >= 0) D.items.splice(i, 1); continue; }
+    if (i >= 0) { if (x.said || x.q != null) Object.assign(D.items[i], {f: x.f, said: x.said, q0: x.q, hand: false}); mdResolve(D.items[i]); continue; }
+    const y = {f: x.f, said: x.said || null, q0: x.q ?? null, alt: x.alt || [], w: x.w || ''}; D.items.push(y); mdResolve(y);
+  }
+  D.unk.push(...r.unk); for (const z of r.zero) if (!D.zero.includes(z)) D.zero.push(z);
+}
+function mdSaySheet(mid, date) {
+  mdDraft = {mid, date, items: [], unk: [], zero: []}; mdDict = null; sheetCtx = null;
+  openSheet(`<h2>O que você comeu?</h2>
+    <div class="small muted" style="margin-bottom:8px">Fale pelo microfone do teclado, ou escreva.</div>
+    <textarea class="input" id="md-txt" rows="4" placeholder="2 ovos, uma banana grande e 3 colheres de sopa de aveia"></textarea>
+    <button class="btn primary wide" data-action="md-read" style="margin-top:10px">Conferir</button>`);
+  $('#md-txt').focus();
+}
+function mdCheckSheet() {
+  sheetCtx = null;
+  const D = mdDraft, need = D.items.filter(x => !x.f || !(x.q > 0)).length, tot = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO);
+  const row = (x, i) => {
+    const f = x.f && food(x.f), ids = [...new Set([...(x.f ? [x.f] : []), ...x.alt])].filter(id => food(id));
+    const un = f && !(x.q > 0) ? [['un', (medOf(f).u || medOf(f).p || [f.un, plUn(f.un || '')]).slice(medOf(f).u ? 1 : 0)], ['sopa', ['colher de sopa', 'colheres de sopa']], ['fatia', ['fatia', 'fatias']], ['copo', ['copo', 'copos']], ['concha', ['concha', 'conchas']]].map(([k, l]) => [unitG(f, k), l]).filter(([g, l], j, a) => g && l[0] && a.findIndex(y => y[1][0] === l[0]) === j).slice(0, 2) : [];
+    return `<div class="md-r ${f && x.q > 0 ? '' : 'need'}">${foodArt(f || {n: x.w || ''})}
+      <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>Qual ${esc(x.w || 'alimento')}?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
+      <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
+      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${x.q > 0 ? dec(x.q) : ''}" placeholder="?" aria-label="Quantidade de ${esc(f.n)} em gramas"><span>g</span><span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
+      ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
+      ${f && avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}).</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
+  };
+  openSheet(`<h2>É isso mesmo?</h2>
+    ${D.items.length ? D.items.map(row).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
+    ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="md-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="md-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
+    ${D.zero.length ? `<div class="small muted" style="margin-top:8px">Não entra na conta: ${esc(D.zero.join(', '))}</div>` : ''}
+    <div class="md-tot" id="md-tot"></div>
+    <div class="field" style="margin-top:12px"><label for="md-txt">Faltou algo ou tem erro? Fale de novo</label><textarea class="input" id="md-txt" rows="2" placeholder="Eram 3 ovos. Tira a banana."></textarea></div>
+    <button class="linkish" data-action="md-more">Corrigir a lista</button>
+    <button class="btn primary wide" id="md-ok" data-action="md-ok" style="margin-top:8px"></button>`);
+  mdFoot();
+  const B = $('#sheet-body');
+  B.querySelectorAll('.md-alt').forEach(s => s.addEventListener('change', () => {
+    const i = +s.dataset.i, x = D.items[i];
+    if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true}); mdResolve(x); });
+    if (!s.value) return; x.f = s.value; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
+  }));
+  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; x.q = num(n.value) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
+}
+const mdNote = x => { const f = food(x.f); return x.q > 0 ? [measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).map(esc).join(' · ') : 'quanto?'; };
+function mdFoot() {
+  const D = mdDraft, bad = D.items.filter(x => !x.f || !(x.q > 0)).length, t = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO), b = $('#md-ok');
+  $('#md-tot').innerHTML = t.k ? `<b>${fmt0(t.k)} kcal</b> · P ${fmt0(t.p)} · C ${fmt0(t.c)} · G ${fmt0(t.g)} g` : '';
+  b.disabled = !D.items.length || bad > 0;
+  b.textContent = bad ? `Falta completar ${bad} ${bad === 1 ? 'item' : 'itens'}` : 'É isso, adicionar';
+}
+// busca normal do diário; escolher ou fechar volta para a conferência
+function mdFind(q0, cb) {
+  const D = mdDraft, back = () => { mdDraft = D; mdCheckSheet(); };
+  pickFood('Buscar alimento', (fid, q) => { sheetCtx.onClose = null; cb(fid, q); back(); });
+  sheetCtx.confirmLabel = 'Usar'; sheetCtx.onClose = back;
+  $('#food-q').value = q0; $('#food-q').dispatchEvent(new Event('input'));
+}
+function mealAct(a, el) {
+  const D = mdDraft, i = +el.dataset.i;
+  switch (a) {
+    case 'md-open': mdSaySheet(el.dataset.meal, cur.date); break;
+    case 'md-read': case 'md-more': {
+      const t = $('#md-txt').value.trim(); if (!t) { toast('Fale ou escreva alguma coisa'); break; }
+      mdMerge(parseMeal(t, mdDict ||= mealDict(D.mid, D.date)), a === 'md-more'); mdCheckSheet(); break;
+    }
+    case 'md-del': D.items.splice(i, 1); D.items.forEach(mdResolve); mdCheckSheet(); break;
+    case 'md-set': Object.assign(D.items[i], {q: +el.dataset.q, hand: true}); mdCheckSheet(); break;
+    case 'md-unk-del': D.unk.splice(i, 1); mdCheckSheet(); break;
+    case 'md-find': mdFind(D.unk[i], (fid, q) => { D.unk.splice(i, 1); const x = {f: fid, q, hand: true, alt: [], w: ''}; D.items.push(x); mdResolve(x); }); break;
+    case 'md-ok': {
+      if (!D.items.length || D.items.some(x => !x.f || !(x.q > 0))) break;
+      const was = JSON.stringify(S.days[D.date] || null), n = D.items.length;
+      editDay(D.date, d => { for (const x of D.items) (d.meals[D.mid] ||= []).push(makeEntry(x.f, x.q, x.pl ? {pl: x.pl, oi: x.oi} : {})); });
+      mdDraft = null; closeSheet(); render();
+      toast(n === 1 ? '1 alimento adicionado' : `${n} alimentos adicionados`, () => { S.days[D.date] = {...(JSON.parse(was) || blankDay()), u: now()}; save(); render(); }); break;
+    }
+  }
 }
 function despAct(a, el) {
   const k = el.dataset.k, sh = curShop(), done = () => { save(); render(); };
@@ -6844,6 +7113,7 @@ document.addEventListener('click', ev => {
   if (wizGen && wizOn() && $('#sheet').hidden && a.startsWith('plan-gen-')) sheetCtx = wizGen;
   if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
   if (a.startsWith('dp-')) return despAct(a, el);
+  if (a.startsWith('md-')) return mealAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
@@ -7062,7 +7332,7 @@ document.addEventListener('click', ev => {
         editDay(date, d => { (d.meals[mealId] ||= []).push(makeEntry(fid, q)); });
         closeSheet(); render();
         toast(`${food(fid).n} ${fmt0(q)} g adicionado`);
-      }, {gap: mealGap(date, mealId), meal: mealId});
+      }, {gap: mealGap(date, mealId), meal: mealId, say: mealId});
       sheetCtx.confirmLabel = 'Adicionar';
       break;
     }
@@ -7077,7 +7347,7 @@ document.addEventListener('click', ev => {
     case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (famDraw) famDraw(); break;
     case 'gap-add': sheetCtx.onPick(el.dataset.id, +el.dataset.q); break;
     case 'set-qty': $('#qty').value = r1(+el.dataset.q); $('#qty').dispatchEvent(new Event('input')); break;
-    case 'back-to-search': { const c = sheetCtx; pickFood('Buscar alimento', c.onPick, {ref: c.ref, gap: c.gap}); sheetCtx.confirmLabel = c.confirmLabel; break; }
+    case 'back-to-search': { const c = sheetCtx; pickFood('Buscar alimento', c.onPick, {ref: c.ref, gap: c.gap}); sheetCtx.confirmLabel = c.confirmLabel; sheetCtx.onClose = c.onClose; break; }
     case 'confirm-qty': {
       const q = num($('#qty').value);
       if (!q || q <= 0) { toast('Informe a quantidade em gramas'); return; }
