@@ -6,7 +6,7 @@ const ARQ = [...fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8').match(/const F
   .filter(f => !['./', 'index.html', 'manifest.webmanifest'].includes(f)).concat('icon-192.png');
 fs.rmSync(www, {recursive: true, force: true});
 fs.mkdirSync(www);
-for (const f of ARQ) fs.copyFileSync(path.join(raiz, f), path.join(www, f));
+for (const f of ARQ) { fs.mkdirSync(path.dirname(path.join(www, f)), {recursive: true}); fs.copyFileSync(path.join(raiz, f), path.join(www, f)); }
 for (const d of ['ocr', 'tour']) fs.cpSync(path.join(raiz, d), path.join(www, d), {recursive: true});
 fs.copyFileSync(path.join(app, 'web', 'nativo.js'), path.join(www, 'nativo.js'));
 fs.copyFileSync(path.join(app, 'node_modules', '@capacitor', 'core', 'dist', 'capacitor.js'), path.join(www, 'capacitor.js'));
