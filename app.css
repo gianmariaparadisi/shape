@@ -1241,3 +1241,13 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .capa > img + img { left: auto; right: 0; object-position: right center; }
 .th-f img { width: 62px; height: 62px; }
 .mc-art img { width: 35px; height: 35px; }
+/* descrever a refeição: conferência com a quantidade de cada alimento */
+.md-r { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sheet h2 + .md-r { border-top: 0; }
+.md-r > :nth-child(n+3) { grid-column: 1 / -1; }
+.md-alt { min-width: 0; width: 100%; padding: 8px 10px; font-weight: 600; text-overflow: ellipsis; }
+.md-q { display: flex; align-items: center; gap: 8px; }
+.md-q .input { width: 84px; flex: none; padding: 8px 10px; text-align: right; }
+.md-r.need .md-q .input, .md-r.need .md-alt:first-child:last-of-type:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.md-r .unit-btns { margin-top: 0; }
+.md-tot { margin-top: 10px; }
