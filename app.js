@@ -77,7 +77,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 118; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 119; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -626,7 +626,7 @@ function tabBar() {
   const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
   const left = ['alim', 'treino'].filter(areaOn);
   while (left.length < 2) left.unshift(null);
-  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k ? btn(k) : '<span></span>').join('');
+  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>').join('');
 }
 let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 if (!AREAS[cur.area]) cur.area = 'hoje';
@@ -688,20 +688,149 @@ function guideShow() {
   if (!visible(el)) { guideI++; return guideShow(); }
   if (!el.closest('#tabs')) el.scrollIntoView({block: 'center'});
   let g = $('#guide');
-  if (!g) { g = document.createElement('div'); g.id = 'guide'; g.innerHTML = '<div class="g-hole"></div><div class="g-tip" role="dialog" aria-live="polite"></div>'; document.body.appendChild(g); }
-  requestAnimationFrame(() => {
-    const r = el.getBoundingClientRect(), pad = 6, hole = g.querySelector('.g-hole'), tip = g.querySelector('.g-tip');
-    Object.assign(hole.style, {top: r.top - pad + 'px', left: Math.max(4, r.left - pad) + 'px', width: Math.min(innerWidth - 8, r.width + pad * 2) + 'px', height: r.height + pad * 2 + 'px'});
-    const last = guideI === guideL.length - 1;
-    tip.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px"><button class="linkish small" data-action="guide-end">${last ? '' : 'Pular'}</button><div class="spacer"></div><span class="small muted">${guideI + 1} de ${guideL.length}</span><button class="btn primary sm" data-action="guide-next">${last ? 'Pronto' : 'Próximo'}</button></div>`;
-    // dica embaixo do destaque, ou em cima; se o destaque ocupa a tela, a dica fica no rodapé
-    const below = r.bottom + 190 < innerHeight, above = r.top > 200;
-    tip.style.top = below ? r.bottom + pad + 10 + 'px' : '';
-    tip.style.bottom = below ? '' : above ? innerHeight - r.top + pad + 10 + 'px' : '96px';
-    tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop');
-  });
+  if (!g) { g = document.createElement('div'); g.id = 'guide'; g.innerHTML = '<div class="g-tip" role="dialog" aria-live="polite"></div>'; document.body.appendChild(g); }
+  const last = guideI === guideL.length - 1, one = guideL.length === 1, tip = g.querySelector('.g-tip');
+  tip.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px">${last ? '' : '<button class="linkish small" data-action="guide-end">Pular</button>'}<div class="spacer"></div>${one ? '' : `<span class="small muted">${guideI + 1} de ${guideL.length}</span>`}<button class="btn primary sm" data-action="guide-next">${last ? 'Entendi' : 'Próximo'}</button></div>`;
+  spotOn(() => document.querySelector(sel), tip);
+  popIn(tip);
 }
-function guideEnd() { guideI = -1; $('#guide')?.remove(); S.settings.guided = 1; S.settings.u = now(); save(); }
+let guideDone = null;
+function guideEnd() {
+  guideI = -1; spotOff(); $('#guide')?.remove();
+  const f = guideDone; guideDone = null;
+  S.settings.guided = 1; S.settings.u = now(); save();
+  if (f) f();
+}
+const popIn = tip => { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); };
+
+/* ---------- destaque (Gian 28/12: "fica tudo clarinho, só aquele quadrado verde, a pessoa não entende") ----------
+   A tela inteira escurece, só o que importa fica claro, com um anel que pulsa e um dedo tocando quando é para tocar.
+   get() devolve o elemento (ou null: tudo escuro). Segue o elemento a cada quadro: rolagem, folha abrindo, redesenho. */
+let spot = null;
+const TAP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74z" class="tap-w"/><path d="M18.84 15.87l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6a1.5 1.5 0 0 0-3 0v10.74l-3.43-.72c-.38-.08-.76.04-1.03.3l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.08-.6-.24-1.22-.89-1.58z"/></svg>';
+function spotOn(get, tip) {
+  let box = $('#spot');
+  if (!box) { box = document.createElement('div'); box.id = 'spot'; box.innerHTML = `<div class="g-hole"><i class="g-ring"></i></div><div class="g-tap">${TAP_SVG}</div>`; document.body.appendChild(box); }
+  const fresh = !spot;
+  spot = {get, tip, box, key: '', moveAt: performance.now(), raf: spot ? spot.raf : 0};
+  box.classList.toggle('mv', !fresh);
+  if (fresh) spotTick();
+}
+function spotOff() { if (spot) cancelAnimationFrame(spot.raf); spot = null; $('#spot')?.remove(); }
+function spotTick() {
+  if (!spot) return;
+  spot.raf = requestAnimationFrame(spotTick);
+  const {get, tip, box} = spot, el = get(), hole = box.firstChild, tap = box.lastChild, r = el && el.getBoundingClientRect();
+  // troca de alvo: desliza por um instante; depois acompanha a rolagem sem atraso
+  if (performance.now() - spot.moveAt > 380) box.classList.remove('mv');
+  const h = tip.offsetHeight, key = r ? [r.top, r.left, r.width, r.height, h, innerHeight].map(Math.round).join() : 'none,' + h + ',' + innerHeight;
+  if (key === spot.key) return;
+  spot.key = key;
+  box.classList.toggle('all', !r);
+  if (!r) { tip.style.top = Math.max(16, (innerHeight - h) / 2) + 'px'; tip.style.bottom = 'auto'; return; }
+  const pad = 6, top = Math.max(4, r.top - pad), bot = Math.min(innerHeight - 4, r.bottom + pad), left = Math.max(4, r.left - pad), right = Math.min(innerWidth - 4, r.right + pad);
+  Object.assign(hole.style, {top: top + 'px', left: left + 'px', width: Math.max(0, right - left) + 'px', height: Math.max(0, bot - top) + 'px'});
+  // o dedo só em alvo pequeno (botão, círculo, aba); num cartão inteiro basta o anel
+  const small = r.height <= 80 && r.width <= 240;
+  tap.style.display = small ? '' : 'none';
+  // ponta do dedo no canto de baixo, para não tampar o que está sendo mostrado
+  tap.style.top = Math.min(r.top + r.height * 0.68, innerHeight - 46) + 'px'; tap.style.left = r.left + r.width * 0.84 + 'px';
+  // dica embaixo do destaque (com espaço para o dedo), em cima, ou no rodapé se o destaque ocupa a tela
+  const gap = small ? 40 : 12, below = bot + gap + h < innerHeight - 8, above = top - 12 - h > 8;
+  tip.style.bottom = 'auto';
+  tip.style.top = (below ? bot + gap : above ? top - 12 - h : innerHeight - h - 16) + 'px';
+}
+
+/* ---------- primeiros dias: o app abre aos poucos (Gian 28/12) ----------
+   Só para quem começa agora (S.settings.intro nasce em "Começar"). Hoje abre com a próxima refeição; cada parte
+   aparece quando a pessoa faz a coisa anterior, ou no dia seguinte, com uma explicação curta por cima da tela escura.
+   Quem já usava não tem intro e vê tudo. "Mostrar tudo" abre o resto de uma vez. Ir para uma aba escondida a abre. */
+const INTRO = [
+  {k: 'meal', on: () => mod('diet'), tips: [
+    ['#view .meal.mc', 'Esta é a sua próxima refeição', 'O app mostra uma de cada vez, com as quantidades do seu plano.'],
+    ['#view .meal.mc .food:not(.done) .check', 'Comeu? Marque aqui', 'Toque no círculo de cada alimento depois de comer.'],
+    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O ⇆ mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
+  {k: 'goals', on: () => mod('diet'), go: () => introFood() > 0, tips: [
+    ['#view .goals', 'Suas metas do dia', 'O que você marcou já entrou aqui: quanto comeu e quanto falta até o fim do dia.']]},
+  {k: 'alim', on: () => mod('diet'), go: introMealDone, tips: [
+    ['#tabs [data-area=alim]', 'Refeição completa. Conheça a Dieta', 'Aqui ficam todas as refeições do dia e o seu plano, que dá para mudar quando quiser.']]},
+  {k: 'todo', on: () => mod('water') || mod('gym') || mod('cardio') || mod('supps'), go: () => !mod('diet') || introSt().vis, tips: [
+    ['#view .goals .gr-w', 'Água', 'Bebeu? Toque no botão para somar 250 ml.'],
+    ['#view .todo .td', 'Tarefas do dia', 'Toque para marcar quando fizer.'],
+    ['#tabs [data-area=treino]', 'Treino', 'A sua divisão da semana e os exercícios de cada dia.']]},
+  {k: 'hub', on: () => mod('diet') && sugState(todayISO()) === 'on', can: () => hubHtml(todayISO()).includes('hub'), go: () => introFood() > (introSt().n || 0), tips: [
+    ['#view .hub', 'Sugestões do dia', 'Comeu a mais ou a menos? O app mostra como fechar o dia, já em gramas.']]},
+  {k: 'evo', on: () => true, go: () => introSt().at < todayISO(), tips: [
+    ['#tabs [data-area=evo]', 'Evolução', 'Agora que já há registros, aqui ficam os seus gráficos e as suas medidas.']]},
+];
+function introSt() { return S.settings.intro || {}; }
+function introFood() { return Object.values(S.days).reduce((n, d) => n + Object.values(d.meals || {}).reduce((a, x) => a + (x ? x.length : 0), 0), 0); }
+function introMealDone() {
+  const d = getDay(todayISO());
+  return S.settings.meals.some(m => (d.meals[m.id] || []).length && (S.plan.meals[m.id] || []).every(it => (d.meals[m.id] || []).some(e => e.pl === it.id) || skipped(d, m.id, it)));
+}
+const introOn = () => { const x = S.settings.intro; return !!(x && x.at && !x.done); };
+// a parte k ainda está escondida?
+const introHid = k => introOn() && !(S.settings.intro.on || []).includes(k);
+// falta só a central de sugestões, que espera ter o que sugerir: os primeiros dias já acabaram
+const introOnlyHub = () => INTRO.every(p => p.k === 'hub' || S.settings.intro.ok.includes(p.k));
+const introArea = a => ({alim: 'alim', treino: 'todo', evo: 'evo', corpo: 'evo'})[a];
+function introSave() { S.settings.u = now(); save(); }
+function introStart() {
+  const x = S.settings.intro; if (!x || x.at) return;
+  // sem plano pronto (vai cadastrar o próprio), a Dieta já aparece: é lá que a pessoa começa
+  const has = mod('diet') && planDayTotal().k;
+  x.at = x.last = todayISO(); x.on = has ? ['meal'] : mod('diet') ? ['meal', 'goals', 'alim'] : ['meal', 'goals', 'alim', 'todo']; x.ok = has ? [] : ['meal', 'goals', 'alim'];
+}
+function introAll() { const x = S.settings.intro; if (!x) return; x.done = 1; introSave(); render(); }
+let introTimer = 0;
+function introSoon() { clearTimeout(introTimer); if (introOn() && !demo) introTimer = setTimeout(introTick, 650); }
+function introTick() {
+  if (!introOn() || demo || guideI >= 0 || S.settings.wiz != null || !S.settings.owner || ageGate() || !$('#sheet').hidden) return;
+  const x = S.settings.intro;
+  if (cur.area === 'alim' && x.ok.includes('alim') && !x.vis) { x.vis = 1; introSave(); }
+  if (cur.area !== 'hoje' || document.body.classList.contains('welcome')) return;
+  // 1) parte que já apareceu e falta explicar
+  const wait = INTRO.find(p => x.on.includes(p.k) && !x.ok.includes(p.k));
+  if (wait) {
+    guideL = wait.tips.filter(([sel]) => visible(document.querySelector(sel)));
+    const fin = () => { x.ok.push(wait.k); x.n = introFood(); if (INTRO.every(p => x.ok.includes(p.k))) x.done = 1; introSave(); if (x.done || introOnlyHub()) render(); else introSoon(); };
+    if (!guideL.length) return fin();
+    guideDone = fin; guideI = 0; guideShow(); return;
+  }
+  // 2) próxima parte: aparece quando a pessoa fez o que vem antes, ou num outro dia. O que não usa é pulado
+  const next = INTRO.find(p => !x.on.includes(p.k) && !(p.can && p.on() && !p.can())); if (!next && INTRO.some(p => !x.on.includes(p.k))) return; // só faltam as sugestões, e hoje não há nenhuma
+  if (!next) { x.done = 1; introSave(); return; }
+  if (!next.on()) { x.on.push(next.k); x.ok.push(next.k); introSave(); return introTick(); }
+  if (!next.go() && x.last >= todayISO()) return;
+  x.on.push(next.k); x.last = todayISO(); introSave(); introNew = next.k; render();
+}
+let introNew = '';
+// depois dos primeiros dias, uma novidade por vez (saíram do cadastro, que ficou mais curto)
+const TIPS = [
+  {k: 'supps', d: 1, on: () => mod('supps') && !supps().length, t: 'Toma algum suplemento?', x: 'Ele vira uma tarefa do dia, para marcar quando tomar.', y: 'Adicionar'},
+  {k: 'carry', d: 2, on: () => mod('diet') && !diaryOnly() && !S.settings.carry, t: 'Equilibrar entre dias', x: 'O que passar ou faltar de carbo e gordura num dia é compensado nos próximos, até 20% por dia. A proteína não cai.', y: 'Ligar'},
+  {k: 'price', d: 4, on: () => mod('diet') && !S.settings.priceOn, t: 'Quer ver quanto custa?', x: 'O app mostra o preço de cada porção, refeição e troca. Começa com preços de São Paulo, e você põe os seus quando quiser.', y: 'Ligar'},
+];
+function tipCard() {
+  const x = S.settings.intro; if (!x || !x.at || !(x.done || introOnlyHub()) || S.demo) return '';
+  const t = todayISO(), ans = x.tips || {}, n = daysBetween(x.at, t);
+  if (Object.values(ans).includes(t)) return ''; // no máximo uma por dia
+  const p = TIPS.find(p => !ans[p.k] && n >= p.d && p.on()); if (!p) return '';
+  return `<section class="card tip-card"><h2>${p.t}</h2><div class="small">${p.x}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="tip" data-k="${p.k}" data-v="1">${p.y}</button><button class="btn sm" data-action="tip" data-k="${p.k}" data-v="">Agora não</button></div></section>`;
+}
+function tipAnswer(k, yes) {
+  const st = S.settings; ((st.intro.tips ||= {}))[k] = todayISO();
+  if (yes && k === 'carry') { st.carry = true; st.carryFrom = addDays(todayISO(), -1); carryMemo = {}; }
+  if (yes && k === 'price') { st.priceOn = true; st.priceSP ??= true; }
+  if (yes && k === 'supps') {
+    openSheet(`<h2>Suplemento</h2><div class="field"><label for="tip-supp">Nome e dose</label><input class="input" id="tip-supp" placeholder="ex.: Creatina 5 g"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="tip-supp">Adicionar</button></div>`);
+  }
+  introSave(); render();
+  if (yes && k !== 'supps') toast('Ligado. Para mudar: Dieta › Plano › Revisar preferências');
+}
 
 /* ---------- treino com dados de mentira (Gian 23/12) ----------
    No primeiro acesso (e em Ajustes › Ajuda): o dia inventado da "Ana", para tocar em tudo sem medo de estragar.
@@ -712,7 +841,7 @@ let demo = null;
 function demoState() {
   const t = todayISO(), st = defaultState(), B = n => 'b:' + n;
   const it = (mid, j, ...opts) => ({id: `${mid}-g${j}`, opts: opts.map(([f, q]) => ({f: B(f), q}))});
-  const plan = {id: 'demo', from: addDays(t, -30), name: 'Plano da Ana', u: 1, meals: {
+  const plan = {id: 'demo', from: addDays(t, -30), name: 'Plano da Ana', u: 1, sugAsk: 1, meals: {
     cafe: [it('cafe', 0, ['pao-de-forma-integral', 50], ['goma-de-tapioca', 40]), it('cafe', 1, ['ovo-frito', 100]), it('cafe', 2, ['aveia-em-flocos', 30]), it('cafe', 3, ['banana-prata', 100], ['maca', 130], ['pera', 130])],
     lanche1: [it('lanche1', 0, ['iogurte-natural-integral', 170]), it('lanche1', 1, ['castanha-de-caju', 15]), it('lanche1', 2, ['pera', 130], ['maca', 130])],
     almoco: [it('almoco', 0, ['salada-de-folhas', 50]), it('almoco', 1, ['brocolis-cozido', 80]), it('almoco', 2, ['arroz-branco-cozido', 120], ['batata-doce-cozida', 160], ['macarrao-cozido', 120]), it('almoco', 3, ['feijao-carioca-cozido', 80]), it('almoco', 4, ['peito-de-frango-grelhado', 110], ['patinho-moido-refogado', 110], ['file-de-tilapia-cozido', 140]), it('almoco', 5, ['azeite-de-oliva', 8])],
@@ -740,17 +869,17 @@ function demoState() {
   return st;
 }
 const DEMO_STEPS = [
-  {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque em tudo sem medo: no fim eu desfaço o que você fizer.', next: 'Começar'},
+  {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque onde estiver claro: no fim eu desfaço o que você fizer.', next: 'Começar'},
   {sel: ['.ask-card'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para fechar o dia.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
   {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
-  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs [data-action=eat-opt], #view .subs [data-action=auto-swap]'], t: 'Trocar um alimento', d: 'Toque em ⇆ e escolha outra opção.', on: ['eat-opt', 'auto-swap']},
+  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em ⇆ para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
   {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
   {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
     done: () => /muda o seu plano/.test(($('#sheet:not([hidden]) h2') || {}).textContent || ''), pick: () => $('#sheet').hidden ? 0 : $('#sheet [data-k=vegetariano].on') ? 2 : 1},
-  {sel: ['#sheet .btn.primary'], t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
+  {sel: ['#sheet .btn.primary'], free: '#sheet', t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
   {sel: ['#tabs [data-area=evo]', '#view .evo-tile'], t: 'Evolução', d: 'Toque em Evolução e depois num dos quadros.', on: ['evo']},
   {t: 'Pronto!', d: 'Esse é o principal. Agora desfaço tudo o que você fez aqui e volta o seu app.', next: 'Terminar', final: true},
 ];
@@ -765,7 +894,7 @@ function demoStart() {
 function demoEnd(done) {
   if (!demo) return;
   S = JSON.parse(demo.saved); demo = null;
-  $('#demo-tip')?.remove(); document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
+  spotOff(); $('#demo-tip')?.remove();
   document.body.classList.remove('demo');
   // na tela de boas-vindas (ainda sem dados) não grava nada: senão o app pularia as boas-vindas na próxima vez
   if (S.settings.owner) { S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); }
@@ -780,30 +909,38 @@ function demoPaint() {
   if (!demo) return;
   const st = DEMO_STEPS[demo.i];
   if (st.done && st.done()) return demoNext();
-  document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
   // o seletor mais adiantado que aparece na tela (ex.: depois de abrir Dieta, destaca Plano)
   let el = null;
   let hq = '';
   if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; hq = q; break; } } }
   if (!el && st.optional) return demoNext();
   // rola até o destaque quando o passo começa e sempre que o destaque muda (ex.: marcou Vegetariano → Pronto lá embaixo)
-  if (el) { el.classList.add('demo-hl'); if ((demo.shown !== demo.i || demo.hq !== hq) && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  if (el) { if ((demo.shown !== demo.i || demo.hq !== hq) && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  const moved = demo.hq !== hq || demo.shown !== demo.i;
   demo.hq = hq;
   const d = st.d2 && st.sel && hq === st.sel[st.sel.length - 1] ? st.d2 : st.d;
   let tip = $('#demo-tip');
-  if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'g-tip demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
   const n = DEMO_STEPS.length;
   tip.innerHTML = `<div class="dt-top"><span class="eyebrow">Treino · nada fica salvo</span>${st.final ? '' : '<button class="linkish small" data-action="demo-exit">Sair</button>'}</div>
     <b>${st.t}</b><div class="small">${d}</div>
     <div class="row" style="margin-top:10px"><span class="small muted">${demo.i + 1} de ${n}</span><div class="spacer"></div>${st.next ? `<button class="btn primary sm" data-action="demo-next">${st.next}</button>` : '<button class="linkish small" data-action="demo-next">Pular</button>'}</div>`;
-  tip.classList.toggle('top', !$('#sheet').hidden);
-  if (demo.shown !== demo.i) { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); demo.shown = demo.i; }
+  if (moved || !spot) spotOn(() => hq ? [...document.querySelectorAll(hq)].find(visible) || null : null, tip);
+  if (demo.shown !== demo.i) { popIn(tip); demo.shown = demo.i; }
 }
-function demoAsk() {
-  openSheet(`<h2>Quer treinar antes?</h2>
-    <div class="small muted" style="margin-bottom:14px">Um dia de mentira, com o plano de outra pessoa, para você tocar em tudo e ver o que acontece. No fim eu desfaço o que você fizer.</div>
-    <div class="row"><button class="btn" data-action="demo-no">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="demo">Treinar</button></div>`);
+// no treino só responde o que está claro; tocar no escuro balança a dica (rolar a tela continua valendo)
+function demoGuard(ev) {
+  if (!demo || !ev.target.closest) return;
+  const st = DEMO_STEPS[demo.i], t = ev.target;
+  if (!st || t.closest('#demo-tip') || (st.free && t.closest(st.free))) return;
+  const inSel = demo.hq && t.closest(demo.hq);
+  if (inSel && !(st.only && t.closest('[data-action]') && demo.hq === '#view .subs' && !t.closest(st.only))) return;
+  ev.stopPropagation();
+  if (ev.type !== 'click') return;
+  ev.preventDefault();
+  const tip = $('#demo-tip'); if (tip) { tip.classList.remove('g-pop', 'nudge'); void tip.offsetWidth; tip.classList.add('nudge'); }
 }
+for (const e of ['click', 'pointerdown', 'touchstart']) window.addEventListener(e, demoGuard, {capture: true, passive: e !== 'click'});
 function renderWelcome() {
   document.body.classList.add('welcome');
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape Up</h1><div class="muted">${SHAPE_PITCH}</div></div>
@@ -811,7 +948,7 @@ function renderWelcome() {
   <button class="btn soft wide" data-action="demo" style="margin-top:8px">Testar com dados de mentira</button>
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
-    <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
+    <div class="small muted">Você responde algumas perguntas e o seu plano já sai pronto.</div>
   </section>
   <section class="card"><h2>Já usa o Shape Up?</h2>
     <div class="small muted" style="margin-bottom:10px">Entre na sua conta e seus dados aparecem aqui.</div>
@@ -1092,21 +1229,31 @@ async function wipeAll() {
 /* ---------- primeira vez: passo a passo ---------- */
 function wizSteps() {
   // treino antes da dieta: o gasto e o horário do treino entram no plano alimentar
+  // (28/12) equilibrar, preços, água e suplementos saíram daqui: a água sai do peso e o resto o app oferece depois (TIPS)
   const st = ['about', 'mods'];
+  if (mod('diet')) st.push('hq');
   if (mod('gym') || mod('cardio')) st.push('train');
-  if (mod('diet')) st.push('restr', 'diet', ...(diaryOnly() ? [] : ['carry']), 'price');
-  if (mod('water')) st.push('water');
-  if (mod('supps')) st.push('supps');
+  if (mod('diet')) st.push('restr', 'diet');
   return [...st, 'done'];
 }
-let wizManual = {}, wizPriceQ2 = false;
+let wizManual = {};
 function renderWizard() {
   document.body.classList.add('welcome');
   const steps = wizSteps(), i = Math.min(S.settings.wiz, steps.length - 1), k = steps[i], st = S.settings, g = st.gen || {};
   const nav = (next = 'Próximo', act = 'wiz-next') => `<div class="row" style="margin-top:16px">${i ? '<button class="btn" data-action="wiz-back">Voltar</button>' : ''}<div class="spacer"></div><button class="btn primary" data-action="${act}">${next}</button></div>`;
   const tot = planDayTotal();
+  const wizBl = k === 'diet' ? (hqState('d') === 'ok' ? genBlock(g) : {k: 'hq', msg: HQ.d.no}) : null;
   let body = '';
-  if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
+  // o plano nasce aqui, com as respostas de antes (Gian 28/12)
+  if (k === 'diet' && !tot.k && !wizManual.diet && !wizBl) body = `<div class="wiz-plan">${genPreviewHtml(wizPlan().draft, true)}</div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button><div class="spacer"></div><button class="linkish small" data-action="wiz-man" data-k="diet" data-v="1">Já tenho o meu, quero cadastrar</button></div>`;
+  else if (k === 'hq') { const a = hqState('d'); body = `<h2>Alguma destas situações vale para você?</h2>
+    <ul class="hq-l">${HQ.d.q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <button class="btn soft wide" data-action="wiz-hq" data-v="sim">${a === 'no' ? '✓ ' : ''}Sim, alguma delas</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="wiz-hq" data-v="nao">${a === 'ok' ? '✓ ' : ''}Nenhuma delas</button>
+    <div class="small muted" style="margin-top:10px">O app guarda só a resposta, nunca qual situação.</div>${fonteDet('perguntas')}
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`; }
+  else if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
     ${aboutFields(g)}
     <div class="grid2" style="margin-top:4px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
@@ -1122,31 +1269,12 @@ function renderWizard() {
     : wizManual.diet ? `<div class="small">Combinado. Ao terminar, abra <b>Dieta › Plano</b> e toque em <b>Editar</b> em cada refeição para colocar os alimentos, as gramas e as trocas do seu plano.</div>
       ${S.plan.sugOff || S.plan.sugAsk ? `<div class="small muted" style="margin-top:8px">${S.plan.sugOff ? 'Sugestões desligadas nesta dieta.' : 'Anotado: as sugestões seguem a sua dieta.'}</div>` : sqHtml('sq-in').replace(/data-action="sq"/g, 'data-action="sq" data-wiz="1"')}
       <button class="linkish small" data-action="wiz-man" data-k="diet" data-v="" style="margin-top:8px">Prefiro gerar um</button>${nav()}`
-    : `<div class="small muted" style="margin-bottom:12px">Você já tem um plano (de nutricionista, por exemplo)?</div>
-      <div class="choice"><button class="btn primary wide" data-action="plan-gen">Não, gere um para mim</button><button class="btn wide" data-action="wiz-man" data-k="diet" data-v="1">Sim, vou cadastrar o meu</button></div>${nav('Pular')}`}`;
-  else if (k === 'carry') body = `<h2>Equilibrar entre dias</h2>
-    <div class="small" style="margin-bottom:10px">Ninguém acerta a dieta certinha todo dia. Com isto ligado, o que passou ou faltou de carbo e gordura num dia é compensado nos dias seguintes, até zerar, e a média fica perto do plano.</div>
-    <ul class="wiz-list small">
-      <li>Cada dia compensa até 20% da meta. O que não cabe vai para os dias seguintes, até acabar.</li>
-      <li>A proteína não cai: se você passar, a meta de proteína do dia seguinte continua a mesma e o ajuste sai do carbo e da gordura. Se faltar, ela volta no dia seguinte. Assim a ingestão de proteína de todo dia fica garantida.</li>
-      <li>Exemplo: comeu 300 kcal a mais no sábado, a meta de domingo fica 300 kcal menor.</li>
-    </ul>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-carry" data-v="1">${st.carry ? '✓ Ligado' : 'Ligar'}</button><button class="btn wide" data-action="wiz-carry" data-v="">${st.carry ? 'Desligar' : 'Agora não'}</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para mudar depois em Dieta › Plano › Revisar preferências.</div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
+    : wizBl ? `<div class="small" style="margin-bottom:12px">${esc(wizBl.msg)}</div>
+      <button class="btn primary wide" data-action="wiz-man" data-k="diet" data-v="1">Cadastrar a dieta que já sigo</button>${wizBl.k === 'loss' ? '<button class="btn soft wide" style="margin-top:8px" data-action="wiz-start">Mudar o objetivo</button>' : ''}${nav('Pular')}`
+    : ''}`;
   else if (k === 'restr') body = `<h2>Restrições</h2>
     <div class="small muted" style="margin-bottom:4px">Segue alguma dieta ou evita algum ingrediente? O plano e as sugestões respeitam. Se não, é só seguir.</div>
     ${restrChips()}${nav()}`;
-  else if (k === 'price') body = wizPriceQ2 ? `<h2>Preços de São Paulo</h2>
-    <div class="small" style="margin-bottom:10px">Quer importar os preços de São Paulo como ponto de partida?</div>
-    <div class="acct-safe">${SP_NOTE()}</div>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-price" data-v="sp">Sim, importar</button><button class="btn wide" data-action="wiz-price" data-v="mine">Não, vou pôr os meus</button></div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-price" data-v="back">Voltar</button></div>`
-    : `<h2>Preços</h2>
-    <div class="small" style="margin-bottom:10px">Quer ver quanto custa cada porção, refeição e troca, e poder decidir com base nisso?</div>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-price" data-v="on">${st.priceOn ? '✓ ' : ''}Sim, quero ver os preços</button><button class="btn wide" data-action="wiz-price" data-v="off">Não</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para ligar e desligar depois em Dieta › Plano › Revisar preferências.</div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
     const spTxt = [1, 2, 3, 4, 5, 6, 0].filter(d => (st.split || {})[d]).map(d => `${WEEKDAYS[d].slice(0, 3)} ${esc(st.split[d])}`).join(' · ');
@@ -1161,11 +1289,7 @@ function renderWizard() {
       <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
-  else if (k === 'water') { const w = g.w; body = `<h2>Água</h2><div class="field"><label for="s-water">Meta por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || (w ? Math.round(w * 35 / 250) * 250 : 2500)}"></div><div class="small muted" style="margin-top:6px">${w ? `35 ml por kg dá ${fmt0(Math.round(w * 35 / 250) * 250)} ml. ` : ''}Mais nos dias de calor e de treino.</div>${fonteDet('agua')}${nav()}`; }
-  else if (k === 'supps') body = `<h2>Suplementos</h2><div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
-    ${supps().map((sp, j) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${j}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${j}" aria-label="Remover">×</button></div>`).join('')}
-    <button class="linkish" data-action="add-supp">+ Suplemento</button>${nav()}`;
-  else body = `<h2>Tudo pronto</h2><div class="small muted">Comece pela tela Hoje: ela mostra a próxima refeição, a água e o treino do dia. As configurações de cada parte ficam no fim da própria aba, e a aparência (cores, claro ou escuro) em Ajustes.</div>
+  else body = `<h2>Tudo pronto</h2><div class="small muted">${tot.k ? 'Você começa pela próxima refeição.' : 'Você começa pela tela Hoje.'} O resto vai aparecendo conforme você usa, com uma explicação curta de cada parte.</div>
     ${acct() ? '' : `<div class="acct-safe" style="margin-top:12px"><b>Quer guardar na nuvem?</b> Entre com Google ou e-mail para não perder nada e usar em outros aparelhos. Também dá para fazer depois, em Ajustes.</div>
     <button class="btn soft wide" data-action="acct-open">Entrar ou criar conta</button>`}${nav('Começar a usar')}`;
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Passo ${i + 1} de ${steps.length}</div><h1>Vamos configurar</h1><div class="wiz-bar"><span style="width:${(i + 1) / steps.length * 100}%"></span></div></div><section class="card">${body}</section>`;
@@ -1187,6 +1311,8 @@ function afterRender() {
   }
   lastView = vk;
   if (animKey) { view.querySelectorAll('[data-anim]').forEach(e => { if (e.dataset.anim === animKey) e.classList.add('anim-in'); }); animKey = null; }
+  if (introNew) { const k = introNew; introNew = ''; document.querySelectorAll({goals: '#view .goals', alim: '#tabs [data-area=alim]', todo: '#view .gr-w, #view .todo, #tabs [data-area=treino]', hub: '#view .hub', evo: '#tabs [data-area=evo]'}[k] || '#none').forEach(e => e.classList.add('sec-in')); }
+  introSoon();
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
@@ -1198,6 +1324,7 @@ function render0() {
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
+  if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
   $('#tabs').innerHTML = tabBar();
@@ -3044,6 +3171,39 @@ function tgenGo() {
   if (s === 'no') return blockSheet(HQ.t.t, HQ.t.no, {}, 't', 'perguntas');
   hqSheet('t', tgenSheet);
 }
+// Gian 28/12: "ela coloca todas as informações e ele não cria o plano". As respostas do cadastro bastam:
+// a meta e os horários saem delas, a pessoa só confere a prévia. Os formulários ficam em "Mudar dados" e "Mudar horários".
+let wizGen = null;
+const wizOn = () => S.settings.wiz != null && !!S.settings.owner;
+function genFill() {
+  const g = (S.settings.gen ||= {});
+  const n = mod('gym') ? Object.values(S.settings.split || {}).filter(Boolean).length : 0;
+  g.train = n || (mod('gym') && !wizOn() ? g.train || 0 : 0);
+  if (mod('cardio')) g.cMin ??= cardioWeek(); else g.cMin = 0;
+  g.wake ||= '07:00'; g.sleep ||= '23:00'; if (g.born) g.age = ageOf(g);
+  return g;
+}
+function quickCtx() {
+  const g = genFill();
+  return {gen: g, from: todayISO(), seed: 0, chosen: proposeMeals(toMin(g.wake), toMin(g.sleep), toMin(g.tr))};
+}
+function planQuick() {
+  const s = hqState('d');
+  if (s === 'no') return planGenSheet();
+  if (s !== 'ok') return hqSheet('d', planQuick);
+  const g = genFill(), bl = genBlock(g);
+  if (!aboutDone(g) || !bornOk(g) || bl) return planGenSheet0();
+  sheetCtx = quickCtx(); planGenBuild(); planGenPreview();
+}
+// no cadastro o plano aparece na própria tela; refaz só se alguma resposta mudou
+const wizSig = () => { const st = S.settings, {from, ...g} = st.gen || {}; return JSON.stringify([g, st.restr || [], st.avoid || {}]); };
+function wizPlan() {
+  genFill();
+  if (!wizGen || wizGen.sig !== wizSig()) {
+    const keep = sheetCtx; sheetCtx = quickCtx(); planGenBuild(); wizGen = sheetCtx; wizGen.sig = wizSig(); sheetCtx = keep;
+  }
+  return wizGen;
+}
 function planGenSheet0() {
   const g = S.settings.gen || {};
   const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${ageOf(g) ? ageOf(g) + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
@@ -3303,8 +3463,15 @@ function planGenBuild() {
 const GEN_NOTE = 'Este plano é uma sugestão calculada por regras automáticas, com o que você informou. Nenhum nutricionista ou médico avaliou o seu caso. Ele não trata doenças e não substitui consulta. Se você tem alguma condição de saúde, fale com um profissional antes de mudar a alimentação.';
 const isGenPlan = P => !!(P && (P.gen || /^Gerado em/.test(P.name || '')));
 function planGenPreview() {
-  const v = sheetCtx.draft, tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
-  openSheet(`<h2>Seu plano</h2>
+  if (wizOn()) { // no cadastro: volta para a tela do passo, já com o plano novo
+    wizGen = sheetCtx; genFill(); wizGen.sig = wizSig(); sheetCtx = null;
+    closeSheet(true); wizManual.diet = false; render(); return;
+  }
+  openSheet(genPreviewHtml(sheetCtx.draft));
+}
+function genPreviewHtml(v, first) {
+  const tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
+  return `<h2>${first ? 'Seu plano está pronto' : 'Seu plano'}</h2>
     <div class="plan-sum"><b>${fmt0(tot.k)}</b> kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g</div>
     ${(() => { let t = 0, miss = 0; for (const its of Object.values(v.meals)) for (const it of its) { const pr = genPrice(it.opts[0].f); if (pr == null) miss++; else t += pr * it.opts[0].q / 100; }
       return t && pricesOn() ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
@@ -3320,11 +3487,13 @@ function planGenPreview() {
       <button class="btn soft sm" data-action="plan-gen-times">Mudar horários</button>
       <button class="btn soft sm" data-action="plan-gen">Mudar dados</button>
       <button class="btn soft sm" data-action="plan-gen-avoid">Restrições</button>
-    </div>`);
+    </div>`;
 }
 function planGenUse() {
   const v = sheetCtx.draft; if (!v) return;
-  (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id; save(); closeSheet(); render();
+  (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id;
+  if (wizOn()) { wizGen = null; S.settings.wiz++; save(); closeSheet(true); render(); scrollTo(0, 0); toast('Plano salvo'); return; }
+  save(); closeSheet(); render();
   toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
 }
 const planEdit = {};
@@ -3356,7 +3525,7 @@ function renderPlan() {
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
-      <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Gerar meu plano</button></div>`}
+      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}
     <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:8px"><summary>Data e nome desta versão</summary>
       <div class="grid2" style="margin-top:6px">
         <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
@@ -4588,6 +4757,15 @@ function cardioSheet() {
     <datalist id="cs-types">${types.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <div class="row" style="margin-top:14px"><div class="spacer"></div><button class="btn primary" data-action="cardio-done">Salvar</button></div>`);
 }
+// cadastro feito e nenhum plano: o app já tem as respostas, então oferece montar com elas em vez de mostrar tudo vazio
+function noPlanCard() {
+  if (S.demo || !mod('diet') || allPlans().some(P => Object.values(P.meals || {}).some(a => a && a.length))) return '';
+  if (Object.values(S.days).filter(dayHasFood).length > 3) return ''; // só registra, sem plano: não insiste
+  const g = S.settings.gen || {}, can = !diaryOnly() && aboutDone(g);
+  return `<section class="card noplan"><h2>Seu plano ainda está vazio</h2>
+    ${can ? '<div class="small" style="margin-bottom:10px">O app monta um com o que você já respondeu.</div><button class="btn primary wide" data-action="plan-quick">Montar com as minhas respostas</button>' : ''}
+    <button class="btn soft wide" ${can ? 'style="margin-top:8px"' : ''} data-action="go" data-area="alim" data-sub="plano">Cadastrar o meu plano</button></section>`;
+}
 function renderHome() {
   const t = todayISO(), day = getDay(t), tot = dayTotal(day);
   const plan = dayGoal(t), carryA = carryDelta(t);
@@ -4632,17 +4810,18 @@ function renderHome() {
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>
   ${acctAskCard()}
 
-  <section class="card goals">
+  ${tipCard()}${noPlanCard()}
+  ${introHid('goals') && introHid('todo') ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
-    ${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
+    ${introHid('todo') ? '' : `${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
     <div class="todo">
       ${!mod('gym') ? '' : todoRow('gym', day.gym === true, 'Musculação', day.gym === true ? esc(day.gymT || 'feito') : !pt ? '' : pt.label ? esc(pt.label) + (pt.deload ? ' · deload' : '') : 'hoje é descanso')}
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
-    </div>
+    </div>`}
     ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k')}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
     ${!moreOpen.macros ? '' : `${carryA.k ? `<button class="linkish small" style="margin-top:8px" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}<div class="gr-macros">${['p', 'c', 'g'].map(m => `<div><span>${({p: 'Prot.', c: 'Carbo', g: 'Gord.'})[m]}</span><b>${fmt0(tot[m])}</b><small>agora ${fmt0(shouldPlan[m])} · meta ${fmt0(plan[m])} g</small></div>`).join('')}</div>`}`}
-  </section>
+  </section>`}
 
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
 
@@ -4650,11 +4829,11 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'Marque o que comeu' : 'Próxima refeição'}</div>
+  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'Marque o que comeu' : 'Próxima refeição'}</div>
   ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
-  <button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>
+  ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
-  ${pendingFreeCard()}`}`;
+  ${pendingFreeCard()}`}${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
   bindCharts();
 }
 
@@ -5536,7 +5715,7 @@ function acctCard() {
 }
 // quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
 const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
-const acctAskCard = () => S.demo || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
+const acctAskCard = () => S.demo || introOn() || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
   <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar com Google ou e-mail, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
@@ -5637,6 +5816,7 @@ document.addEventListener('click', ev => {
   if (!el) return;
   const a = el.dataset.action;
   const date = cur.date;
+  if (wizGen && wizOn() && $('#sheet').hidden && a.startsWith('plan-gen-')) sheetCtx = wizGen;
   if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
@@ -5688,7 +5868,7 @@ document.addEventListener('click', ev => {
       render(); toast('Sugestão aplicada', undoComp);
       break;
     }
-    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.since ||= now(); S.settings.u = now(); save(); render(); break;
+    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.since ||= now(); S.settings.intro = {}; S.settings.u = now(); save(); render(); break;
     case 'wiz-start': S.settings.wiz = 0; save(); render(); scrollTo(0, 0); break;
     case 'wiz-about': {
       const g = planGenRead();
@@ -5702,28 +5882,19 @@ document.addEventListener('click', ev => {
     }
     case 'wiz-man': wizManual[el.dataset.k] = !!el.dataset.v; render(); break;
     case 'wiz-back': S.settings.wiz = Math.max(0, S.settings.wiz - 1); save(); render(); scrollTo(0, 0); break;
-    case 'wiz-price': {
-      const v = el.dataset.v, st = S.settings;
-      if (v === 'on') { st.priceOn = true; wizPriceQ2 = true; }
-      else if (v === 'back') wizPriceQ2 = false;
-      else { if (v === 'off') st.priceOn = false; else st.priceSP = v === 'sp'; wizPriceQ2 = false; st.wiz++; }
-      st.u = now(); save(); render(); scrollTo(0, 0);
-      break;
-    }
-    case 'wiz-carry': {
-      const on = !!el.dataset.v;
-      S.settings.carry = on; if (on) S.settings.carryFrom = addDays(todayISO(), -1); carryMemo = {};
+    case 'wiz-hq': {
+      (S.settings.hq ||= {}).d = {a: el.dataset.v, at: todayISO(), v: HQ_V}; compMemo = {}; carryMemo = {};
       S.settings.wiz++; S.settings.u = now(); save(); render(); scrollTo(0, 0);
+      if (el.dataset.v === 'sim') blockSheet(HQ.d.t, HQ.d.no);
       break;
     }
     case 'wiz-next': {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       const n = wizSteps().length;
       const fin = S.settings.wiz >= n - 1;
-      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; }
+      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; wizGen = null; introStart(); }
       else S.settings.wiz++;
       S.settings.u = now(); save(); render(); scrollTo(0, 0);
-      if (fin && !S.settings.guided && !S.settings.demoSeen) setTimeout(demoAsk, 450);
       break;
     }
     case 'theme': { const th = S.settings.theme = {...themeOf()}; th[el.dataset.k] = el.dataset.v; S.settings.u = now(); save(); applyTheme(); render(); break; }
@@ -5737,7 +5908,6 @@ document.addEventListener('click', ev => {
     case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
     case 'tour': tourSheet(); break;
     case 'demo': demoStart(); break;
-    case 'demo-no': S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); closeSheet(); break;
     case 'demo-next': demoNext(); break;
     case 'demo-exit': demoEnd(false); break;
     case 'cloud-setup': cloudSetupSheet(); break;
@@ -6147,6 +6317,10 @@ document.addEventListener('click', ev => {
       toast('Versão apagada', () => { const x = JSON.parse(snap); S.plan = x.plan; S.planVers = x.vers; save(); render(); }); break;
     }
     case 'plan-gen': planGenSheet(); break;
+    case 'plan-quick': planQuick(); break;
+    case 'intro-all': introAll(); break;
+    case 'tip': tipAnswer(el.dataset.k, !!el.dataset.v); break;
+    case 'tip-supp': { const v = $('#tip-supp').value.trim(); if (!v) { toast('Escreva o nome'); break; } supps().push(v); introSave(); closeSheet(); render(); toast('Adicionado às tarefas do dia'); break; }
     case 'tgen': tgenGo(); break;
     case 'tg-set': { const k = el.dataset.k, v = el.dataset.v; sheetCtx.tq[k] = ['min', 'cdays'].includes(k) ? +v : v; el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); break; }
     case 'tg-day': { const d = +el.dataset.d, ds = sheetCtx.tq.days, i = ds.indexOf(d); if (i >= 0) ds.splice(i, 1); else ds.push(d); el.classList.toggle('on', i < 0); break; }
