@@ -1,0 +1,47 @@
+import XCTest
+
+final class Toques: XCTestCase {
+    private func foto(_ nome: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = nome; a.lifetime = .keepAlways; add(a)
+    }
+
+    /// Folha de permissão do app Saúde: liga tudo e permite.
+    private func permitirSaude(_ app: XCUIApplication) {
+        let tudo = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Turn On All", "Ativar Tudo", "Ativar Todas"])).firstMatch
+        if !tudo.waitForExistence(timeout: 120) { print(app.debugDescription); foto("sem-folha-saude"); XCTFail("a folha do Saúde não abriu"); return }
+        foto("saude-permissao")
+        tudo.tap()
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "Permitir"])).firstMatch.tap()
+    }
+
+    func testSaudeELembretes() throws {
+        continueAfterFailure = true
+        let vizinho = XCUIApplication(); vizinho.launch()
+        XCTAssertTrue(vizinho.wait(for: .runningForeground, timeout: 30), "o app vizinho fechou sozinho")
+        permitirSaude(vizinho)
+        XCTAssertTrue(vizinho.staticTexts["gravado"].waitForExistence(timeout: 60), vizinho.debugDescription)
+
+        let app = XCUIApplication(bundleIdentifier: "app.shape.dieta"); app.activate()
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.buttons["Ajustes"].waitForExistence(timeout: 30))
+        foto("hoje")
+        web.buttons["Ajustes"].tap()
+        web.buttons["Acompanhar"].tap()
+        let chave = { (texto: String) in web.switches.matching(NSPredicate(format: "label CONTAINS %@", texto)).firstMatch }
+        XCTAssertTrue(chave("Enviar para o Saúde").waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 1...5 where !chave("Enviar para o Saúde").isHittable { web.swipeUp(); sleep(2) }
+        foto("acompanhar")
+
+        chave("15 minutos").tap()
+        let alerta = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(alerta.waitForExistence(timeout: 60)); foto("lembretes-permissao")
+        alerta.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "Permitir"])).firstMatch.tap()
+        sleep(2)
+        chave("Enviar para o Saúde").tap(); permitirSaude(app); sleep(3)
+        chave("Trazer peso e treinos").tap(); permitirSaude(app); sleep(5)
+        foto("ligados")
+        web.buttons["Hoje"].tap(); sleep(2); foto("hoje-depois")
+        web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
+        web.buttons["Entrar ou criar conta"].tap(); sleep(1); foto("entrar")
+    }
+}
