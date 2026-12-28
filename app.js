@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 137; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 138; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1487,14 +1487,18 @@ function ringsHtml(tot, goal, prev, sub = '') {
   return `<div class="rings">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
     <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong></div>`).join('')}</div></div>`;
 }
+// desenho do alimento: pelo nome; sem regra para ele, pela família e pelo grupo (regras no arte.js)
+const faMemo = {};
+function faOf(f) {
+  const n = String((f && f.n) || '');
+  return faMemo[n] ||= faHit(n) || (f && f.fam && faHit(String(f.fam))) || FA_CAT[foodCat(f)] || 'generico';
+}
+const foodArt = (f, attrs) => faImg(faOf(f), attrs);
 // desenho da refeição (Gian 28/12): só conta o que está no prato (comido, ou planejado e ainda não tirado nem trocado);
 // vale o alimento com mais proteína. Sem desenho para ele = prato feito
-const ARTE_RX = [['feijao', /feijao|feijoada/], ['frango', /frango|peru\b/], ['patinho', /patinho|carne|bife|alcatra|file mignon|contrafile|picanha|maminha|lombo|porco|suin|pernil|linguica/], ['camarao', /camarao|lula\b|polvo|marisco|mexilhao|frutos do mar/], ['peixe', /peixe|tilapia|salmao|atum|sardinha|merluza|bacalhau|pescada/], ['ovo', /\bovos?\b|omelete/], ['arroz', /arroz/], ['macarrao', /macarrao|espaguete|lasanha/], ['queijo', /pao de queijo/], ['pao', /\bpao\b|torrada|bisnaga|tapioca|cuscuz/], ['banana', /banana/], ['maca', /\bmaca\b/], ['mamao', /mamao/], ['laranja', /laranja|tangerina|mexerica/], ['iogurte', /iogurte|coalhada/], ['minas', /queijo|ricota|cottage/], ['aveia', /aveia|granola/], ['pera', /\bpera\b/], ['batata', /batata|mandioca|inhame/], ['castanha', /castanha|amendoim|nozes|amendoa/], ['brocolis', /brocolis|couve flor/], ['couve', /couve|espinafre/], ['alface', /alface|salada|rucula|agriao/], ['grao', /grao de bico|lentilha|ervilha/], ['cafe', /\bcafe\b|\bleite\b/]];
 function mealArt(list) { // [{n, p}]: nome e proteína na porção
-  const top = list.reduce((a, b) => !a || b.p > a.p ? b : a, null);
-  const n = top ? String(top.n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/-/g, ' ').toLowerCase() : '';
-  const hit = ARTE_RX.find(([, rx]) => rx.test(n));
-  return `<span class="mc-art">${arteImg('a-' + (hit ? hit[0] : 'prato'))}</span>`;
+  const top = list.reduce((a, b) => !a || b.p > a.p ? b : a, null), k = top ? faOf(top) : 'generico';
+  return `<span class="mc-art">${faImg(k === 'generico' ? 'prato' : k)}</span>`;
 }
 function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
@@ -1591,7 +1595,7 @@ function mealCardHtml(date, m, forceOpen) {
         const em = entryMacros(e);
         const swapped = e.pl && e.oi !== 0;
         row = `<div class="food sw-row done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
-          <div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
+          ${foodArt(food(e.f) || e, `data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}"`)}<div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
             <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
@@ -1599,7 +1603,7 @@ function mealCardHtml(date, m, forceOpen) {
       } else {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
-          <div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
+          ${foodArt(f, `data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}"`)}<div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
             <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}${outTag(f.id, date)}</b>
             <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
@@ -1612,7 +1616,7 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}">${foodArt(f, `data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"`)}<div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -1799,7 +1803,7 @@ function pickFood(title, onPick, opts = {}) {
     const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}"><span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}><span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id) || algTag(f)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id) || algTag(f)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1811,7 +1815,7 @@ function pickFood(title, onPick, opts = {}) {
       seen[fm] = 1;
       if (vs.length < 2) { out.push(row(f)); continue; }
       const open = famOpen[fm];
-      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam"><span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`);
+      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam">${foodArt({n: fm})}<span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`);
       if (open) out.push(...vs.map(v => row(v, true)));
     }
     $('#food-results').innerHTML = (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') +
@@ -2385,7 +2389,7 @@ function autoSubs(f, q) {
 }
 function autoSubsHtml(subs, attrs) {
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
-    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
+    <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 /* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
@@ -2939,7 +2943,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
   const autoHtml = auto.map((x, j) => {
     const om = macrosOf(x.f, x.q), nr = subNear(refF, x.f), more = order.length + j >= SHOW, c = pOn ? costOf(x.f.id, x.q) : null;
     return `<button class="opt ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="plan-auto" data-f="${esc(x.f.id)}" data-q="${x.q}" ${autoAttrs}>
-      <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${c == null ? '' : ` · ${fmtR(c)}${c0 != null ? ` (${fmtRd(c - c0)})` : ''}`}</div></button>`;
   }).join('');
   return order.map((i, pos) => {
@@ -2949,7 +2953,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
     const more = pos >= SHOW && i !== currentOi;
     const nr = i && refF ? subNear(refF, f) : false;
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l">${foodArt(f)}<b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
@@ -3194,7 +3198,7 @@ function outSheet(k, n, snap) {
   sheetCtx = {outK: k, outN: n, outSnap: snap};
   openSheet(`<h2>${esc(n)} acabou</h2><div class="small muted">Está na lista de compras.</div>
     <h3 style="margin:18px 0 8px">Trocar até você comprar</h3>
-    ${opts.slice(0, 12).map((o, i) => { const m = macrosOf(o.f, o.q); return `<button class="opt near ${i >= 4 ? 'more' : ''}" data-action="out-swap" data-f="${esc(o.f.id)}"><div class="top-l"><b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b></div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}</div></button>`; }).join('')}
+    ${opts.slice(0, 12).map((o, i) => { const m = macrosOf(o.f, o.q); return `<button class="opt near ${i >= 4 ? 'more' : ''}" data-action="out-swap" data-f="${esc(o.f.id)}"><div class="top-l">${foodArt(o.f)}<b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b></div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}</div></button>`; }).join('')}
     ${opts.length > 4 ? '<button class="linkish small show-more" data-action="opts-more">Ver mais opções ▾</button>' : ''}
     <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn soft" data-action="out-skip">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Deixar no plano</button></div>
     ${snap ? '<div class="row" style="margin-top:14px"><button class="linkish small" data-action="out-undo">Desfazer</button></div>' : ''}`);
@@ -3344,7 +3348,7 @@ function renderDespensa() {
   if (dpView === 'lista') { const sh = curShop(), L = shopLists(sh); if (L.buy.length || L.have.length) return renderShopList(sh, L); }
   dpView = 'casa';
   const rows = pantryRows(), sh = curShop(), own = !sh.auto, set = rows.some(x => x.s);
-  const row = x => `<div class="dp-r sw-row"${swA([['dp-hide', '−', 'Tirar', 3, {k: x.k}]], x.s === 'tem' ? null : ['dp-st', '✓', 'Tenho', 1, {k: x.k, s: 'tem'}])}><button class="dp-n" data-action="dp-item" data-k="${esc(x.k)}">${esc(x.n)}</button>${stSeg('dp-st', x.k, x.s)}</div>`;
+  const row = x => `<div class="dp-r sw-row"${swA([['dp-hide', '−', 'Tirar', 3, {k: x.k}]], x.s === 'tem' ? null : ['dp-st', '✓', 'Tenho', 1, {k: x.k, s: 'tem'}])}>${foodArt({n: x.n})}<button class="dp-n" data-action="dp-item" data-k="${esc(x.k)}">${esc(x.n)}</button>${stSeg('dp-st', x.k, x.s)}</div>`;
   const box = (l, t) => { const a = rows.filter(x => x.l === l); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; };
   const L = shopLists(sh), left = L.buy.length - L.done, miss = missing();
   view.innerHTML = `${own || L.buy.length ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${left ? own ? `${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados` : missNames(miss) : 'Tudo comprado'}</div></div><span aria-hidden="true">${left ? `<b class="cnt">${left}</b>` : ''}›</span></section>` : ''}
@@ -3369,7 +3373,7 @@ function renderShopPlan() {
     // sem troca nova: mostra o que já está planejado em cada dia (pode haver troca feita no diário)
     const cur0 = parts || (() => { const m = new Map(); x.days.forEach((d, i) => { const it = x.its[i], k = it.opts[effOi(sh, d, it)].f, e = m.get(k) || {f: k, q: effQ(sh, d, it), n: 0}; e.n++; m.set(k, e); }); return [...m.values()]; })();
     const main = food(o.f), sw = cur0.some(p => p.f !== o.f);
-    return `<div class="dp-r"><div class="dp-t">${cur0.map(p => { const f = food(p.f); return `<div><b>${esc(f.n)}</b> <span class="small muted">${fmt0(p.q)} g${mq(f, p.q)}${cur0.length > 1 || n < sh.n ? ` · ${p.n} ${p.n === 1 ? 'dia' : 'dias'}` : ''}</span></div>`; }).join('')}${sw ? `<div class="small muted">no lugar de ${esc(main.n.toLowerCase())}</div>` : ''}</div><button class="btn soft sm" data-action="dp-swap" data-k="${esc(x.key)}">Trocar</button></div>`;
+    return `<div class="dp-r">${foodArt(food(cur0[0].f))}<div class="dp-t">${cur0.map(p => { const f = food(p.f); return `<div><b>${esc(f.n)}</b> <span class="small muted">${fmt0(p.q)} g${mq(f, p.q)}${cur0.length > 1 || n < sh.n ? ` · ${p.n} ${p.n === 1 ? 'dia' : 'dias'}` : ''}</span></div>`; }).join('')}${sw ? `<div class="small muted">no lugar de ${esc(main.n.toLowerCase())}</div>` : ''}</div><button class="btn soft sm" data-action="dp-swap" data-k="${esc(x.key)}">Trocar</button></div>`;
   };
   let html = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
     <section class="card"><h2>Comprar para quantos dias?</h2>
@@ -3408,8 +3412,8 @@ function dpSwapSheet() {
   const on = id => E.parts.some(p => p.f === id);
   openSheet(`<h2>${esc(f0.n)}</h2><div class="small muted" style="margin-bottom:10px">${esc(mealShort(x.meal))} · ${N} ${N === 1 ? 'dia' : 'dias'}</div>
     ${N > 1 ? `<div class="seg" role="group" style="margin-bottom:10px"><button class="${E.split ? '' : 'on'}" data-action="dp-split" data-v="">Todos os dias</button><button class="${E.split ? 'on' : ''}" data-action="dp-split" data-v="1">Dividir os dias</button></div>` : ''}
-    ${E.split ? `<div class="small muted" style="margin-bottom:6px">${E.parts.length > 1 ? 'Ajuste quantos dias de cada um.' : 'Escolha outra opção para dividir os dias.'}</div>${E.parts.map((p, i) => `<div class="dp-r"><div class="dp-t"><b>${esc(food(p.f).n)}</b></div><div class="step sm"><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="-1" ${E.parts.length < 2 || p.n < 2 ? 'disabled' : ''} aria-label="Menos um dia">−</button><span>${p.n} ${p.n === 1 ? 'dia' : 'dias'}</span><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="1" ${E.parts.every((y, j) => j === i || y.n < 2) ? 'disabled' : ''} aria-label="Mais um dia">+</button></div></div>`).join('')}<div style="height:10px"></div>` : ''}
-    ${opts.map((o, i) => { const m = macrosOf(o.f, o.q), nr = i ? subNear(f0, o.f) : false; return `<button class="opt ${on(o.f.id) ? 'current' : ''} ${nr ? 'near' : ''}" data-action="dp-pick" data-f="${esc(o.f.id)}" data-q="${o.q}" aria-pressed="${on(o.f.id)}"><div class="top-l"><b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b>${i ? '' : '<span class="chip">do plano</span>'}</div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}${costTxt(o.f.id, o.q)}</div></button>`; }).join('')}
+    ${E.split ? `<div class="small muted" style="margin-bottom:6px">${E.parts.length > 1 ? 'Ajuste quantos dias de cada um.' : 'Escolha outra opção para dividir os dias.'}</div>${E.parts.map((p, i) => `<div class="dp-r">${foodArt(food(p.f))}<div class="dp-t"><b>${esc(food(p.f).n)}</b></div><div class="step sm"><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="-1" ${E.parts.length < 2 || p.n < 2 ? 'disabled' : ''} aria-label="Menos um dia">−</button><span>${p.n} ${p.n === 1 ? 'dia' : 'dias'}</span><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="1" ${E.parts.every((y, j) => j === i || y.n < 2) ? 'disabled' : ''} aria-label="Mais um dia">+</button></div></div>`).join('')}<div style="height:10px"></div>` : ''}
+    ${opts.map((o, i) => { const m = macrosOf(o.f, o.q), nr = i ? subNear(f0, o.f) : false; return `<button class="opt ${on(o.f.id) ? 'current' : ''} ${nr ? 'near' : ''}" data-action="dp-pick" data-f="${esc(o.f.id)}" data-q="${o.q}" aria-pressed="${on(o.f.id)}"><div class="top-l">${foodArt(o.f)}<b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b>${i ? '' : '<span class="chip">do plano</span>'}</div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}${costTxt(o.f.id, o.q)}</div></button>`; }).join('')}
     ${E.also.length ? `<div class="small muted av-lab">Mesma troca também em</div><div class="chips">${E.also.map(k => { const y = rows.find(r => r.key === k); return `<button class="chip ${E.on[k] ? 'on' : ''}" data-action="dp-also" data-k="${esc(k)}" aria-pressed="${!!E.on[k]}">${esc(mealShort(y.meal))}</button>`; }).join('')}</div>` : ''}
     <div class="row dp-foot"><button class="linkish" data-action="dp-other">Buscar outro</button><div class="spacer"></div><button class="btn primary" data-action="dp-swap-ok">Pronto</button></div>`);
 }
@@ -3424,12 +3428,12 @@ const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
 function renderShopList(sh, L) {
   const cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
   const tag = x => isGot(sh, x.k) ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
-  const row = x => { const on = isGot(sh, x.k), k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button><div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
+  const row = x => { const on = isGot(sh, x.k), k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button>${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
   const g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k), tot = L.buy.reduce((t, x) => t + (pricesOn() ? cost(x) : 0), 0);
   view.innerHTML = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
     <section class="card"><h2>Lista de compras</h2><div class="small muted">${sh.auto ? `O que falta para ${shopSpan(sh)}` : shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
       <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="${sh.auto ? 'dp-new' : 'dp-edit'}">${sh.auto ? 'Lista completa' : 'Mudar dias ou trocas'}</button></div></section>
-    ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r"><div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
+    ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r">${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
     ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => isGot(sh, p.k) - isGot(sh, q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
     <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
 }
@@ -4335,7 +4339,7 @@ function renderPlan() {
         ${items.length ? items.map(it => {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
-          return `<div class="plan-ro sw-row"${swA([['plan-edit', '±', 'Editar', 1, {meal: m.id}], ['plan-del-item', '−', 'Apagar', 3, {meal: m.id, item: it.id}]])}><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
+          return `<div class="plan-ro sw-row"${swA([['plan-edit', '±', 'Editar', 1, {meal: m.id}], ['plan-del-item', '−', 'Apagar', 3, {meal: m.id, item: it.id}]])}>${f ? foodArt(f) : ''}<div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
             ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${mq(g, o.q)}${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : ''}
@@ -4350,7 +4354,7 @@ function renderPlan() {
         const f = food(o.f);
         if (!f) return `<div class="plan-opt ${i ? 'sub' : ''}"><span class="nm muted">(alimento apagado)</span><button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}">×</button></div>`;
         const om = macrosOf(f, o.q), f0 = food(it.opts[0].f), nr = i && f0 ? subNear(f0, f) : false;
-        return `<div class="plan-opt sw-row ${i ? 'sub' : ''} ${nr ? 'near' : ''}"${swA([['plan-del-opt', '−', 'Apagar', 3, {meal: m.id, item: it.id, oi: i}]], i ? ['plan-main', '✓', 'Principal', 1, {meal: m.id, item: it.id, oi: i}] : null)}>
+        return `<div class="plan-opt sw-row ${i ? 'sub' : ''} ${nr ? 'near' : ''}"${swA([['plan-del-opt', '−', 'Apagar', 3, {meal: m.id, item: it.id, oi: i}]], i ? ['plan-main', '✓', 'Principal', 1, {meal: m.id, item: it.id, oi: i}] : null)}>${foodArt(f)}
           <div class="nm" ${i ? `data-action="plan-main" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" role="button" aria-label="Tornar ${esc(f.n)} a opção principal"` : ''}><b>${esc(f.n)}</b>${i && f0 && !nr ? ' ' + FAR_TAG : ''}<br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
           <input class="input plan-q" inputmode="decimal" data-plan-q="${m.id}|${it.id}|${i}" value="${dec(o.q)}" aria-label="Gramas"><span class="muted small">g</span>
           <button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" aria-label="Remover">×</button></div>`;
@@ -4374,6 +4378,49 @@ function seriesOf(field, start) {
   return Object.keys(S.days).filter(d => d >= start && S.days[d][field] != null).sort().map(d => ({x: d, y: S.days[d][field]}));
 }
 
+/* ---------- traço à mão dos gráficos (Gian 28/12) ----------
+   Só o traço muda: a linha passa exatamente pelos valores. O tremido é sempre o mesmo para o mesmo desenho. */
+const shake = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+// pincelada por uma lista de pontos: largura que varia, com a ponta do começo e do fim mais fina
+function brushPath(P, w, sd = 1) {
+  const n = P.length, W = P.map((_, i) => w / 2 * (n > 1 && (!i || i === n - 1) ? .55 : .95 + .12 * shake(sd + i))), f = v => v.toFixed(1);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const [x, y] = P[i], r = W[i];
+    d += `M${f(x - r)} ${f(y)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0z`;
+    if (i === n - 1) break;
+    const [X, Y] = P[i + 1], len = Math.hypot(X - x, Y - y); if (len < .1) continue;
+    const nx = -(Y - y) / len, ny = (X - x) / len, m = Math.max(1, Math.min(24, Math.round(len / 13))), a = [], b = [];
+    for (let j = 0; j <= m; j++) {
+      const t = j / m, e = Math.sin(Math.PI * t), k = sd + i * 41 + j, o = .4 * e * shake(k), h = r + (W[i + 1] - r) * t, g = x + (X - x) * t, q = y + (Y - y) * t;
+      const u = o + h * (1 + .3 * e * shake(k + 7)), v = o - h * (1 + .3 * e * shake(k + 19));
+      a.push(`${f(g + nx * u)} ${f(q + ny * u)}`); b.unshift(`${f(g + nx * v)} ${f(q + ny * v)}`);
+    }
+    d += `M${a.join('L')}L${b.join('L')}z`;
+  }
+  return d;
+}
+// a pincelada e, nas grossas, o rastro seco das cerdas por cima
+const brushLine = (P, color, w, sd) => `<path d="${brushPath(P, w, sd)}" style="fill:${color}"/>` + (w < 3.6 ? '' : `<polyline class="cerda" points="${P.map((p, i) => `${p[0].toFixed(1)},${(p[1] - w * .12).toFixed(1)}`).join(' ')}" stroke-width="${(w * .2).toFixed(2)}"/>`);
+// linha fina à mão, para meta e média
+function handLine(x1, x2, y, sd = 1) {
+  let d = `M${x1} ${y.toFixed(1)}`; const n = Math.max(2, Math.round((x2 - x1) / 26));
+  for (let i = 1; i <= n; i++) { const a = x1 + (x2 - x1) * (i - .5) / n, b = x1 + (x2 - x1) * i / n; d += `Q${a.toFixed(1)} ${(y + shake(sd + i) * 1.1).toFixed(1)} ${b.toFixed(1)} ${(y + (i < n ? shake(sd + i + 50) * .4 : 0)).toFixed(1)}`; }
+  return d;
+}
+// barra pintada: lados e topo levemente tortos; a altura no meio é a do valor
+function handBar(x, y, w, h, sd) {
+  const k = Math.min(1.3, w * .09), s = i => (shake(sd + i) * k).toFixed(1), q = Math.min(3, w / 4, h / 2);
+  return `M${(x + +s(1)).toFixed(1)} ${(y + h).toFixed(1)}Q${(x + +s(2)).toFixed(1)} ${(y + h / 2).toFixed(1)} ${(x + +s(3)).toFixed(1)} ${(y + q).toFixed(1)}Q${(x + q * .3).toFixed(1)} ${(y + +s(4) * .4).toFixed(1)} ${(x + q).toFixed(1)} ${y.toFixed(1)}Q${(x + w / 2).toFixed(1)} ${(y - Math.abs(s(5)) * .5).toFixed(1)} ${(x + w - q).toFixed(1)} ${(y + Math.abs(s(6)) * .5).toFixed(1)}Q${(x + w - q * .2).toFixed(1)} ${(y + +s(7) * .3).toFixed(1)} ${(x + w + +s(8)).toFixed(1)} ${(y + q).toFixed(1)}Q${(x + w + +s(9)).toFixed(1)} ${(y + h / 2).toFixed(1)} ${(x + w + +s(10)).toFixed(1)} ${(y + h).toFixed(1)}z`;
+}
+// tendência: em cada dia medido, a média das medidas dos últimos 7 dias. Com poucas medidas não há tendência (null) e o
+// gráfico só liga os valores: precisa de 6 medidas e de 3 ou mais por semana em pelo menos metade delas
+function trendOf(pts) {
+  if (!pts || pts.length < 6) return null;
+  let full = 0;
+  const out = pts.map((p, i) => { const a = addDays(p.x, -6); let s = 0, n = 0; for (let j = i; j >= 0 && pts[j].x >= a; j--) { s += pts[j].y; n++; } if (n >= 3) full++; return {x: p.x, y: s / n}; });
+  return full * 2 >= pts.length ? out : null;
+}
 // gráfico de linhas em SVG com tooltip
 function lineChart(id, series, opts = {}) {
   const W = 380, H = 200, L = 36, R = 44, T = 12, B = 24;
@@ -4382,7 +4429,8 @@ function lineChart(id, series, opts = {}) {
   const xs = pts.map(p => parseISO(p.x).getTime());
   let x0 = Math.min(...xs), x1 = Math.max(...xs);
   if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
-  let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  const goals = (opts.goals || []).filter(o => o.y > 0), ysAll = [...pts.map(p => p.y), ...goals.map(o => o.y)];
+  let y0 = Math.min(...ysAll), y1 = Math.max(...ysAll);
   const pad = Math.max((y1 - y0) * 0.15, opts.minPad || 0.5);
   y0 -= pad; y1 += pad;
   const sx = t => L + (t - x0) / (x1 - x0) * (W - L - R);
@@ -4399,20 +4447,25 @@ function lineChart(id, series, opts = {}) {
     g += `<text x="${sx(t)}" y="${H - 6}" text-anchor="middle">${shortDate(iso(new Date(t)))}</text>`;
   }
   g += '</g>';
-  let marks = '';
+  let marks = '', trends = 0;
+  for (const o of goals) marks += `<path class="meta" d="${handLine(L, W - R, sy(o.y), o.y)}" style="stroke:${o.color || 'var(--muted)'}"/>`;
   for (const s of series) {
     if (!s.pts.length) continue;
     const P = s.pts.map(p => [sx(parseISO(p.x).getTime()), sy(p.y)]);
-    marks += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${P.map(p => p.join(',')).join(' ')}"/>`;
-    marks += P.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${s.color}" stroke="var(--card)" stroke-width="2"/>`).join('');
+    const tr = opts.trend && trendOf(s.pts), sd = marks.length % 97, r = s.pts.length > 45 ? 0 : s.pts.length > 20 ? 2.6 : 3.6;
+    const dots = P.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${tr ? 3 : r}" style="fill:${s.color}"${tr ? ' opacity=".34"' : ' stroke="var(--card)" stroke-width="1.5"'}/>`).join('');
+    // com tendência: medidas em pontos claros e a tendência na linha cheia; sem ela, a linha liga as medidas
+    if (tr) trends++;
+    marks += tr ? dots + brushLine(tr.map(p => [sx(parseISO(p.x).getTime()), sy(p.y)]), s.color, 4, sd) : (P.length > 1 ? brushLine(P, s.color, P.length > 45 ? 2.6 : 3.6, sd) : '') + (r ? dots : '');
     const last = s.pts[s.pts.length - 1], lp = P[P.length - 1];
     marks += `<text class="lbl" x="${lp[0] + 8}" y="${lp[1] + 4}">${fmt1(last.y)}${opts.unit || ''}</text>`;
   }
   const legend = series.length > 1 ? `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
   chartData[id] = {series, sx, sy, W, L, R, unit: opts.unit || ''};
+  const note = trends ? 'Pontos: medidas. Linha: média de 7 dias.' : opts.goalName ? `Tracejado: ${opts.goalName}.` : '';
   return `${legend}<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || '')}">${g}${marks}
     <line class="hover-line" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>
-    <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" class="hit"/></svg></div>`;
+    <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" class="hit"/></svg></div>${note ? `<div class="small muted">${note}</div>` : ''}`;
 }
 const chartData = {};
 function bindCharts() {
@@ -4467,9 +4520,9 @@ function proteinBars(start) {
   vals.forEach((v, i) => {
     if (v.v == null) return;
     const x = L + i * bw + 1, h = Math.max(2, sy(0) - sy(v.v)), w = Math.max(2, bw - 2);
-    s += `<rect x="${x}" y="${sy(0) - h}" width="${w}" height="${h}" rx="${Math.min(4, w / 2)}" fill="${v.v >= 100 ? 'var(--good)' : 'var(--series-3)'}"><title>${shortDate(v.d)}: ${r0(v.v)}% (${fmt1(v.p)} g)</title></rect>`;
+    s += `<path d="${handBar(x, sy(0) - h, w, h, i * 13)}" fill="${v.v >= 100 ? 'var(--good)' : 'var(--series-3)'}"><title>${shortDate(v.d)}: ${r0(v.v)}% (${fmt1(v.p)} g)</title></path>`;
   });
-  s += `<g class="ref"><line x1="${L}" x2="${W - R}" y1="${sy(100)}" y2="${sy(100)}"/></g>`;
+  s += `<g class="ref"><path d="${handLine(L, W - R, sy(100))}"/></g>`;
   s += `<g class="axis"><text x="${L}" y="${H - 5}">${shortDate(days[0])}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(days[n - 1])}</text></g></svg>`;
   return `<div class="chart">${s}</div><div class="legend" style="margin-top:6px"><span><i style="background:var(--good)"></i>meta batida</span><span><i style="background:var(--series-3)"></i>abaixo da meta</span></div>`;
 }
@@ -4576,11 +4629,11 @@ function kcalBars(n) {
     if (v.v == null) return;
     const w = Math.max(3, Math.min(30, bw - 4)), h = Math.max(2, sy(0) - sy(v.v));
     const st = plan ? status(v.v, plan).cls : 'ok';
-    s += `<rect class="kb ${st}" x="${cx - w / 2}" y="${sy(0) - h}" width="${w}" height="${h}" rx="${Math.min(4, w / 2)}" data-action="goto-day" data-d="${v.d}"><title>${shortDate(v.d)}: ${fmt0(v.v)} kcal</title></rect>`;
+    s += `<path class="kb ${st}" d="${handBar(cx - w / 2, sy(0) - h, w, h, i * 13)}" data-action="goto-day" data-d="${v.d}"><title>${shortDate(v.d)}: ${fmt0(v.v)} kcal</title></path>`;
     if (n <= 7) s += `<text class="lbl" x="${cx}" y="${sy(0) - h - 4}" text-anchor="middle">${fmt0(v.v)}</text>`;
   });
-  if (plan) s += `<g class="ref"><line x1="${L}" x2="${W - R}" y1="${sy(plan)}" y2="${sy(plan)}"/></g>`;
-  s += `<line class="avg" x1="${L}" x2="${W - R}" y1="${sy(avg)}" y2="${sy(avg)}"/>`;
+  if (plan) s += `<g class="ref"><path d="${handLine(L, W - R, sy(plan))}"/></g>`;
+  s += `<path class="avg" d="${handLine(L, W - R, sy(avg), 9)}"/>`;
   if (n > 14) s += `<g class="axis"><text x="${L}" y="${H - 5}">${shortDate(days[0])}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(days[n - 1])}</text></g>`;
   s += '</svg>';
   return `<div class="kpis"><div><b>${fmt0(avg)}</b><span>kcal/dia em média (${got.length} ${got.length === 1 ? 'dia' : 'dias'})</span></div>${plan ? `<div><b>${fmt0(plan)}</b><span>kcal do plano</span></div>` : ''}</div>
@@ -4590,11 +4643,11 @@ function kcalBars(n) {
 }
 
 function bfChart(id, start, empty) {
-  return lineChart(id, bfMethods().map(m => ({name: m.n, color: bfmColor(m), pts: seriesOf(m.f, start)})), {unit: '%', label: 'Percentual de gordura', empty, minPad: 0.5})
+  return lineChart(id, bfMethods().map(m => ({name: m.n, color: bfmColor(m), pts: seriesOf(m.f, start)})), {unit: '%', label: 'Percentual de gordura', empty, minPad: 0.5, trend: true})
     + (bfMethods().length > 1 ? '<div class="small muted" style="margin-top:6px">Cada linha é uma fonte: compare cada uma com ela mesma.</div>' : '');
 }
 function weightChart(id, start, empty) {
-  return lineChart(id, scales().map(sc => ({name: sc.n, color: scaleColor(sc), pts: seriesOf(sc.f, start)})), {unit: '', label: 'Peso ao longo do tempo', empty}) + offsetsHtml();
+  return lineChart(id, scales().map(sc => ({name: sc.n, color: scaleColor(sc), pts: seriesOf(sc.f, start)})), {unit: '', label: 'Peso ao longo do tempo', empty, trend: true}) + offsetsHtml();
 }
 
 /* ---------- compensar o que faltou ---------- */
@@ -5710,35 +5763,37 @@ function evoSeries(start, fn, how = 'avg') {
 }
 
 // "Tudo": um quadro por assunto com o número principal e a tendência; tocar abre o detalhe com gráfico e histórico
-function sparkSvg(pts) {
+function sparkSvg(pts, o = {}) {
   if (pts.length < 2) return '';
-  const W = 120, H = 32, ys = pts.map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
-  const xy = pts.map((p, i) => `${(i / (pts.length - 1) * W).toFixed(1)},${(H - 3 - (p.y - lo) / sp * (H - 6)).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  const W = 150, H = 32, g = o.goal > 0 ? o.goal : null, tr = o.trend ? trendOf(pts) : null;
+  const ys = [...pts.map(p => p.y), ...(g ? [g] : [])], lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+  const t0 = parseISO(pts[0].x).getTime(), t1 = parseISO(pts[pts.length - 1].x).getTime() - t0 || 1;
+  const at = p => [3 + (parseISO(p.x).getTime() - t0) / t1 * (W - 6), H - 4 - (p.y - lo) / sp * (H - 8)];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${g ? `<path class="meta" d="${handLine(3, W - 3, at({x: pts[0].x, y: g})[1], 5)}"/>` : ''}${tr ? pts.map(at).map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" style="fill:var(--accent)" opacity=".32"/>`).join('') : ''}${brushLine((tr || pts).map(at), 'var(--accent)', pts.length > 20 && !tr ? 2.6 : 3.5, pts.length)}</svg>`;
 }
 function evoTiles(start) {
   const t = todayISO(), food = d => d && dayHasFood(d);
   const fmtD = (v, u, f = fmt1) => v == null || Math.abs(v) < 0.05 ? '' : `${v > 0 ? '+' : '−'}${f(Math.abs(v))}${u} em 30 dias`;
   const tiles = [];
   const TM = {peso: 'body', gordura: 'body', medidas: 'body', kcal: 'diet', macros: 'diet', agua: 'water', aerobico: 'cardio', musc: 'gym'};
-  const tile = (k, title, big, sub, pts) => mod(TM[k]) && tiles.push(`<button class="evo-tile" data-action="evo" data-k="${k}"><span class="et-t">${title}</span><b class="et-v">${big}</b><span class="et-s">${sub || '&nbsp;'}</span>${sparkSvg(pts || [])}</button>`);
+  const tile = (k, title, big, sub, pts, opt) => mod(TM[k]) && tiles.push(`<button class="evo-tile" data-action="evo" data-k="${k}"><span class="et-t">${title}</span><b class="et-v">${big}</b><span class="et-s">${sub || '&nbsp;'}</span>${sparkSvg(pts || [], opt)}</button>`);
   // peso: a balança com mais pesagens no período
   const sc = scales().map(x => ({x, pts: seriesOf(x.f, start)})).sort((a, b) => b.pts.length - a.pts.length)[0];
-  if (sc && sc.pts.length) { const p = sc.pts; tile('peso', 'Peso', fmt1(p[p.length - 1].y) + ' kg', fmtD(p[p.length - 1].y - p[0].y, ' kg') || esc(sc.x.n), p); } else tile('peso', 'Peso', '—', 'sem pesagens');
+  if (sc && sc.pts.length) { const p = sc.pts; tile('peso', 'Peso', fmt1(p[p.length - 1].y) + ' kg', fmtD(p[p.length - 1].y - p[0].y, ' kg') || esc(sc.x.n), p, {trend: true}); } else tile('peso', 'Peso', '—', 'sem pesagens');
   const bf = bfMethods().map(m => seriesOf(m.f, start)).sort((a, b) => b.length - a.length)[0] || [];
-  if (bf.length) tile('gordura', '% gordura', fmt1(bf[bf.length - 1].y) + '%', fmtD(bf[bf.length - 1].y - bf[0].y, ' pt'), bf); else tile('gordura', '% gordura', '—', 'sem medidas');
+  if (bf.length) tile('gordura', '% gordura', fmt1(bf[bf.length - 1].y) + '%', fmtD(bf[bf.length - 1].y - bf[0].y, ' pt'), bf, {trend: true}); else tile('gordura', '% gordura', '—', 'sem medidas');
   const ks = evoSeries(start, (d, ds) => ds !== t && food(d) ? dayTotal(d).k : null), kv = ks.pts.map(p => p.y);
   const kAvg = kv.length ? kv.reduce((a, b) => a + b, 0) / kv.length : null, plan = planDayTotal(t).k;
-  tile('kcal', 'Calorias', kAvg != null ? fmt0(kAvg) : '—', kAvg != null ? `média/dia${plan ? ` · plano ${fmt0(plan)}` : ''}` : 'sem dieta', ks.pts);
+  tile('kcal', 'Calorias', kAvg != null ? fmt0(kAvg) : '—', kAvg != null ? `média/dia${plan ? ` · plano ${fmt0(plan)}` : ''}` : 'sem dieta', ks.pts, {goal: plan});
   const days = Object.keys(S.days).filter(d => d >= start && d < t && food(S.days[d]));
   const mAvg = m => days.length ? fmt0(days.reduce((a, d) => a + dayTotal(S.days[d])[m], 0) / days.length) : '—';
-  tile('macros', 'Macros', days.length ? `P ${mAvg('p')}` : '—', days.length ? `C ${mAvg('c')} · G ${mAvg('g')} g/dia` : 'sem dieta', evoSeries(start, (d, ds) => ds !== t && food(d) ? dayTotal(d).p : null).pts);
+  tile('macros', 'Macros', days.length ? `P ${mAvg('p')}` : '—', days.length ? `C ${mAvg('c')} · G ${mAvg('g')} g/dia` : 'sem dieta', evoSeries(start, (d, ds) => ds !== t && food(d) ? dayTotal(d).p : null).pts, {goal: planDayTotal(t).p});
   const ca = evoSeries(start, (d, ds) => d ? cardioOf(ds) : null, 'sumw'), cv = ca.pts.map(p => p.y);
-  tile('aerobico', 'Aeróbico', cv.length ? fmt0(cv.reduce((a, b) => a + b, 0) / cv.length) + ' min' : '—', `por semana · meta ${(S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)}`, ca.pts);
+  tile('aerobico', 'Aeróbico', cv.length ? fmt0(cv.reduce((a, b) => a + b, 0) / cv.length) + ' min' : '—', `por semana · meta ${(S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)}`, ca.pts, {goal: (S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)});
   const gy = evoSeries(start, d => d && d.gym === true ? 1 : d && d.gym === false ? 0 : null, 'sumw'), gv = gy.pts.map(p => p.y);
   tile('musc', 'Musculação', gv.length ? fmt1(gv.reduce((a, b) => a + b, 0) / gv.length) : '—', 'treinos por semana', gy.pts);
   const wa = evoSeries(start, d => d && d.water ? d.water / 1000 : null), wv = wa.pts.map(p => p.y);
-  tile('agua', 'Água', wv.length ? fmt1(wv.reduce((a, b) => a + b, 0) / wv.length) + ' L' : '—', `por dia · meta ${fmt1((S.settings.water || 3000) / 1000)} L`, wa.pts);
+  tile('agua', 'Água', wv.length ? fmt1(wv.reduce((a, b) => a + b, 0) / wv.length) + ' L' : '—', `por dia · meta ${fmt1((S.settings.water || 3000) / 1000)} L`, wa.pts, {goal: (S.settings.water || 3000) / 1000});
   // medidas: a cintura da fonte com mais medidas no período
   const ci = srcList().map(x => (S.assess || []).filter(a => srcOf(a) === x.id && a.data >= start && a.v.cCintura != null).sort((a, b) => a.data.localeCompare(b.data))).sort((a, b) => b.length - a.length)[0] || [];
   tile('medidas', 'Medidas', ci.length ? fmt1(ci[ci.length - 1].v.cCintura) + ' cm' : '—', ci.length ? 'cintura · ' + shortDate(ci[ci.length - 1].data) : 'sem medidas', ci.map(a => ({x: a.data, y: a.v.cCintura})));
@@ -5760,16 +5815,16 @@ function renderEvo() {
   if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
   if (want('kcal')) {
     const s = evoSeries(start, d => food(d) ? dayTotal(d).k : null);
-    html += card('Calorias', `kcal ${per(s)}`, lineChart('e-k', [{name: 'kcal', color: 'var(--series-1)', pts: s.pts.map(p => ({...p, y: Math.round(p.y)}))}], {label: 'Calorias', empty: 'Sem dieta registrada no período.', minPad: 50}) + planNote('k'));
+    html += card('Calorias', `kcal ${per(s)}`, lineChart('e-k', [{name: 'kcal', color: 'var(--series-1)', pts: s.pts.map(p => ({...p, y: Math.round(p.y)}))}], {label: 'Calorias', empty: 'Sem dieta registrada no período.', minPad: 50, goals: [{y: planDayTotal().k}]}) + planNote('k'));
   }
   if (want('macros')) {
     const mk = f => evoSeries(start, d => food(d) ? dayTotal(d)[f] : null);
     const sp = mk('p'), sc = mk('c'), sg = mk('g');
-    html += card('Macros', `g ${per(sp)}`, lineChart('e-m', [{name: 'Proteína', color: 'var(--prot)', pts: sp.pts}, {name: 'Carboidrato', color: 'var(--carb)', pts: sc.pts}, {name: 'Gordura', color: 'var(--fat)', pts: sg.pts}], {unit: ' g', label: 'Macros por dia', empty: 'Sem dieta registrada no período.', minPad: 5}) + planNote('m'));
+    html += card('Macros', `g ${per(sp)}`, lineChart('e-m', [{name: 'Proteína', color: 'var(--prot)', pts: sp.pts}, {name: 'Carboidrato', color: 'var(--carb)', pts: sc.pts}, {name: 'Gordura', color: 'var(--fat)', pts: sg.pts}], {unit: ' g', label: 'Macros por dia', empty: 'Sem dieta registrada no período.', minPad: 5, goals: ['p', 'c', 'g'].map((m, i) => ({y: planDayTotal()[m], color: ['var(--prot)', 'var(--carb)', 'var(--fat)'][i]}))}) + planNote('m'));
   }
   if (want('aerobico')) {
     const s = evoSeries(start, (d, ds) => d ? cardioOf(ds) : null, 'sumw');
-    html += card('Aeróbico', 'minutos por semana', lineChart('e-c', [{name: 'min', color: 'var(--over)', pts: s.pts}], {unit: ' min', label: 'Minutos de aeróbico por semana', empty: 'Sem aeróbico no período.', minPad: 10}) + `<div class="small muted">Meta: ${(S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)} min por semana (${S.settings.cardioMin || 30} min × ${S.settings.cardioDays || 5} dias).</div>`);
+    html += card('Aeróbico', 'minutos por semana', lineChart('e-c', [{name: 'min', color: 'var(--over)', pts: s.pts}], {unit: ' min', label: 'Minutos de aeróbico por semana', empty: 'Sem aeróbico no período.', minPad: 10, goals: [{y: (S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)}]}) + `<div class="small muted">Meta: ${(S.settings.cardioMin || 30) * (S.settings.cardioDays || 5)} min por semana (${S.settings.cardioMin || 30} min × ${S.settings.cardioDays || 5} dias).</div>`);
   }
   if (want('musc')) {
     const s = evoSeries(start, d => d && d.gym === true ? 1 : d && d.gym === false ? 0 : null, 'sumw');
@@ -5777,7 +5832,7 @@ function renderEvo() {
   }
   if (want('agua')) {
     const s = evoSeries(start, d => d && d.water ? d.water / 1000 : null);
-    html += card('Água', `litros ${per(s)}`, lineChart('e-a', [{name: 'L', color: 'var(--series-1)', pts: s.pts}], {unit: ' L', label: 'Água', empty: 'Sem água registrada no período.', minPad: 0.3}));
+    html += card('Água', `litros ${per(s)}`, lineChart('e-a', [{name: 'L', color: 'var(--series-1)', pts: s.pts}], {unit: ' L', label: 'Água', empty: 'Sem água registrada no período.', minPad: 0.3, goals: [{y: (S.settings.water || 3000) / 1000}], goalName: 'meta'}));
   }
   if (want('medidas')) {
     // um gráfico por medida, uma linha por fonte (cada uma comparada com ela mesma)
@@ -5924,7 +5979,7 @@ function renderFoods() {
     const list = t.length < 2 ? all.filter(f => !f.base) : all.filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w)))
       .sort((a, b) => ((a.oba ? 1 : 0) - (b.oba ? 1 : 0)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
-    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA([['avoid-quick', '✕', 'Não gosto', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}><span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
+    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA([['avoid-quick', '✕', 'Não gosto', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
   };
   $('#foods-q').addEventListener('input', e => { foodFilter = e.target.value; draw(); });
   draw();
