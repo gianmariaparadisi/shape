@@ -1926,7 +1926,7 @@ function priceCfg() {
 }
 function newFoodForm(prefill = {}, onSaved) {
   const own = !prefill.id || String(prefill.id).startsWith('c:'), par = own && prefill.pai ? food(prefill.pai) : null;
-  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null, nfPai: par ? par.id : null, nfEan: prefill.ean || null, nfMi: prefill.mi || null});
+  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null, nfPai: par ? par.id : null, nfEan: prefill.ean || null, nfMi: prefill.mi || null, nfAlc: prefill.alc || null});
   const v = k => prefill[k] ?? '';
   const nm = par ? parDetail(v('n'), par.n) : v('n');
   openSheet(`<h2>${prefill.id ? 'Editar alimento' : 'Novo alimento'}</h2>
@@ -1935,6 +1935,7 @@ function newFoodForm(prefill = {}, onSaved) {
     ${own && !par ? '<div class="nf-sug" id="nf-sug"></div>' : ''}
     ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : ''}
     ${prefill.ean ? `<div class="small muted" style="margin-top:6px">Código de barras ${esc(prefill.ean)}</div>` : ''}
+    ${prefill.drinks ? `<div class="small muted" style="margin-top:10px">É bebida alcoólica? Ela não precisa ter tabela no rótulo. Use os valores comuns de:</div><div class="chips nf-drinks">${DRINKS.map(d => `<button class="chip" data-action="nf-basic" data-n="${esc(d[1])}" data-l="${esc(d[0])}">${esc(d[0])}</button>`).join('')}</div>` : ''}
     ${prefill.mi && !prefill.id ? `<div class="small muted" style="margin-top:4px">Do rótulo também: ${MORD.filter(k => prefill.mi[k] != null).slice(0, 5).map(k => `${miLow(k)} ${fmtMi(prefill.mi[k])} ${MINFO[k][1]}`).join(', ')} por 100 g. Entram nos micronutrientes do dia.</div>` : ''}
     ${prefill.id || prefill.read ? '' : `<div class="grid2 nf-scan" style="margin-top:12px"><button class="btn soft" data-action="scan-label">${icon('scan')} Ler a tabela</button><button class="btn soft" data-action="scan-code">${icon('barcode')} Ler o código</button></div>`}
     <div class="small muted" style="margin:12px 0 6px">Valores por <b>100 g</b> (no rótulo, use a coluna de 100 g ou converta a porção).</div>
@@ -2272,9 +2273,31 @@ function codeFood(code) {
   const mine = Object.values(S.foods).find(f => f.ean === code && !f.del); if (mine) return mine.id;
   const m = BASE['m:e' + code]; return m && !m.hide ? m.id : null;
 }
+// bebida alcoólica não precisa ter tabela no rótulo (Anvisa, RDC 429/2020), então o código de barras vinha sem macros.
+// Gian 28/12 ("puxar o basicão"): sem tabela, usa os valores da bebida comum da base, como estimativa
+const ALC_RX = /\b(cervejas?|chope|chopp|vinhos?|espumante|champanhe|prosecco|sidra|cacha[cç]a|aguardente|vodka|vodca|whisky|u[ií]sque|gin|rum|tequila|conhaque|caipirinha|caipiroska)\b/i;
+const DRINKS = [
+  ['Cerveja', 'Cerveja (com ou sem alcool)', /cervejas?|chope|chopp/i], ['Cerveja light ou sem álcool', 'Cerveja (com ou sem alcool) light', null],
+  ['Vinho', 'Vinho', /vinhos?|espumante|champanhe|prosecco|sidra/i], ['Caipirinha', 'Caipirinha', /caipirinha|caipiroska/i],
+  ['Cachaça', 'Cachaça', /cacha[cç]a|aguardente/i], ['Vodka ou gin', 'Vodka', /vodka|vodca|\bgin\b|tequila/i],
+  ['Uísque', 'Uísque', /whisky|u[ií]sque|conhaque/i], ['Rum', 'Rum', /\brum\b/i],
+];
+const drinkFood = name => food('b:' + slug(name)) || allFoods().find(f => f.n === name) || null;
+// a bebida comum para um produto do Open Food Facts: pelo nome, pela categoria ou pelo teor alcoólico
+function drinkOf(o) {
+  const n = o.n || '', alc = o.alc || 0, cats = o.cats || [];
+  if (!(ALC_RX.test(n) || alc > 0.5 || cats.some(c => /alcoholic-beverages|beers|wines|spirits|liqueurs/.test(c)))) return null;
+  let row = DRINKS.find(d => d[2] && d[2].test(n));
+  if (!row && cats.some(c => /beers/.test(c))) row = DRINKS[0];
+  if (!row && cats.some(c => /wines/.test(c))) row = DRINKS[2];
+  if (!row && alc) row = alc <= 8 ? DRINKS[0] : alc <= 16 ? DRINKS[2] : DRINKS[5];
+  if (row === DRINKS[0] && /light|sem [aá]lcool|zero [aá]lcool|0[,.]0\s*%/i.test(n)) row = DRINKS[1];
+  const f = row && drinkFood(row[1]);
+  return f ? {f, label: row[0]} : null;
+}
 // Open Food Facts: só o produto lido (nada de baixar a base inteira)
 async function offProduct(code) {
-  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity`, {cache: 'no-store'});
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity,quantity,categories_tags`, {cache: 'no-store'});
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('erro ' + r.status);
   const j = await r.json(); if (!j || j.status !== 1 || !j.product) return null;
@@ -2283,12 +2306,13 @@ async function offProduct(code) {
   const brand = String(P.brands || '').split(',')[0].trim();
   let n = String(P.product_name_pt || P.product_name || P.generic_name_pt || '').trim();
   if (brand && !normW(n).includes(normW(brand))) n = (n + ' ' + brand).trim();
-  const u = +P.serving_quantity;
+  // porção: a do rótulo ou, em bebida, o volume da embalagem (350 ml)
+  const qm = String(P.quantity || '').match(/(\d+(?:[.,]\d+)?)\s*ml\b/i), u = +P.serving_quantity || (qm ? +qm[1].replace(',', '.') : 0);
   // micronutrientes do rótulo (o Open Food Facts guarda tudo em g por 100 g): valem por cima dos estimados
   const OFFM = {fib: ['fiber', 1], ca: ['calcium', 1e3], fe: ['iron', 1e3], mg: ['magnesium', 1e3], po: ['potassium', 1e3], zn: ['zinc', 1e3], va: ['vitamin-a', 1e6], vc: ['vitamin-c', 1e3], b12: ['vitamin-b12', 1e6], fol: ['folates', 1e6], vd: ['vitamin-d', 1e6], na: ['sodium', 1e3]};
   const mi = {};
   for (const [k, [key, m]] of Object.entries(OFFM)) { const x = nu[key + '_100g'] ?? (k === 'fol' ? nu['vitamin-b9_100g'] : undefined); if (x !== '' && x != null && isFinite(+x) && +x >= 0) mi[k] = Math.round(+x * m * 100) / 100; }
-  return {n, k, p: v('proteins'), c: v('carbohydrates'), g: v('fat'), u: u > 0 && u < 2000 ? Math.round(u) : null, ...(Object.keys(mi).length ? {mi} : {})};
+  return {n, k, p: v('proteins'), c: v('carbohydrates'), g: v('fat'), u: u > 0 && u < 2000 ? Math.round(u) : null, alc: v('alcohol'), cats: Array.isArray(P.categories_tags) ? P.categories_tags : [], ...(Object.keys(mi).length ? {mi} : {})};
 }
 async function codeFlow(code, pre = {}, cb) {
   const id = codeFood(code);
@@ -2298,11 +2322,20 @@ async function codeFlow(code, pre = {}, cb) {
   try { o = await offProduct(code); } catch (e) { console.warn(e); err = true; }
   const base = {...pre, ean: code};
   for (const k of ['p', 'c', 'g', 'k']) if (base[k] === '' || base[k] == null) delete base[k];
+  const dr = o && drinkOf(o), un = o && o.u ? (dr ? 'unidade' : 'porção') : '';
   if (o && o.p != null && o.c != null && o.g != null) {
-    newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || (o.u ? 'porção' : ''), ...(o.mi ? {mi: o.mi} : {}),
+    newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || un, ...(o.mi ? {mi: o.mi} : {}),
       note: 'Do Open Food Facts (base aberta). Confira com a embalagem e salve: fica na base do Shape Up para todo mundo.'}, cb);
-  } else if (o) newFoodForm({...base, n: o.n || base.n || '', note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
-  else newFoodForm({...base, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+  } else if (dr) {
+    // o que o rótulo trouxer vale; o resto vem da bebida comum
+    const b = dr.f, lab = o.k != null;
+    newFoodForm({...base, alc: 1, n: o.n || base.n || dr.label, p: o.p ?? b.p, c: o.c ?? b.c, g: o.g ?? b.g, k: o.k ?? b.k, u: base.u || o.u || '', un: base.un || un,
+      note: `Bebida alcoólica não precisa ter tabela no rótulo. ${lab ? 'O rótulo trouxe as calorias; o resto' : 'Os valores'} vêm de ${dr.label.toLowerCase()} comum da base: é uma estimativa. Confira e salve.`}, cb);
+  } else if (o && o.k != null) {
+    newFoodForm({...base, n: o.n || base.n || '', p: o.p ?? 0, c: o.c ?? 0, g: o.g ?? 0, k: o.k, u: base.u || o.u || '', un: base.un || un, ...(o.mi ? {mi: o.mi} : {}),
+      note: 'Do Open Food Facts, que tinha só parte da tabela: o que faltava ficou 0. Confira com a embalagem e salve.'}, cb);
+  } else if (o) newFoodForm({...base, n: o.n || base.n || '', drinks: 1, note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+  else newFoodForm({...base, drinks: 1, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
 }
 const foodFormVals = () => { const g = id => $('#' + id)?.value ?? '', c = sheetCtx || {}; return {n: c.nfPai ? parName(c.nfPai, g('nf-n')) : g('nf-n'), p: g('nf-p'), c: g('nf-c'), g: g('nf-g'), k: g('nf-k'), u: g('nf-u'), un: g('nf-un'), ...(c.nfPai ? {pai: c.nfPai} : {}), ...(c.nfEan ? {ean: c.nfEan} : {}), ...(c.editingId ? {id: c.editingId} : {})}; };
 function saveFoodFromForm() {
@@ -2313,10 +2346,10 @@ function saveFoodFromForm() {
   if (k == null) k = p * 4 + c * 4 + g * 9;
   const id = sheetCtx.editingId || 'c:' + uid(), old = S.foods[id] || {};
   // Gian 22/12: compartilhar é sempre sim, sem perguntar (sobe quando a pessoa tem conta)
-  const share = id.startsWith('c:') ? 1 : 0, ean = sheetCtx.nfEan || old.ean, mi = sheetCtx.nfMi || old.mi;
-  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(pai ? {pai} : {}), ...(ean ? {ean} : {}), ...(mi ? {mi} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
+  const share = id.startsWith('c:') ? 1 : 0, ean = sheetCtx.nfEan || old.ean, mi = sheetCtx.nfMi || old.mi, alc = sheetCtx.nfAlc || old.alc;
+  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(pai ? {pai} : {}), ...(ean ? {ean} : {}), ...(mi ? {mi} : {}), ...(alc ? {alc: 1} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
   save();
-  const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k)});
+  const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k), alc});
   if (share && (acct() || {}).uid) acctSync().catch(() => {});
   toast(!fits ? 'Salvo. Confira: as calorias não batem com proteína, carbo e gordura' : 'Alimento salvo');
   if (cb) cb(id); else { closeSheet(); render(); }
@@ -6669,7 +6702,9 @@ function commApply(cc = commCache()) {
   parMemo = null; miMemo = {};
 }
 // as contas batem o bastante para mostrar para todo mundo?
-const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && Math.abs(d.k - 4 * d.p - 4 * d.c - 9 * d.g) <= Math.max(18, d.k * 0.15);
+// bebida alcoólica: o álcool tem calorias (7 kcal por grama) fora da proteína, do carbo e da gordura
+const kcalOk = d => { const m = 4 * d.p + 4 * d.c + 9 * d.g, gap = d.k - m; return Math.abs(gap) <= Math.max(18, d.k * 0.15) || ((d.alc || ALC_RX.test(d.n)) && gap > 0 && gap <= 340); };
+const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && kcalOk(d);
 const fsVal = x => !x ? null : 'stringValue' in x ? x.stringValue : 'integerValue' in x ? +x.integerValue : 'doubleValue' in x ? x.doubleValue : 'booleanValue' in x ? x.booleanValue : 'timestampValue' in x ? x.timestampValue : null;
 var commBusy = null;
 // busca o que mudou desde a última vez (não precisa de conta)
@@ -6705,10 +6740,11 @@ async function commPush(a) {
     if (!f.pub && (!f.share || f.del)) continue;
     if (f.pub && (f.pubU || 0) >= (f.u_ || 0)) continue;
     const on = !!f.share && !f.del, d = {n: String(f.n || '').trim().slice(0, 80), p: +f.p || 0, c: +f.c || 0, g: +f.g || 0, k: +f.k || 0, u: +f.u || 0, un: String(f.un || '').slice(0, 30)};
-    if (on && !commOk(d)) { if (!f.pub) { f.share = 0; changed = true; continue; } }
+    const ok = commOk({...d, alc: f.alc});
+    if (on && !ok) { if (!f.pub) { f.share = 0; changed = true; continue; } }
     // com código de barras, o id é o próprio código: quem ler o mesmo produto acha direto, e não duplica
-    const id = f.pub || (f.ean ? 'e' + f.ean : commId()), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !commOk(d)}};
-    if (on && commOk(d)) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
+    const id = f.pub || (f.ean ? 'e' + f.ean : commId()), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !ok}};
+    if (on && ok) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
     const w = {update: {name: `${FS_DOCS}/alimentos/${id}`, fields}, updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}],
       ...(f.pub ? {updateMask: {fieldPaths: Object.keys(fields)}, currentDocument: {exists: true}} : {currentDocument: {exists: false}})};
     try { await fsReq(':commit', {method: 'POST', body: {writes: [w]}}); }
@@ -7021,6 +7057,14 @@ document.addEventListener('click', ev => {
       const empty = ['p', 'c', 'g'].every(k => pre[k] === '');
       newFoodForm({...pre, n: parName(P.id, rest), pai: P.id, ...(empty ? {p: P.p, c: P.c, g: P.g, k: P.k, u: pre.u || P.u || '', un: pre.un || P.un || '', note: `Valores do ${P.n.toLowerCase()} comum. Se tiver a embalagem, leia a tabela ou o código de barras para pôr os da marca.`} : {})}, cb);
       setTimeout(() => $('#nf-n')?.focus(), 60);
+      break;
+    }
+    case 'nf-basic': {
+      const f = drinkFood(el.dataset.n); if (!f) break;
+      for (const k of ['p', 'c', 'g', 'k']) { const i = $('#nf-' + k); if (i) i.value = f[k]; }
+      const nn = $('#nf-n'); if (nn && !nn.value.trim()) nn.value = el.dataset.l.split(' ')[0];
+      document.querySelectorAll('.nf-drinks .chip').forEach(c => c.classList.toggle('on', c === el)); if (sheetCtx) sheetCtx.nfAlc = 1;
+      toast(`Valores de ${el.dataset.l.toLowerCase()} comum: é uma estimativa`);
       break;
     }
     case 'nf-par-x': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; delete pre.pai; newFoodForm(pre, cb); break; }
