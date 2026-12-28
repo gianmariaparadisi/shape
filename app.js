@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 144; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 145; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1488,17 +1488,22 @@ function dayBar(val, target, plan) {
   const w = x => Math.max(0, Math.min(x / target * 100, 130)) / 130 * 100;
   return `<div class="db-t">${plan == null ? '' : `<span class="db-p" style="width:${w(Math.max(plan, val))}%"></span>`}<span class="db-a" style="width:${w(val)}%"></span><i style="left:${w(target)}%"></i></div>`;
 }
-// anel do dia (Mesa posta): volta inteira = meta; claro = planejado (o que passa da meta recomeça a volta num tom acima), cheio = comido, tom escuro = passou da meta
+// anel do dia (Mesa posta): volta inteira = meta; claro = planejado, cheio = comido. O que passa da meta vira uma
+// segunda volta, por fora e na cor do tema (Gian 28/12: o tom escuro por cima não ficava
+// claro). Sobra mínima não ganha traço, só o número
 function dayRing(size, w, val, target, plan, inner, color = 'var(--bar-ate)', soft = 'var(--bar-plan)') {
-  const r = (size - w) / 2, L = 2 * Math.PI * r, f = x => target ? Math.max(0, Math.min(1, x / target)) : 0;
-  const arc = (x, c) => x <= 0 ? '' : `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(L * x).toFixed(1)} ${L.toFixed(1)}"/>`;
-  return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft)}${plan > target ? arc(f(plan - target), `color-mix(in srgb, ${color} 45%, ${soft})`) : ''}${arc(f(val), color)}${val > target ? arc(f(val - target), 'var(--over)') : ''}</svg><div class="ring-in">${inner}</div></div>`;
+  const r = (size - w) / 2, f = x => target ? Math.max(0, Math.min(1, x / target)) : 0;
+  const arc = (x, c, r, w) => { const L = 2 * Math.PI * r; return x <= 0 ? '' : `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke:${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(L * x).toFixed(1)} ${L.toFixed(1)}"/>`; };
+  const big = size > 100, fora = [r + w / 2 + (big ? 8 : 5), big ? 7 : 4.5];
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft, r, w)}${arc(f(val), color, r, w)}${plan > target * 1.04 && plan > val ? arc(f(plan - target), 'var(--bar-plan)', ...fora) : ''}${val > target * 1.015 ? arc(f(val - target), 'var(--bar-ate)', ...fora) : ''}</svg><div class="ring-in">${inner}</div></div>`;
 }
 const MCOL = {p: ['var(--prot)', 'Proteína'], c: ['var(--carb)', 'Carbo'], g: ['var(--fat)', 'Gordura']};
 // sem o "agora X" embaixo de cada macro nem o "era pra estar em X kcal" (Gian 28/12): os anéis mostram o comido e o planejado
 function ringsHtml(tot, goal, prev, sub = '') {
-  return `<div class="rings">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
-    <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong></div>`).join('')}</div></div>`;
+  const mais = (m, u) => { const d = Math.round(tot[m]) - Math.round(goal[m]); return d > 0 ? `<em class="mais">+${fmt0(d)}${u}</em>` : ''; };
+  const passa = m => goal[m] && (tot[m] > goal[m] * 1.015 || ((prev || {})[m] || 0) > goal[m] * 1.04);
+  return `<div class="rings${passa('k') ? ' fora' : ''}${['p', 'c', 'g'].some(passa) ? ' fora3' : ''}">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>${mais('k', '')}`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
+    <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong>${mais(m, ' g')}</div>`).join('')}</div></div>`;
 }
 // desenho do alimento: pelo nome; sem regra para ele, pela família e pelo grupo (regras no arte.js)
 const faMemo = {};
