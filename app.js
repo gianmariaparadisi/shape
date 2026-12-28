@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 136; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 137; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1482,7 +1482,7 @@ function dayRing(size, w, val, target, plan, inner, color = 'var(--bar-ate)', so
   return `<div class="ring" style="width:${size}px;height:${size}px"><svg aria-hidden="true" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${w}" style="stroke:var(--ring)"/>${plan == null ? '' : arc(f(Math.max(plan, val)), soft)}${plan > target ? arc(f(plan - target), `color-mix(in srgb, ${color} 45%, ${soft})`) : ''}${arc(f(val), color)}${val > target ? arc(f(val - target), 'var(--over)') : ''}</svg><div class="ring-in">${inner}</div></div>`;
 }
 const MCOL = {p: ['var(--prot)', 'Proteína'], c: ['var(--carb)', 'Carbo'], g: ['var(--fat)', 'Gordura']};
-// sem o "agora X" embaixo de cada macro (Gian 28/12): o ritmo do dia fica só na linha das calorias
+// sem o "agora X" embaixo de cada macro nem o "era pra estar em X kcal" (Gian 28/12): os anéis mostram o comido e o planejado
 function ringsHtml(tot, goal, prev, sub = '') {
   return `<div class="rings">${dayRing(158, 11, tot.k, goal.k, prev.k, `<b>${fmt0(tot.k)}</b><span>/ <strong>${fmt0(goal.k)}</strong> kcal</span>`)}${sub ? `<div class="ring-sub">${sub}</div>` : ''}
     <div class="rings3">${['p', 'c', 'g'].map(m => !goal[m] ? '' : `<div>${dayRing(64, 6, tot[m], goal[m], prev[m], `<b>${fmt0(tot[m])}</b>`, MCOL[m][0], `color-mix(in srgb, ${MCOL[m][0]} 34%, var(--card))`)}<span>${MCOL[m][1]}</span><strong>${fmt0(goal[m])} g</strong></div>`).join('')}</div></div>`;
@@ -1634,7 +1634,8 @@ function renderDay() {
   const hasPlan = planDay.k > 0, prev = plannedTotal(date);
 
   let html = '';
-  if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
+  const ww = weekWin(date);
+  if (showD) html += `<section class="card"><h2>${ww.title}</h2>${dietWeekHtml(ww.end, date)}</section>`;
   if (showD) html += `
   <section class="card summary">
     ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${statusChip(tot.k, planDay.k, ' kcal', true)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
@@ -1660,7 +1661,7 @@ function renderDay() {
   const pt = plannedTraining(date);
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
-  if (showT) html += `<section class="card"><h2>Últimos 7 dias</h2>${trainWeekHtml(todayISO(), date)}</section>
+  if (showT) html += `<section class="card"><h2>${ww.title}</h2>${trainWeekHtml(ww.end, date)}</section>
   <section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
@@ -1925,7 +1926,7 @@ function priceCfg() {
 }
 function newFoodForm(prefill = {}, onSaved) {
   const own = !prefill.id || String(prefill.id).startsWith('c:'), par = own && prefill.pai ? food(prefill.pai) : null;
-  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null, nfPai: par ? par.id : null, nfEan: prefill.ean || null, nfMi: prefill.mi || null});
+  sheetCtx = Object.assign(sheetCtx || {}, {onFoodSaved: onSaved, editingId: prefill.id || null, nfPai: par ? par.id : null, nfEan: prefill.ean || null, nfMi: prefill.mi || null, nfAlc: prefill.alc || null});
   const v = k => prefill[k] ?? '';
   const nm = par ? parDetail(v('n'), par.n) : v('n');
   openSheet(`<h2>${prefill.id ? 'Editar alimento' : 'Novo alimento'}</h2>
@@ -1934,6 +1935,7 @@ function newFoodForm(prefill = {}, onSaved) {
     ${own && !par ? '<div class="nf-sug" id="nf-sug"></div>' : ''}
     ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : ''}
     ${prefill.ean ? `<div class="small muted" style="margin-top:6px">Código de barras ${esc(prefill.ean)}</div>` : ''}
+    ${prefill.drinks ? `<div class="small muted" style="margin-top:10px">É bebida alcoólica? Ela não precisa ter tabela no rótulo. Use os valores comuns de:</div><div class="chips nf-drinks">${DRINKS.map(d => `<button class="chip" data-action="nf-basic" data-n="${esc(d[1])}" data-l="${esc(d[0])}">${esc(d[0])}</button>`).join('')}</div>` : ''}
     ${prefill.mi && !prefill.id ? `<div class="small muted" style="margin-top:4px">Do rótulo também: ${MORD.filter(k => prefill.mi[k] != null).slice(0, 5).map(k => `${miLow(k)} ${fmtMi(prefill.mi[k])} ${MINFO[k][1]}`).join(', ')} por 100 g. Entram nos micronutrientes do dia.</div>` : ''}
     ${prefill.id || prefill.read ? '' : `<div class="grid2 nf-scan" style="margin-top:12px"><button class="btn soft" data-action="scan-label">${icon('scan')} Ler a tabela</button><button class="btn soft" data-action="scan-code">${icon('barcode')} Ler o código</button></div>`}
     <div class="small muted" style="margin:12px 0 6px">Valores por <b>100 g</b> (no rótulo, use a coluna de 100 g ou converta a porção).</div>
@@ -2271,9 +2273,31 @@ function codeFood(code) {
   const mine = Object.values(S.foods).find(f => f.ean === code && !f.del); if (mine) return mine.id;
   const m = BASE['m:e' + code]; return m && !m.hide ? m.id : null;
 }
+// bebida alcoólica não precisa ter tabela no rótulo (Anvisa, RDC 429/2020), então o código de barras vinha sem macros.
+// Gian 28/12 ("puxar o basicão"): sem tabela, usa os valores da bebida comum da base, como estimativa
+const ALC_RX = /\b(cervejas?|chope|chopp|vinhos?|espumante|champanhe|prosecco|sidra|cacha[cç]a|aguardente|vodka|vodca|whisky|u[ií]sque|gin|rum|tequila|conhaque|caipirinha|caipiroska)\b/i;
+const DRINKS = [
+  ['Cerveja', 'Cerveja (com ou sem alcool)', /cervejas?|chope|chopp/i], ['Cerveja light ou sem álcool', 'Cerveja (com ou sem alcool) light', null],
+  ['Vinho', 'Vinho', /vinhos?|espumante|champanhe|prosecco|sidra/i], ['Caipirinha', 'Caipirinha', /caipirinha|caipiroska/i],
+  ['Cachaça', 'Cachaça', /cacha[cç]a|aguardente/i], ['Vodka ou gin', 'Vodka', /vodka|vodca|\bgin\b|tequila/i],
+  ['Uísque', 'Uísque', /whisky|u[ií]sque|conhaque/i], ['Rum', 'Rum', /\brum\b/i],
+];
+const drinkFood = name => food('b:' + slug(name)) || allFoods().find(f => f.n === name) || null;
+// a bebida comum para um produto do Open Food Facts: pelo nome, pela categoria ou pelo teor alcoólico
+function drinkOf(o) {
+  const n = o.n || '', alc = o.alc || 0, cats = o.cats || [];
+  if (!(ALC_RX.test(n) || alc > 0.5 || cats.some(c => /alcoholic-beverages|beers|wines|spirits|liqueurs/.test(c)))) return null;
+  let row = DRINKS.find(d => d[2] && d[2].test(n));
+  if (!row && cats.some(c => /beers/.test(c))) row = DRINKS[0];
+  if (!row && cats.some(c => /wines/.test(c))) row = DRINKS[2];
+  if (!row && alc) row = alc <= 8 ? DRINKS[0] : alc <= 16 ? DRINKS[2] : DRINKS[5];
+  if (row === DRINKS[0] && /light|sem [aá]lcool|zero [aá]lcool|0[,.]0\s*%/i.test(n)) row = DRINKS[1];
+  const f = row && drinkFood(row[1]);
+  return f ? {f, label: row[0]} : null;
+}
 // Open Food Facts: só o produto lido (nada de baixar a base inteira)
 async function offProduct(code) {
-  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity`, {cache: 'no-store'});
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity,quantity,categories_tags`, {cache: 'no-store'});
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('erro ' + r.status);
   const j = await r.json(); if (!j || j.status !== 1 || !j.product) return null;
@@ -2282,12 +2306,13 @@ async function offProduct(code) {
   const brand = String(P.brands || '').split(',')[0].trim();
   let n = String(P.product_name_pt || P.product_name || P.generic_name_pt || '').trim();
   if (brand && !normW(n).includes(normW(brand))) n = (n + ' ' + brand).trim();
-  const u = +P.serving_quantity;
+  // porção: a do rótulo ou, em bebida, o volume da embalagem (350 ml)
+  const qm = String(P.quantity || '').match(/(\d+(?:[.,]\d+)?)\s*ml\b/i), u = +P.serving_quantity || (qm ? +qm[1].replace(',', '.') : 0);
   // micronutrientes do rótulo (o Open Food Facts guarda tudo em g por 100 g): valem por cima dos estimados
   const OFFM = {fib: ['fiber', 1], ca: ['calcium', 1e3], fe: ['iron', 1e3], mg: ['magnesium', 1e3], po: ['potassium', 1e3], zn: ['zinc', 1e3], va: ['vitamin-a', 1e6], vc: ['vitamin-c', 1e3], b12: ['vitamin-b12', 1e6], fol: ['folates', 1e6], vd: ['vitamin-d', 1e6], na: ['sodium', 1e3]};
   const mi = {};
   for (const [k, [key, m]] of Object.entries(OFFM)) { const x = nu[key + '_100g'] ?? (k === 'fol' ? nu['vitamin-b9_100g'] : undefined); if (x !== '' && x != null && isFinite(+x) && +x >= 0) mi[k] = Math.round(+x * m * 100) / 100; }
-  return {n, k, p: v('proteins'), c: v('carbohydrates'), g: v('fat'), u: u > 0 && u < 2000 ? Math.round(u) : null, ...(Object.keys(mi).length ? {mi} : {})};
+  return {n, k, p: v('proteins'), c: v('carbohydrates'), g: v('fat'), u: u > 0 && u < 2000 ? Math.round(u) : null, alc: v('alcohol'), cats: Array.isArray(P.categories_tags) ? P.categories_tags : [], ...(Object.keys(mi).length ? {mi} : {})};
 }
 async function codeFlow(code, pre = {}, cb) {
   const id = codeFood(code);
@@ -2297,11 +2322,20 @@ async function codeFlow(code, pre = {}, cb) {
   try { o = await offProduct(code); } catch (e) { console.warn(e); err = true; }
   const base = {...pre, ean: code};
   for (const k of ['p', 'c', 'g', 'k']) if (base[k] === '' || base[k] == null) delete base[k];
+  const dr = o && drinkOf(o), un = o && o.u ? (dr ? 'unidade' : 'porção') : '';
   if (o && o.p != null && o.c != null && o.g != null) {
-    newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || (o.u ? 'porção' : ''), ...(o.mi ? {mi: o.mi} : {}),
+    newFoodForm({...base, n: o.n || base.n || '', p: o.p, c: o.c, g: o.g, k: o.k ?? '', u: base.u || o.u || '', un: base.un || un, ...(o.mi ? {mi: o.mi} : {}),
       note: 'Do Open Food Facts (base aberta). Confira com a embalagem e salve: fica na base do Shape Up para todo mundo.'}, cb);
-  } else if (o) newFoodForm({...base, n: o.n || base.n || '', note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
-  else newFoodForm({...base, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+  } else if (dr) {
+    // o que o rótulo trouxer vale; o resto vem da bebida comum
+    const b = dr.f, lab = o.k != null;
+    newFoodForm({...base, alc: 1, n: o.n || base.n || dr.label, p: o.p ?? b.p, c: o.c ?? b.c, g: o.g ?? b.g, k: o.k ?? b.k, u: base.u || o.u || '', un: base.un || un,
+      note: `Bebida alcoólica não precisa ter tabela no rótulo. ${lab ? 'O rótulo trouxe as calorias; o resto' : 'Os valores'} vêm de ${dr.label.toLowerCase()} comum da base: é uma estimativa. Confira e salve.`}, cb);
+  } else if (o && o.k != null) {
+    newFoodForm({...base, n: o.n || base.n || '', p: o.p ?? 0, c: o.c ?? 0, g: o.g ?? 0, k: o.k, u: base.u || o.u || '', un: base.un || un, ...(o.mi ? {mi: o.mi} : {}),
+      note: 'Do Open Food Facts, que tinha só parte da tabela: o que faltava ficou 0. Confira com a embalagem e salve.'}, cb);
+  } else if (o) newFoodForm({...base, n: o.n || base.n || '', drinks: 1, note: 'Achei o nome no Open Food Facts, mas sem a tabela. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
+  else newFoodForm({...base, drinks: 1, note: err ? 'Sem conexão para procurar o código agora. Leia a tabela com a câmera e salve.' : 'Esse código ainda não está em nenhuma base. Leia a tabela com a câmera e salve: da próxima vez ele aparece para todo mundo.'}, cb);
 }
 const foodFormVals = () => { const g = id => $('#' + id)?.value ?? '', c = sheetCtx || {}; return {n: c.nfPai ? parName(c.nfPai, g('nf-n')) : g('nf-n'), p: g('nf-p'), c: g('nf-c'), g: g('nf-g'), k: g('nf-k'), u: g('nf-u'), un: g('nf-un'), ...(c.nfPai ? {pai: c.nfPai} : {}), ...(c.nfEan ? {ean: c.nfEan} : {}), ...(c.editingId ? {id: c.editingId} : {})}; };
 function saveFoodFromForm() {
@@ -2312,10 +2346,10 @@ function saveFoodFromForm() {
   if (k == null) k = p * 4 + c * 4 + g * 9;
   const id = sheetCtx.editingId || 'c:' + uid(), old = S.foods[id] || {};
   // Gian 22/12: compartilhar é sempre sim, sem perguntar (sobe quando a pessoa tem conta)
-  const share = id.startsWith('c:') ? 1 : 0, ean = sheetCtx.nfEan || old.ean, mi = sheetCtx.nfMi || old.mi;
-  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(pai ? {pai} : {}), ...(ean ? {ean} : {}), ...(mi ? {mi} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
+  const share = id.startsWith('c:') ? 1 : 0, ean = sheetCtx.nfEan || old.ean, mi = sheetCtx.nfMi || old.mi, alc = sheetCtx.nfAlc || old.alc;
+  S.foods[id] = {id, n, k: r1(k), p, c, g, u: num($('#nf-u').value), un: $('#nf-un').value.trim(), u_: now(), ...(share ? {share} : {}), ...(pai ? {pai} : {}), ...(ean ? {ean} : {}), ...(mi ? {mi} : {}), ...(alc ? {alc: 1} : {}), ...(old.pub ? {pub: old.pub, pubU: old.pubU} : {})};
   save();
-  const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k)});
+  const cb = sheetCtx.onFoodSaved, fits = commOk({n, p, c, g, k: r1(k), alc});
   if (share && (acct() || {}).uid) acctSync().catch(() => {});
   toast(!fits ? 'Salvo. Confira: as calorias não batem com proteína, carbo e gordura' : 'Alimento salvo');
   if (cb) cb(id); else { closeSheet(); render(); }
@@ -5214,16 +5248,27 @@ function splitQ(x, n) {
   return out;
 }
 
+/* ---------- faixa de 7 dias: acompanha o dia aberto (Gian 28/12: indo para a frente, ela ficava parada) ----------
+   Nos últimos 7 dias fica como sempre, terminando hoje. Fora deles, mostra o dia aberto com 3 dias de cada lado; os dias à
+   frente mostram o planejado. */
+function weekWin(date) {
+  const t = todayISO();
+  if (date <= t && date >= addDays(t, -6)) return {end: t, title: 'Últimos 7 dias'};
+  const end = addDays(date, 3);
+  return {end, title: `${shortDate(addDays(end, -6))} a ${shortDate(end)}`};
+}
+const kShort = k => k >= 1000 ? fmt1(k / 1000) + 'k' : fmt0(k);
 /* ---------- semana da dieta: plano x comido ---------- */
 function dietWeekHtml(t, sel = t) {
-  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0};
+  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0}, today = todayISO();
+  let nFut = 0;
   for (let i = 6; i >= 0; i--) {
-    const d = addDays(t, -i), x = S.days[d];
+    const d = addDays(t, -i), x = S.days[d], fut = d > today;
     const has = x && dayHasFood(x), tot = has ? dayTotal(x) : null;
     const plan = planDayTotal(d);
     let cls = '', mark = '';
-    // hoje ainda não acabou: aparece o total, mas fica fora da média e sem selo
-    if (has && plan.k && d !== todayISO()) {
+    // hoje ainda não acabou e os dias à frente nem começaram: aparece o total, mas fica fora da média e sem selo
+    if (has && plan.k && d < today) {
       // no plano = até 5% da meta de kcal
       const r = tot.k / plan.k, st = Math.abs(r - 1) <= 0.05 ? 'ok' : r > 1 ? 'over' : 'miss';
       cls = st;
@@ -5231,15 +5276,17 @@ function dietWeekHtml(t, sel = t) {
       stats.n++; stats.k += tot.k; stats.p += tot.p; stats.c += tot.c; stats.g += tot.g; if (st === 'ok') stats.on++;
       const dg = dayGoal(d); for (const m of ['k', 'p', 'c', 'g']) goal[m] += dg[m];
     }
-    cells.push(`<button class="tw ${cls} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${shortDate(d)}">
+    if (fut) nFut++;
+    cells.push(`<button class="tw ${cls} ${fut ? 'fut' : ''} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${shortDate(d)}">
       <span class="tw-d">${WEEKDAYS[parseISO(d).getDay()][0]}</span>
-      <span class="tw-l">${has ? (tot.k >= 1000 ? fmt1(tot.k / 1000) + 'k' : fmt0(tot.k)) : '—'}</span>
+      <span class="tw-l">${has ? kShort(tot.k) : fut && plan.k ? kShort(plan.k) : '—'}</span>
       <span class="tw-m">${mark}</span>
 </button>`);
   }
   // Gian 23/12: só a média e a meta (a meta em negrito), pequeno
   const av = m => fmt0(stats[m] / stats.n), gv = m => `<b>${fmt0(goal[m] / stats.n)}</b>`;
-  const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : ['Nenhum dia completo ainda.'];
+  const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : nFut === 7 ? [] : ['Nenhum dia completo ainda.'];
+  if (nFut) lines.push('Nos dias à frente, o número é o planejado.');
   return `<div class="tweek bandeiras">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 
@@ -5249,10 +5296,11 @@ function trainWeek(t) {
   const st = S.settings, need = st.cardioMin || 30;
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = addDays(t, -i), pt = plannedTraining(d), x = S.days[d] || {};
-    days.push({d, label: pt ? pt.label : null, gym: x.gym, cm: cardioOf(d), today: d === t});
+    const d = addDays(t, -i), pt = plannedTraining(d), x = S.days[d] || {}, now = todayISO();
+    days.push({d, label: pt ? pt.label : null, gym: x.gym, cm: cardioOf(d), today: d === now, fut: d > now});
   }
-  const missed = days.filter(x => !x.today && x.label && x.gym !== true);
+  // só conta como perdido o que já passou (hoje e os dias à frente ainda podem acontecer)
+  const missed = days.filter(x => !x.today && !x.fut && x.label && x.gym !== true);
   const cardioDays = days.filter(x => x.cm >= need).length;
   const gymDone = days.filter(x => x.gym === true).length;
   const gymPlan = days.filter(x => x.label).length;
@@ -5262,11 +5310,11 @@ const wdShort = d => WEEKDAYS[parseISO(d).getDay()].toLowerCase();
 function trainWeekHtml(t, sel = t) {
   const w = trainWeek(t);
   const cells = w.days.map(x => {
-    const cls = x.gym === true ? 'ok' : x.label && !x.today ? 'miss' : x.label === '' ? 'rest' : '';
-    return `<button class="tw ${cls} ${x.d === sel ? 'today' : ''}" data-action="goto-day" data-area="treino" data-d="${x.d}" aria-label="${esc(shortDate(x.d) + ' ' + (x.label || 'descanso'))}">
+    const past = !x.today && !x.fut, cls = x.gym === true ? 'ok' : x.label && past ? 'miss' : x.label === '' ? 'rest' : '';
+    return `<button class="tw ${cls} ${x.fut ? 'fut' : ''} ${x.d === sel ? 'today' : ''}" data-action="goto-day" data-area="treino" data-d="${x.d}" aria-label="${esc(shortDate(x.d) + ' ' + (x.label || 'descanso'))}">
       <span class="tw-d">${WEEKDAYS[parseISO(x.d).getDay()][0]}</span>
       <span class="tw-l">${x.label ? esc(({Inferiores: 'Inf.', Superiores: 'Sup.'})[x.label] || x.label.slice(0, 5)) : x.label === '' ? 'desc.' : '—'}</span>
-      <span class="tw-m">${x.gym === true ? '✓' : x.label && !x.today ? '✗' : ''}</span>
+      <span class="tw-m">${x.gym === true ? '✓' : x.label && past ? '✗' : ''}</span>
       <i class="${x.cm >= w.need ? 'on' : ''}"></i></button>`;
   }).join('');
   const lines = [];
@@ -5556,12 +5604,6 @@ function renderHome() {
   if (mod('diet') && !dayHasFood(y) && Object.keys(S.days).some(d => d < t && dayHasFood(S.days[d]))) remind.push(['soft', 'Ontem ficou sem registro de dieta', 'goto-day', addDays(t, -1), '', 'Abrir']);
   const water = day.water || 0, wGoal = S.settings.water || 3000;
 
-  // o que o plano previa até agora = refeições cujo horário já chegou
-  const cut0 = startCut(t), day0 = getDay(t);
-  const shouldPlan0 = S.settings.meals.filter(m => mealTime(m) != null && mealTime(m) <= nowMin && !notStarted(day0, m, cut0)).reduce((a, m) => addM(a, planMealTotal(m.id)), ZERO);
-  // o ajuste entre dias entra proporcional ao que o plano já previa até agora
-  const pd0 = planDayTotal(), fr0 = m => pd0[m] ? shouldPlan0[m] / pd0[m] : 0;
-  const shouldPlan = {k: shouldPlan0.k + carryA.k * fr0('k'), p: shouldPlan0.p + carryA.p * fr0('p'), c: shouldPlan0.c + carryA.c * fr0('c'), g: shouldPlan0.g + carryA.g * fr0('g')};
 
   // treino
   const cmin = cardioOf(t), w = trainWeek(t);
@@ -5580,7 +5622,7 @@ function renderHome() {
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'tá no ritmo ✓' : `era pra estar em ${fmt0(shouldPlan.k)} kcal`) : '')}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t))}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
   ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
@@ -6660,7 +6702,9 @@ function commApply(cc = commCache()) {
   parMemo = null; miMemo = {};
 }
 // as contas batem o bastante para mostrar para todo mundo?
-const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && Math.abs(d.k - 4 * d.p - 4 * d.c - 9 * d.g) <= Math.max(18, d.k * 0.15);
+// bebida alcoólica: o álcool tem calorias (7 kcal por grama) fora da proteína, do carbo e da gordura
+const kcalOk = d => { const m = 4 * d.p + 4 * d.c + 9 * d.g, gap = d.k - m; return Math.abs(gap) <= Math.max(18, d.k * 0.15) || ((d.alc || ALC_RX.test(d.n)) && gap > 0 && gap <= 340); };
+const commOk = d => d.n.length >= 2 && d.p >= 0 && d.c >= 0 && d.g >= 0 && d.p + d.c + d.g <= 101 && d.k > 0 && d.k <= 905 && kcalOk(d);
 const fsVal = x => !x ? null : 'stringValue' in x ? x.stringValue : 'integerValue' in x ? +x.integerValue : 'doubleValue' in x ? x.doubleValue : 'booleanValue' in x ? x.booleanValue : 'timestampValue' in x ? x.timestampValue : null;
 var commBusy = null;
 // busca o que mudou desde a última vez (não precisa de conta)
@@ -6696,10 +6740,11 @@ async function commPush(a) {
     if (!f.pub && (!f.share || f.del)) continue;
     if (f.pub && (f.pubU || 0) >= (f.u_ || 0)) continue;
     const on = !!f.share && !f.del, d = {n: String(f.n || '').trim().slice(0, 80), p: +f.p || 0, c: +f.c || 0, g: +f.g || 0, k: +f.k || 0, u: +f.u || 0, un: String(f.un || '').slice(0, 30)};
-    if (on && !commOk(d)) { if (!f.pub) { f.share = 0; changed = true; continue; } }
+    const ok = commOk({...d, alc: f.alc});
+    if (on && !ok) { if (!f.pub) { f.share = 0; changed = true; continue; } }
     // com código de barras, o id é o próprio código: quem ler o mesmo produto acha direto, e não duplica
-    const id = f.pub || (f.ean ? 'e' + f.ean : commId()), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !commOk(d)}};
-    if (on && commOk(d)) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
+    const id = f.pub || (f.ean ? 'e' + f.ean : commId()), fields = {by: {stringValue: a.uid}, del: {booleanValue: !on || !ok}};
+    if (on && ok) for (const [k, v] of Object.entries(d)) fields[k] = typeof v === 'string' ? {stringValue: v} : {doubleValue: v};
     const w = {update: {name: `${FS_DOCS}/alimentos/${id}`, fields}, updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}],
       ...(f.pub ? {updateMask: {fieldPaths: Object.keys(fields)}, currentDocument: {exists: true}} : {currentDocument: {exists: false}})};
     try { await fsReq(':commit', {method: 'POST', body: {writes: [w]}}); }
@@ -7012,6 +7057,14 @@ document.addEventListener('click', ev => {
       const empty = ['p', 'c', 'g'].every(k => pre[k] === '');
       newFoodForm({...pre, n: parName(P.id, rest), pai: P.id, ...(empty ? {p: P.p, c: P.c, g: P.g, k: P.k, u: pre.u || P.u || '', un: pre.un || P.un || '', note: `Valores do ${P.n.toLowerCase()} comum. Se tiver a embalagem, leia a tabela ou o código de barras para pôr os da marca.`} : {})}, cb);
       setTimeout(() => $('#nf-n')?.focus(), 60);
+      break;
+    }
+    case 'nf-basic': {
+      const f = drinkFood(el.dataset.n); if (!f) break;
+      for (const k of ['p', 'c', 'g', 'k']) { const i = $('#nf-' + k); if (i) i.value = f[k]; }
+      const nn = $('#nf-n'); if (nn && !nn.value.trim()) nn.value = el.dataset.l.split(' ')[0];
+      document.querySelectorAll('.nf-drinks .chip').forEach(c => c.classList.toggle('on', c === el)); if (sheetCtx) sheetCtx.nfAlc = 1;
+      toast(`Valores de ${el.dataset.l.toLowerCase()} comum: é uma estimativa`);
       break;
     }
     case 'nf-par-x': { const pre = foodFormVals(), cb = sheetCtx && sheetCtx.onFoodSaved; delete pre.pai; newFoodForm(pre, cb); break; }
