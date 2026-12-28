@@ -5942,8 +5942,13 @@ function renderHome() {
   // próxima refeição (a do horário atual, ou a primeira pendente)
   const pendingOf = m => { const its = (S.plan.meals[m.id] || []).filter(it => it.opts[0] && food(it.opts[0].f) && !skipped(day, m.id, it)); const done = day.meals[m.id] || []; return its.length ? its.some(it => !done.some(e => e.pl === it.id)) : !done.length; };
   const ask = askMeal(t);
-  const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m))
-    || S.settings.meals.find(m => pendingOf(m));
+  // refeição que passou sem resposta (Gian 28/12: "Seria importante ele ainda mostrar a pendente"): fica em Hoje até
+  // ele marcar o que comeu ou dizer que não vai comer, e a próxima aparece embaixo
+  const open = homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m)), cut0 = startCut(t);
+  const late0 = !open && S.settings.meals.find(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && pendingOf(m) && mealWaits(day, m, cut0); });
+  const soon = S.settings.meals.find(m => m !== late0 && mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m));
+  const next = open || late0 || soon || S.settings.meals.find(m => pendingOf(m));
+  const after = late0 && soon;
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
@@ -5967,8 +5972,9 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'O que você comeu?' : 'Próxima refeição'}</div>
+  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
   ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
+  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after)}` : ''}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
   `}${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
