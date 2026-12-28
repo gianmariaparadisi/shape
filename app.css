@@ -1276,3 +1276,24 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-r.need .md-q .input, .md-r.need .md-alt:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .md-r .unit-btns { margin-top: 0; }
 .md-tot { margin-top: 10px; }
+/* três menus embaixo e Ajustes na engrenagem do alto (28/12, sem a aba Treino) */
+.tabs.tres { padding-left: 6%; padding-right: 6%; }
+.tabs.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs.tres button.big { margin: 0 12px; }
+.gear { position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  background: color-mix(in srgb, var(--card) 82%, transparent); color: var(--e-tinta, var(--text)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.gear svg { width: 22px; height: 22px; }
+.gear:active { transform: scale(.94); }
+/* Hoje: adicionar comida logo no alto; Metas do dia embaixo e mais discretas */
+.btn.add-top { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; min-height: 52px; font-size: 16px; }
+.btn.add-top b { font-size: 22px; line-height: 1; font-weight: 600; }
+.btn.add-top small { font-weight: 500; opacity: .8; font-size: 14px; }
+.btn.add-top small::before { content: '·'; margin-right: 8px; }
+.card.goals.metas-d { padding: 12px 16px; margin-top: 14px; }
+.metas-d h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+.metas-d h2 .sub { font-size: 12px; }
+.metas-d .gr-h { font-size: 14px; }
+.metas-d .gr-s { font-size: 12px; }
+.metas-d .todo { margin-bottom: 0; }
+.metas-d .td { padding: 7px 0; font-size: 14px; }
+.metas-d .td:last-child { border-bottom: 0; }
