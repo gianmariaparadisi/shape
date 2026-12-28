@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 122; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 123; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1041,8 +1041,8 @@ function applyTheme() {
     // texto e ícone sempre brancos nos botões cheios (Gian 22/12): cor clara como a banana escurece um pouco para o branco aparecer
     // página tingida; dentro dos cartões, o que não se toca fica em cinza neutro (só o que se toca leva a cor)
     '--page': bg, '--bg': mixC(card, txt, dark ? .07 : .06), '--text': txt, '--muted': mixC(txt, card, dark ? .36 : .34),
-    // estampas do alto das telas: fundo e --e-p* seguem o tema; folhas e frutas têm cor própria
-    '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-p1': P, '--e-p2': mixC(P, CACAU, .22), '--e-p3': mixC(P, CRU, .55), '--e-pd': mixC(P, CACAU, .78),
+    // estampas do alto das telas: fundo e --e-pd seguem o tema; folhas e frutas têm cor própria
+    '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-pd': mixC(P, CACAU, .78),
     // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
     '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
     '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
@@ -1066,13 +1066,12 @@ function applyTheme() {
   if (NAT) NAT.barra(dark);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
-// estampa do alto das telas: a = uma estampa por aba, com etiqueta; b = cor lisa, folhas e frutas só nas bordas
-const CAPA = 'b';
-const capa = (k, h) => `<svg aria-hidden="true" viewBox="0 0 366 ${h}" preserveAspectRatio="xMidYMid slice">${CENAS[CAPA][k]}</svg>`;
+// capa do alto das telas: cor lisa, folhas e frutas só nas bordas
+const capa = (k, h) => `<svg aria-hidden="true" viewBox="0 0 366 ${h}" preserveAspectRatio="xMidYMid slice">${CENAS[k]}</svg>`;
 // alto de Dieta, Treino e Evolução; rola junto com a tela
 function areaScene() {
   const k = cur.area === 'evo' ? 'evo' : cur.tab !== 'dia' ? '' : {alim: 'dieta', treino: 'treino'}[cur.area];
-  return k ? `<div class="capa ${CAPA}">${capa(k, 104)}<span>${{dieta: 'Dieta', treino: 'Treino', evo: 'Evolução'}[k]}</span></div>` : '';
+  return k ? `<div class="capa">${capa(k, 104)}<span>${{dieta: 'Dieta', treino: 'Treino', evo: 'Evolução'}[k]}</span></div>` : '';
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
@@ -5336,7 +5335,7 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && !freeOf(day, m.id) && pendingOf(m))
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
-  view.innerHTML = `<div class="home-head capa ${CAPA}">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
   ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}

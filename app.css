@@ -1163,5 +1163,3 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .capa-t { position: relative; }
 .home-head.capa .eyebrow { color: inherit; margin: 0; }
 .home-head.capa h1 { font-size: 62px; margin-left: -2px; }
-.capa.a > span, .capa.a .capa-t { background: #fffaf1; color: #2b1409; border-radius: 4px; padding: 6px 24px 12px; }
-.capa.a .capa-t { padding: 12px 20px 14px; }
