@@ -1,7 +1,9 @@
 // Monta www/: as mesmas telas do site (raiz do repositório) mais a ponte com o iPhone. Uso: npm run telas [-- --teste]
 const fs = require('fs'), path = require('path');
 const app = path.join(__dirname, '..'), raiz = path.join(app, '..'), www = path.join(app, 'www');
-const ARQ = ['app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'icon.svg', 'icon-192.png', 'apple-touch-icon.png'];
+// a mesma lista que o site guarda para funcionar sem internet: arquivo novo entra aqui sozinho
+const ARQ = [...fs.readFileSync(path.join(raiz, 'sw.js'), 'utf8').match(/const FILES = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1])
+  .filter(f => !['./', 'index.html', 'manifest.webmanifest'].includes(f)).concat('icon-192.png');
 fs.rmSync(www, {recursive: true, force: true});
 fs.mkdirSync(www);
 for (const f of ARQ) fs.copyFileSync(path.join(raiz, f), path.join(www, f));

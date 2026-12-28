@@ -105,7 +105,7 @@ window.BASE_FOODS = [
   {n:"Açúcar", k:387, p:0.3, c:99.5, g:0, u:5, un:"colher de chá"},
   {n:"Acelga", k:21, p:2.1, c:4.3, g:0.1, u:20, un:"folha grande"},
   {n:"Farelo de aveia", k:246, p:17.3, c:66.2, g:7.0, u:10, un:"colher de sopa"},
-  {n:"Filé de tilápia cozido", k:128, p:26.2, c:0, g:2.7, u:60, un:"filé médio"},
+  {n:"Filé de tilápia cozido", k:128, p:26.2, c:0, g:2.7, u:60, un:"filé pequeno"},
   {n:"Proteína texturizada de soja (seca)", k:330, p:52.0, c:30.0, g:1.0},
   {n:"Ovo mexido", k:210, p:13.6, c:1.0, g:16.2, u:50, un:"ovo"},
   {n:"Ômega 3 (cápsula de óleo de peixe)", k:900, p:0, c:0, g:100, u:1.5, un:"cápsula"},

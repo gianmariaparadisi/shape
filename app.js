@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 119; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 122; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -615,7 +615,7 @@ function deltaText(ref, cand) {
 /* ---------- navegação ---------- */
 const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
-  alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['alimentos', 'Alimentos']]},
+  alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
   treino: {label: 'Treino', icon: '↯', subs: [['dia', 'Diário'], ['plano', 'Plano']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
@@ -628,7 +628,7 @@ function tabBar() {
   const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
   const left = ['alim', 'treino'].filter(areaOn);
   while (left.length < 2) left.unshift(null);
-  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k ? btn(k) : '<span></span>').join('');
+  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>').join('');
 }
 let cur = {area: localStorage.getItem('diario-area') || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 if (!AREAS[cur.area]) cur.area = 'hoje';
@@ -690,20 +690,149 @@ function guideShow() {
   if (!visible(el)) { guideI++; return guideShow(); }
   if (!el.closest('#tabs')) el.scrollIntoView({block: 'center'});
   let g = $('#guide');
-  if (!g) { g = document.createElement('div'); g.id = 'guide'; g.innerHTML = '<div class="g-hole"></div><div class="g-tip" role="dialog" aria-live="polite"></div>'; document.body.appendChild(g); }
-  requestAnimationFrame(() => {
-    const r = el.getBoundingClientRect(), pad = 6, hole = g.querySelector('.g-hole'), tip = g.querySelector('.g-tip');
-    Object.assign(hole.style, {top: r.top - pad + 'px', left: Math.max(4, r.left - pad) + 'px', width: Math.min(innerWidth - 8, r.width + pad * 2) + 'px', height: r.height + pad * 2 + 'px'});
-    const last = guideI === guideL.length - 1;
-    tip.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px"><button class="linkish small" data-action="guide-end">${last ? '' : 'Pular'}</button><div class="spacer"></div><span class="small muted">${guideI + 1} de ${guideL.length}</span><button class="btn primary sm" data-action="guide-next">${last ? 'Pronto' : 'Próximo'}</button></div>`;
-    // dica embaixo do destaque, ou em cima; se o destaque ocupa a tela, a dica fica no rodapé
-    const below = r.bottom + 190 < innerHeight, above = r.top > 200;
-    tip.style.top = below ? r.bottom + pad + 10 + 'px' : '';
-    tip.style.bottom = below ? '' : above ? innerHeight - r.top + pad + 10 + 'px' : '96px';
-    tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop');
-  });
+  if (!g) { g = document.createElement('div'); g.id = 'guide'; g.innerHTML = '<div class="g-tip" role="dialog" aria-live="polite"></div>'; document.body.appendChild(g); }
+  const last = guideI === guideL.length - 1, one = guideL.length === 1, tip = g.querySelector('.g-tip');
+  tip.innerHTML = `<b>${t}</b><div>${d}</div><div class="row" style="margin-top:10px">${last ? '' : '<button class="linkish small" data-action="guide-end">Pular</button>'}<div class="spacer"></div>${one ? '' : `<span class="small muted">${guideI + 1} de ${guideL.length}</span>`}<button class="btn primary sm" data-action="guide-next">${last ? 'Entendi' : 'Próximo'}</button></div>`;
+  spotOn(() => document.querySelector(sel), tip);
+  popIn(tip);
 }
-function guideEnd() { guideI = -1; $('#guide')?.remove(); S.settings.guided = 1; S.settings.u = now(); save(); }
+let guideDone = null;
+function guideEnd() {
+  guideI = -1; spotOff(); $('#guide')?.remove();
+  const f = guideDone; guideDone = null;
+  S.settings.guided = 1; S.settings.u = now(); save();
+  if (f) f();
+}
+const popIn = tip => { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); };
+
+/* ---------- destaque (Gian 28/12: "fica tudo clarinho, só aquele quadrado verde, a pessoa não entende") ----------
+   A tela inteira escurece, só o que importa fica claro, com um anel que pulsa e um dedo tocando quando é para tocar.
+   get() devolve o elemento (ou null: tudo escuro). Segue o elemento a cada quadro: rolagem, folha abrindo, redesenho. */
+let spot = null;
+const TAP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74z" class="tap-w"/><path d="M18.84 15.87l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6a1.5 1.5 0 0 0-3 0v10.74l-3.43-.72c-.38-.08-.76.04-1.03.3l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.08-.6-.24-1.22-.89-1.58z"/></svg>';
+function spotOn(get, tip) {
+  let box = $('#spot');
+  if (!box) { box = document.createElement('div'); box.id = 'spot'; box.innerHTML = `<div class="g-hole"><i class="g-ring"></i></div><div class="g-tap">${TAP_SVG}</div>`; document.body.appendChild(box); }
+  const fresh = !spot;
+  spot = {get, tip, box, key: '', moveAt: performance.now(), raf: spot ? spot.raf : 0};
+  box.classList.toggle('mv', !fresh);
+  if (fresh) spotTick();
+}
+function spotOff() { if (spot) cancelAnimationFrame(spot.raf); spot = null; $('#spot')?.remove(); }
+function spotTick() {
+  if (!spot) return;
+  spot.raf = requestAnimationFrame(spotTick);
+  const {get, tip, box} = spot, el = get(), hole = box.firstChild, tap = box.lastChild, r = el && el.getBoundingClientRect();
+  // troca de alvo: desliza por um instante; depois acompanha a rolagem sem atraso
+  if (performance.now() - spot.moveAt > 380) box.classList.remove('mv');
+  const h = tip.offsetHeight, key = r ? [r.top, r.left, r.width, r.height, h, innerHeight].map(Math.round).join() : 'none,' + h + ',' + innerHeight;
+  if (key === spot.key) return;
+  spot.key = key;
+  box.classList.toggle('all', !r);
+  if (!r) { tip.style.top = Math.max(16, (innerHeight - h) / 2) + 'px'; tip.style.bottom = 'auto'; return; }
+  const pad = 6, top = Math.max(4, r.top - pad), bot = Math.min(innerHeight - 4, r.bottom + pad), left = Math.max(4, r.left - pad), right = Math.min(innerWidth - 4, r.right + pad);
+  Object.assign(hole.style, {top: top + 'px', left: left + 'px', width: Math.max(0, right - left) + 'px', height: Math.max(0, bot - top) + 'px'});
+  // o dedo só em alvo pequeno (botão, círculo, aba); num cartão inteiro basta o anel
+  const small = r.height <= 80 && r.width <= 240;
+  tap.style.display = small ? '' : 'none';
+  // ponta do dedo no canto de baixo, para não tampar o que está sendo mostrado
+  tap.style.top = Math.min(r.top + r.height * 0.68, innerHeight - 46) + 'px'; tap.style.left = r.left + r.width * 0.84 + 'px';
+  // dica embaixo do destaque (com espaço para o dedo), em cima, ou no rodapé se o destaque ocupa a tela
+  const gap = small ? 40 : 12, below = bot + gap + h < innerHeight - 8, above = top - 12 - h > 8;
+  tip.style.bottom = 'auto';
+  tip.style.top = (below ? bot + gap : above ? top - 12 - h : innerHeight - h - 16) + 'px';
+}
+
+/* ---------- primeiros dias: o app abre aos poucos (Gian 28/12) ----------
+   Só para quem começa agora (S.settings.intro nasce em "Começar"). Hoje abre com a próxima refeição; cada parte
+   aparece quando a pessoa faz a coisa anterior, ou no dia seguinte, com uma explicação curta por cima da tela escura.
+   Quem já usava não tem intro e vê tudo. "Mostrar tudo" abre o resto de uma vez. Ir para uma aba escondida a abre. */
+const INTRO = [
+  {k: 'meal', on: () => mod('diet'), tips: [
+    ['#view .meal.mc', 'Esta é a sua próxima refeição', 'O app mostra uma de cada vez, com as quantidades do seu plano.'],
+    ['#view .meal.mc .food:not(.done) .check', 'Comeu? Marque aqui', 'Toque no círculo de cada alimento depois de comer.'],
+    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O ⇆ mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
+  {k: 'goals', on: () => mod('diet'), go: () => introFood() > 0, tips: [
+    ['#view .goals', 'Suas metas do dia', 'O que você marcou já entrou aqui: quanto comeu e quanto falta até o fim do dia.']]},
+  {k: 'alim', on: () => mod('diet'), go: introMealDone, tips: [
+    ['#tabs [data-area=alim]', 'Refeição completa. Conheça a Dieta', 'Aqui ficam todas as refeições do dia e o seu plano, que dá para mudar quando quiser.']]},
+  {k: 'todo', on: () => mod('water') || mod('gym') || mod('cardio') || mod('supps'), go: () => !mod('diet') || introSt().vis, tips: [
+    ['#view .goals .gr-w', 'Água', 'Bebeu? Toque no botão para somar 250 ml.'],
+    ['#view .todo .td', 'Tarefas do dia', 'Toque para marcar quando fizer.'],
+    ['#tabs [data-area=treino]', 'Treino', 'A sua divisão da semana e os exercícios de cada dia.']]},
+  {k: 'hub', on: () => mod('diet') && sugState(todayISO()) === 'on', can: () => hubHtml(todayISO()).includes('hub'), go: () => introFood() > (introSt().n || 0), tips: [
+    ['#view .hub', 'Sugestões do dia', 'Comeu a mais ou a menos? O app mostra como fechar o dia, já em gramas.']]},
+  {k: 'evo', on: () => true, go: () => introSt().at < todayISO(), tips: [
+    ['#tabs [data-area=evo]', 'Evolução', 'Agora que já há registros, aqui ficam os seus gráficos e as suas medidas.']]},
+];
+function introSt() { return S.settings.intro || {}; }
+function introFood() { return Object.values(S.days).reduce((n, d) => n + Object.values(d.meals || {}).reduce((a, x) => a + (x ? x.length : 0), 0), 0); }
+function introMealDone() {
+  const d = getDay(todayISO());
+  return S.settings.meals.some(m => (d.meals[m.id] || []).length && (S.plan.meals[m.id] || []).every(it => (d.meals[m.id] || []).some(e => e.pl === it.id) || skipped(d, m.id, it)));
+}
+const introOn = () => { const x = S.settings.intro; return !!(x && x.at && !x.done); };
+// a parte k ainda está escondida?
+const introHid = k => introOn() && !(S.settings.intro.on || []).includes(k);
+// falta só a central de sugestões, que espera ter o que sugerir: os primeiros dias já acabaram
+const introOnlyHub = () => INTRO.every(p => p.k === 'hub' || S.settings.intro.ok.includes(p.k));
+const introArea = a => ({alim: 'alim', treino: 'todo', evo: 'evo', corpo: 'evo'})[a];
+function introSave() { S.settings.u = now(); save(); }
+function introStart() {
+  const x = S.settings.intro; if (!x || x.at) return;
+  // sem plano pronto (vai cadastrar o próprio), a Dieta já aparece: é lá que a pessoa começa
+  const has = mod('diet') && planDayTotal().k;
+  x.at = x.last = todayISO(); x.on = has ? ['meal'] : mod('diet') ? ['meal', 'goals', 'alim'] : ['meal', 'goals', 'alim', 'todo']; x.ok = has ? [] : ['meal', 'goals', 'alim'];
+}
+function introAll() { const x = S.settings.intro; if (!x) return; x.done = 1; introSave(); render(); }
+let introTimer = 0;
+function introSoon() { clearTimeout(introTimer); if (introOn() && !demo) introTimer = setTimeout(introTick, 650); }
+function introTick() {
+  if (!introOn() || demo || guideI >= 0 || S.settings.wiz != null || !S.settings.owner || ageGate() || !$('#sheet').hidden) return;
+  const x = S.settings.intro;
+  if (cur.area === 'alim' && x.ok.includes('alim') && !x.vis) { x.vis = 1; introSave(); }
+  if (cur.area !== 'hoje' || document.body.classList.contains('welcome')) return;
+  // 1) parte que já apareceu e falta explicar
+  const wait = INTRO.find(p => x.on.includes(p.k) && !x.ok.includes(p.k));
+  if (wait) {
+    guideL = wait.tips.filter(([sel]) => visible(document.querySelector(sel)));
+    const fin = () => { x.ok.push(wait.k); x.n = introFood(); if (INTRO.every(p => x.ok.includes(p.k))) x.done = 1; introSave(); if (x.done || introOnlyHub()) render(); else introSoon(); };
+    if (!guideL.length) return fin();
+    guideDone = fin; guideI = 0; guideShow(); return;
+  }
+  // 2) próxima parte: aparece quando a pessoa fez o que vem antes, ou num outro dia. O que não usa é pulado
+  const next = INTRO.find(p => !x.on.includes(p.k) && !(p.can && p.on() && !p.can())); if (!next && INTRO.some(p => !x.on.includes(p.k))) return; // só faltam as sugestões, e hoje não há nenhuma
+  if (!next) { x.done = 1; introSave(); return; }
+  if (!next.on()) { x.on.push(next.k); x.ok.push(next.k); introSave(); return introTick(); }
+  if (!next.go() && x.last >= todayISO()) return;
+  x.on.push(next.k); x.last = todayISO(); introSave(); introNew = next.k; render();
+}
+let introNew = '';
+// depois dos primeiros dias, uma novidade por vez (saíram do cadastro, que ficou mais curto)
+const TIPS = [
+  {k: 'supps', d: 1, on: () => mod('supps') && !supps().length, t: 'Toma algum suplemento?', x: 'Ele vira uma tarefa do dia, para marcar quando tomar.', y: 'Adicionar'},
+  {k: 'carry', d: 2, on: () => mod('diet') && !diaryOnly() && !S.settings.carry, t: 'Equilibrar entre dias', x: 'O que passar ou faltar de carbo e gordura num dia é compensado nos próximos, até 20% por dia. A proteína não cai.', y: 'Ligar'},
+  {k: 'price', d: 4, on: () => mod('diet') && !S.settings.priceOn, t: 'Quer ver quanto custa?', x: 'O app mostra o preço de cada porção, refeição e troca. Começa com preços de São Paulo, e você põe os seus quando quiser.', y: 'Ligar'},
+];
+function tipCard() {
+  const x = S.settings.intro; if (!x || !x.at || !(x.done || introOnlyHub()) || S.demo) return '';
+  const t = todayISO(), ans = x.tips || {}, n = daysBetween(x.at, t);
+  if (Object.values(ans).includes(t)) return ''; // no máximo uma por dia
+  const p = TIPS.find(p => !ans[p.k] && n >= p.d && p.on()); if (!p) return '';
+  return `<section class="card tip-card"><h2>${p.t}</h2><div class="small">${p.x}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="tip" data-k="${p.k}" data-v="1">${p.y}</button><button class="btn sm" data-action="tip" data-k="${p.k}" data-v="">Agora não</button></div></section>`;
+}
+function tipAnswer(k, yes) {
+  const st = S.settings; ((st.intro.tips ||= {}))[k] = todayISO();
+  if (yes && k === 'carry') { st.carry = true; st.carryFrom = addDays(todayISO(), -1); carryMemo = {}; }
+  if (yes && k === 'price') { st.priceOn = true; st.priceSP ??= true; }
+  if (yes && k === 'supps') {
+    openSheet(`<h2>Suplemento</h2><div class="field"><label for="tip-supp">Nome e dose</label><input class="input" id="tip-supp" placeholder="ex.: Creatina 5 g"></div>
+      <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="tip-supp">Adicionar</button></div>`);
+  }
+  introSave(); render();
+  if (yes && k !== 'supps') toast('Ligado. Para mudar: Dieta › Plano › Revisar preferências');
+}
 
 /* ---------- treino com dados de mentira (Gian 23/12) ----------
    No primeiro acesso (e em Ajustes › Ajuda): o dia inventado da "Ana", para tocar em tudo sem medo de estragar.
@@ -714,7 +843,7 @@ let demo = null;
 function demoState() {
   const t = todayISO(), st = defaultState(), B = n => 'b:' + n;
   const it = (mid, j, ...opts) => ({id: `${mid}-g${j}`, opts: opts.map(([f, q]) => ({f: B(f), q}))});
-  const plan = {id: 'demo', from: addDays(t, -30), name: 'Plano da Ana', u: 1, meals: {
+  const plan = {id: 'demo', from: addDays(t, -30), name: 'Plano da Ana', u: 1, sugAsk: 1, meals: {
     cafe: [it('cafe', 0, ['pao-de-forma-integral', 50], ['goma-de-tapioca', 40]), it('cafe', 1, ['ovo-frito', 100]), it('cafe', 2, ['aveia-em-flocos', 30]), it('cafe', 3, ['banana-prata', 100], ['maca', 130], ['pera', 130])],
     lanche1: [it('lanche1', 0, ['iogurte-natural-integral', 170]), it('lanche1', 1, ['castanha-de-caju', 15]), it('lanche1', 2, ['pera', 130], ['maca', 130])],
     almoco: [it('almoco', 0, ['salada-de-folhas', 50]), it('almoco', 1, ['brocolis-cozido', 80]), it('almoco', 2, ['arroz-branco-cozido', 120], ['batata-doce-cozida', 160], ['macarrao-cozido', 120]), it('almoco', 3, ['feijao-carioca-cozido', 80]), it('almoco', 4, ['peito-de-frango-grelhado', 110], ['patinho-moido-refogado', 110], ['file-de-tilapia-cozido', 140]), it('almoco', 5, ['azeite-de-oliva', 8])],
@@ -742,17 +871,17 @@ function demoState() {
   return st;
 }
 const DEMO_STEPS = [
-  {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque em tudo sem medo: no fim eu desfaço o que você fizer.', next: 'Começar'},
+  {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque onde estiver claro: no fim eu desfaço o que você fizer.', next: 'Começar'},
   {sel: ['.ask-card'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para fechar o dia.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
   {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
-  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs [data-action=eat-opt], #view .subs [data-action=auto-swap]'], t: 'Trocar um alimento', d: 'Toque em ⇆ e escolha outra opção.', on: ['eat-opt', 'auto-swap']},
+  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em ⇆ para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
   {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
   {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
     done: () => /muda o seu plano/.test(($('#sheet:not([hidden]) h2') || {}).textContent || ''), pick: () => $('#sheet').hidden ? 0 : $('#sheet [data-k=vegetariano].on') ? 2 : 1},
-  {sel: ['#sheet .btn.primary'], t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
+  {sel: ['#sheet .btn.primary'], free: '#sheet', t: 'Aceitar ou não', d: 'Aceite ou recuse, tanto faz: no fim eu desfaço.', done: () => $('#sheet').hidden},
   {sel: ['#tabs [data-area=evo]', '#view .evo-tile'], t: 'Evolução', d: 'Toque em Evolução e depois num dos quadros.', on: ['evo']},
   {t: 'Pronto!', d: 'Esse é o principal. Agora desfaço tudo o que você fez aqui e volta o seu app.', next: 'Terminar', final: true},
 ];
@@ -767,7 +896,7 @@ function demoStart() {
 function demoEnd(done) {
   if (!demo) return;
   S = JSON.parse(demo.saved); demo = null;
-  $('#demo-tip')?.remove(); document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
+  spotOff(); $('#demo-tip')?.remove();
   document.body.classList.remove('demo');
   // na tela de boas-vindas (ainda sem dados) não grava nada: senão o app pularia as boas-vindas na próxima vez
   if (S.settings.owner) { S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); }
@@ -782,30 +911,38 @@ function demoPaint() {
   if (!demo) return;
   const st = DEMO_STEPS[demo.i];
   if (st.done && st.done()) return demoNext();
-  document.querySelectorAll('.demo-hl').forEach(e => e.classList.remove('demo-hl'));
   // o seletor mais adiantado que aparece na tela (ex.: depois de abrir Dieta, destaca Plano)
   let el = null;
   let hq = '';
   if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; hq = q; break; } } }
   if (!el && st.optional) return demoNext();
   // rola até o destaque quando o passo começa e sempre que o destaque muda (ex.: marcou Vegetariano → Pronto lá embaixo)
-  if (el) { el.classList.add('demo-hl'); if ((demo.shown !== demo.i || demo.hq !== hq) && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  if (el) { if ((demo.shown !== demo.i || demo.hq !== hq) && !el.closest('#tabs')) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  const moved = demo.hq !== hq || demo.shown !== demo.i;
   demo.hq = hq;
   const d = st.d2 && st.sel && hq === st.sel[st.sel.length - 1] ? st.d2 : st.d;
   let tip = $('#demo-tip');
-  if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
+  if (!tip) { tip = document.createElement('div'); tip.id = 'demo-tip'; tip.className = 'g-tip demo-tip'; tip.setAttribute('role', 'dialog'); document.body.appendChild(tip); }
   const n = DEMO_STEPS.length;
   tip.innerHTML = `<div class="dt-top"><span class="eyebrow">Treino · nada fica salvo</span>${st.final ? '' : '<button class="linkish small" data-action="demo-exit">Sair</button>'}</div>
     <b>${st.t}</b><div class="small">${d}</div>
     <div class="row" style="margin-top:10px"><span class="small muted">${demo.i + 1} de ${n}</span><div class="spacer"></div>${st.next ? `<button class="btn primary sm" data-action="demo-next">${st.next}</button>` : '<button class="linkish small" data-action="demo-next">Pular</button>'}</div>`;
-  tip.classList.toggle('top', !$('#sheet').hidden);
-  if (demo.shown !== demo.i) { tip.classList.remove('g-pop'); void tip.offsetWidth; tip.classList.add('g-pop'); demo.shown = demo.i; }
+  if (moved || !spot) spotOn(() => hq ? [...document.querySelectorAll(hq)].find(visible) || null : null, tip);
+  if (demo.shown !== demo.i) { popIn(tip); demo.shown = demo.i; }
 }
-function demoAsk() {
-  openSheet(`<h2>Quer treinar antes?</h2>
-    <div class="small muted" style="margin-bottom:14px">Um dia de mentira, com o plano de outra pessoa, para você tocar em tudo e ver o que acontece. No fim eu desfaço o que você fizer.</div>
-    <div class="row"><button class="btn" data-action="demo-no">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="demo">Treinar</button></div>`);
+// no treino só responde o que está claro; tocar no escuro balança a dica (rolar a tela continua valendo)
+function demoGuard(ev) {
+  if (!demo || !ev.target.closest) return;
+  const st = DEMO_STEPS[demo.i], t = ev.target;
+  if (!st || t.closest('#demo-tip') || (st.free && t.closest(st.free))) return;
+  const inSel = demo.hq && t.closest(demo.hq);
+  if (inSel && !(st.only && t.closest('[data-action]') && demo.hq === '#view .subs' && !t.closest(st.only))) return;
+  ev.stopPropagation();
+  if (ev.type !== 'click') return;
+  ev.preventDefault();
+  const tip = $('#demo-tip'); if (tip) { tip.classList.remove('g-pop', 'nudge'); void tip.offsetWidth; tip.classList.add('nudge'); }
 }
+for (const e of ['click', 'pointerdown', 'touchstart']) window.addEventListener(e, demoGuard, {capture: true, passive: e !== 'click'});
 function renderWelcome() {
   document.body.classList.add('welcome');
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Bem-vindo</div><h1>Shape Up</h1><div class="muted">${SHAPE_PITCH}</div></div>
@@ -813,7 +950,7 @@ function renderWelcome() {
   <button class="btn soft wide" data-action="demo" style="margin-top:8px">Testar com dados de mentira</button>
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
-    <div class="small muted">Algumas perguntas rápidas e o app monta tudo com você.</div>
+    <div class="small muted">Você responde algumas perguntas e o seu plano já sai pronto.</div>
   </section>
   <section class="card"><h2>Já usa o Shape Up?</h2>
     <div class="small muted" style="margin-bottom:10px">Entre na sua conta e seus dados aparecem aqui.</div>
@@ -908,6 +1045,8 @@ function applyTheme() {
     '--warn': txt, '--warn-soft': mixC(card, txt, dark ? .12 : .07), '--bad': txt, '--bad-soft': mixC(card, txt, dark ? .2 : .12),
     // passou da meta: tom mais escuro (no escuro, mais claro) da principal
     '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
+    // barra do dia: planejado no tom claro, comido no escuro (no modo escuro, a cor cheia)
+    '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
     // gráficos com mais de uma linha: tons da principal
     '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
   };
@@ -1095,21 +1234,31 @@ async function wipeAll() {
 /* ---------- primeira vez: passo a passo ---------- */
 function wizSteps() {
   // treino antes da dieta: o gasto e o horário do treino entram no plano alimentar
+  // (28/12) equilibrar, preços, água e suplementos saíram daqui: a água sai do peso e o resto o app oferece depois (TIPS)
   const st = ['about', 'mods'];
+  if (mod('diet')) st.push('hq');
   if (mod('gym') || mod('cardio')) st.push('train');
-  if (mod('diet')) st.push('restr', 'diet', ...(diaryOnly() ? [] : ['carry']), 'price');
-  if (mod('water')) st.push('water');
-  if (mod('supps')) st.push('supps');
+  if (mod('diet')) st.push('restr', 'diet');
   return [...st, 'done'];
 }
-let wizManual = {}, wizPriceQ2 = false;
+let wizManual = {};
 function renderWizard() {
   document.body.classList.add('welcome');
   const steps = wizSteps(), i = Math.min(S.settings.wiz, steps.length - 1), k = steps[i], st = S.settings, g = st.gen || {};
   const nav = (next = 'Próximo', act = 'wiz-next') => `<div class="row" style="margin-top:16px">${i ? '<button class="btn" data-action="wiz-back">Voltar</button>' : ''}<div class="spacer"></div><button class="btn primary" data-action="${act}">${next}</button></div>`;
   const tot = planDayTotal();
+  const wizBl = k === 'diet' ? (hqState('d') === 'ok' ? genBlock(g) : {k: 'hq', msg: HQ.d.no}) : null;
   let body = '';
-  if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
+  // o plano nasce aqui, com as respostas de antes (Gian 28/12)
+  if (k === 'diet' && !tot.k && !wizManual.diet && !wizBl) body = `<div class="wiz-plan">${genPreviewHtml(wizPlan().draft, true)}</div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button><div class="spacer"></div><button class="linkish small" data-action="wiz-man" data-k="diet" data-v="1">Já tenho o meu, quero cadastrar</button></div>`;
+  else if (k === 'hq') { const a = hqState('d'); body = `<h2>Alguma destas situações vale para você?</h2>
+    <ul class="hq-l">${HQ.d.q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <button class="btn soft wide" data-action="wiz-hq" data-v="sim">${a === 'no' ? '✓ ' : ''}Sim, alguma delas</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="wiz-hq" data-v="nao">${a === 'ok' ? '✓ ' : ''}Nenhuma delas</button>
+    <div class="small muted" style="margin-top:10px">O app guarda só a resposta, nunca qual situação.</div>${fonteDet('perguntas')}
+    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`; }
+  else if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
     ${aboutFields(g)}
     <div class="grid2" style="margin-top:4px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
@@ -1125,31 +1274,12 @@ function renderWizard() {
     : wizManual.diet ? `<div class="small">Combinado. Ao terminar, abra <b>Dieta › Plano</b> e toque em <b>Editar</b> em cada refeição para colocar os alimentos, as gramas e as trocas do seu plano.</div>
       ${S.plan.sugOff || S.plan.sugAsk ? `<div class="small muted" style="margin-top:8px">${S.plan.sugOff ? 'Sugestões desligadas nesta dieta.' : 'Anotado: as sugestões seguem a sua dieta.'}</div>` : sqHtml('sq-in').replace(/data-action="sq"/g, 'data-action="sq" data-wiz="1"')}
       <button class="linkish small" data-action="wiz-man" data-k="diet" data-v="" style="margin-top:8px">Prefiro gerar um</button>${nav()}`
-    : `<div class="small muted" style="margin-bottom:12px">Você já tem um plano (de nutricionista, por exemplo)?</div>
-      <div class="choice"><button class="btn primary wide" data-action="plan-gen">Não, gere um para mim</button><button class="btn wide" data-action="wiz-man" data-k="diet" data-v="1">Sim, vou cadastrar o meu</button></div>${nav('Pular')}`}`;
-  else if (k === 'carry') body = `<h2>Equilibrar entre dias</h2>
-    <div class="small" style="margin-bottom:10px">Ninguém acerta a dieta certinha todo dia. Com isto ligado, o que passou ou faltou de carbo e gordura num dia é compensado nos dias seguintes, até zerar, e a média fica perto do plano.</div>
-    <ul class="wiz-list small">
-      <li>Cada dia compensa até 20% da meta. O que não cabe vai para os dias seguintes, até acabar.</li>
-      <li>A proteína não cai: se você passar, a meta de proteína do dia seguinte continua a mesma e o ajuste sai do carbo e da gordura. Se faltar, ela volta no dia seguinte. Assim a ingestão de proteína de todo dia fica garantida.</li>
-      <li>Exemplo: comeu 300 kcal a mais no sábado, a meta de domingo fica 300 kcal menor.</li>
-    </ul>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-carry" data-v="1">${st.carry ? '✓ Ligado' : 'Ligar'}</button><button class="btn wide" data-action="wiz-carry" data-v="">${st.carry ? 'Desligar' : 'Agora não'}</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para mudar depois em Dieta › Plano › Revisar preferências.</div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
+    : wizBl ? `<div class="small" style="margin-bottom:12px">${esc(wizBl.msg)}</div>
+      <button class="btn primary wide" data-action="wiz-man" data-k="diet" data-v="1">Cadastrar a dieta que já sigo</button>${wizBl.k === 'loss' ? '<button class="btn soft wide" style="margin-top:8px" data-action="wiz-start">Mudar o objetivo</button>' : ''}${nav('Pular')}`
+    : ''}`;
   else if (k === 'restr') body = `<h2>Restrições</h2>
     <div class="small muted" style="margin-bottom:4px">Segue alguma dieta ou evita algum ingrediente? O plano e as sugestões respeitam. Se não, é só seguir.</div>
     ${restrChips()}${nav()}`;
-  else if (k === 'price') body = wizPriceQ2 ? `<h2>Preços de São Paulo</h2>
-    <div class="small" style="margin-bottom:10px">Quer importar os preços de São Paulo como ponto de partida?</div>
-    <div class="acct-safe">${SP_NOTE()}</div>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-price" data-v="sp">Sim, importar</button><button class="btn wide" data-action="wiz-price" data-v="mine">Não, vou pôr os meus</button></div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-price" data-v="back">Voltar</button></div>`
-    : `<h2>Preços</h2>
-    <div class="small" style="margin-bottom:10px">Quer ver quanto custa cada porção, refeição e troca, e poder decidir com base nisso?</div>
-    <div class="choice" style="margin-top:12px"><button class="btn primary wide" data-action="wiz-price" data-v="on">${st.priceOn ? '✓ ' : ''}Sim, quero ver os preços</button><button class="btn wide" data-action="wiz-price" data-v="off">Não</button></div>
-    <div class="small muted" style="margin-top:8px">Dá para ligar e desligar depois em Dieta › Plano › Revisar preferências.</div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`;
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
     const spTxt = [1, 2, 3, 4, 5, 6, 0].filter(d => (st.split || {})[d]).map(d => `${WEEKDAYS[d].slice(0, 3)} ${esc(st.split[d])}`).join(' · ');
@@ -1164,11 +1294,7 @@ function renderWizard() {
       <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
-  else if (k === 'water') { const w = g.w; body = `<h2>Água</h2><div class="field"><label for="s-water">Meta por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || (w ? Math.round(w * 35 / 250) * 250 : 2500)}"></div><div class="small muted" style="margin-top:6px">${w ? `35 ml por kg dá ${fmt0(Math.round(w * 35 / 250) * 250)} ml. ` : ''}Mais nos dias de calor e de treino.</div>${fonteDet('agua')}${nav()}`; }
-  else if (k === 'supps') body = `<h2>Suplementos</h2><div class="small muted" style="margin-bottom:8px">Aparecem como tarefas do dia na tela Hoje.</div>
-    ${supps().map((sp, j) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${j}" value="${esc(sp)}"><button class="x-btn" data-action="del-supp" data-i="${j}" aria-label="Remover">×</button></div>`).join('')}
-    <button class="linkish" data-action="add-supp">+ Suplemento</button>${nav()}`;
-  else body = `<h2>Tudo pronto</h2><div class="small muted">Comece pela tela Hoje: ela mostra a próxima refeição, a água e o treino do dia. As configurações de cada parte ficam no fim da própria aba, e a aparência (cores, claro ou escuro) em Ajustes.</div>
+  else body = `<h2>Tudo pronto</h2><div class="small muted">${tot.k ? 'Você começa pela próxima refeição.' : 'Você começa pela tela Hoje.'} O resto vai aparecendo conforme você usa, com uma explicação curta de cada parte.</div>
     ${acct() ? '' : `<div class="acct-safe" style="margin-top:12px"><b>Quer guardar na nuvem?</b> Entre com Google ou e-mail para não perder nada e usar em outros aparelhos. Também dá para fazer depois, em Ajustes.</div>
     <button class="btn soft wide" data-action="acct-open">Entrar ou criar conta</button>`}${nav('Começar a usar')}`;
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Passo ${i + 1} de ${steps.length}</div><h1>Vamos configurar</h1><div class="wiz-bar"><span style="width:${(i + 1) / steps.length * 100}%"></span></div></div><section class="card">${body}</section>`;
@@ -1190,6 +1316,8 @@ function afterRender() {
   }
   lastView = vk;
   if (animKey) { view.querySelectorAll('[data-anim]').forEach(e => { if (e.dataset.anim === animKey) e.classList.add('anim-in'); }); animKey = null; }
+  if (introNew) { const k = introNew; introNew = ''; document.querySelectorAll({goals: '#view .goals', alim: '#tabs [data-area=alim]', todo: '#view .gr-w, #view .todo, #tabs [data-area=treino]', hub: '#view .hub', evo: '#tabs [data-area=evo]'}[k] || '#none').forEach(e => e.classList.add('sec-in')); }
+  introSoon();
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
@@ -1201,6 +1329,7 @@ function render0() {
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
+  if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
   $('#tabs').innerHTML = tabBar();
@@ -1219,7 +1348,7 @@ function render0() {
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
   if (cur.area === 'treino' && cur.tab === 'plano') return renderTrainPlan();
-  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods})[cur.tab]();
+  ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, despensa: renderDespensa})[cur.tab]();
 }
 
 const hasDiet = d => !!d && dayHasFood(d);
@@ -1320,15 +1449,19 @@ function statusChip(val, target, unit, round) {
   const txt = cls === 'ok' ? 'na meta' : d < 0 ? `faltam ${f(-d)}${unit}` : `+${f(d)}${unit} acima`;
   return `<span class="chip-s ${cls}">${txt}</span>`;
 }
-function pbar(label, val, target, unit, key, round, compact) {
+// barra do dia (Gian 28/12): fundo = nada ainda, tom claro do tema = planejado, tom escuro = comido, risco = meta.
+// Vai até 130% da meta; quando passa, só cruza o risco. plan null = sem planejado (água)
+function dayBar(val, target, plan) {
+  const w = x => Math.max(0, Math.min(x / target * 100, 130)) / 130 * 100;
+  return `<div class="db-t">${plan == null ? '' : `<span class="db-p" style="width:${w(Math.max(plan, val))}%"></span>`}<span class="db-a" style="width:${w(val)}%"></span><i style="left:${w(target)}%"></i></div>`;
+}
+function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
-  const {pct, cls} = status(val, target);
-  const SCALE = 130, f = round ? fmt0 : fmt1;
-  const d = val - target;
+  const {cls} = status(val, target), f = round ? fmt0 : fmt1;
   // Gian 23/12: só comido / meta (meta em negrito), sem a conta do que falta
   return `<div class="pb ${cls} ${compact ? 'compact' : ''}">
     <div class="pb-h"><span class="pb-l"><i class="dot ${key}"></i>${label}</span><span class="pb-v">${f(val)} / <b>${f(target)}</b>${unit}${cls === 'ok' ? ' <i class="pb-ok">✓</i>' : ''}</span></div>
-    <div class="pb-t"><span style="width:${Math.min(pct, SCALE) / SCALE * 100}%"></span><i style="left:${100 / SCALE * 100}%"></i></div></div>`;
+    ${dayBar(val, target, plan)}</div>`;
 }
 const openMeals = {}, openSubs = {}, moreOpen = {};
 let homeMeal = null; // Hoje: refeição aberta pelo "Já comi"
@@ -1426,7 +1559,7 @@ function mealCardHtml(date, m, forceOpen) {
         row = `<div class="food done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
           <div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
-            <div class="food-q">${fmt0(e.q)} g · ${fmt0(em.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
       } else {
@@ -1434,7 +1567,7 @@ function mealCardHtml(date, m, forceOpen) {
         row = `<div class="food ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           <div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
             <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}</b>
-            <div class="food-q">${fmt0(aq)} g${adjd ? ` <s>${fmt0(it.opts[oi].q)}</s> <button class="adj" data-action="unadj" data-item="${it.id}">ajustado · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Comi outra coisa</button></div>`;
@@ -1445,7 +1578,7 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -1464,7 +1597,7 @@ function renderDay() {
   const ek = tot.p * 4 + tot.c * 4 + tot.g * 9 || 1;
 
   const planDay = dayGoal(date), carryA = carryDelta(date);
-  const hasPlan = planDay.k > 0;
+  const hasPlan = planDay.k > 0, prev = plannedTotal(date);
 
   let html = '';
   if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
@@ -1477,10 +1610,10 @@ function renderDay() {
     </div>
     ${hasPlan ? `<div class="pbs pbs2">
       ${carryA.k || carryTxt(carryA) ? `<div style="grid-column:1/-1"><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
-      ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true)}
-      ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true)}
-      ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true)}
-      ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true)}
+      ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true, prev.k)}
+      ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true, prev.p)}
+      ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true, prev.c)}
+      ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true, prev.g)}
     </div>${microCardHtml(date)}` : `
     <div class="macros">
       <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
@@ -1681,7 +1814,7 @@ function quantityStep(foodId, initialQ) {
   const upd = () => {
     const q = num(inp.value) || 0;
     const m = macrosOf(f, q);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>`;
+    $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>${measure(f, q) ? `<div class="med-l">cerca de ${measure(f, q)}</div>` : ''}`;
     if (sheetCtx.gap && !sheetCtx.ref) {
       const g = sheetCtx.gap, left = ['p', 'c', 'g'].map(k => [k, g[k] - m[k]]).filter(([, v]) => Math.abs(v) >= 2);
       $('#qty-cmp').innerHTML = `<div class="small" style="margin:-4px 0 12px">${left.length ? 'Depois disso: ' + left.map(([k, v]) => v > 0 ? `faltam ${fmt0(v)} g ${MAC_NAME[k]}` : `<span class="pend">+${fmt0(-v)} g ${MAC_NAME[k]}</span>`).join(' · ') : 'Fecha a refeição ✓'}</div>`;
@@ -2189,7 +2322,7 @@ function autoSubs(f, q) {
 }
 function autoSubsHtml(subs, attrs) {
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
-    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
+    <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
 /* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
@@ -2697,7 +2830,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
   const autoHtml = auto.map((x, j) => {
     const om = macrosOf(x.f, x.q), nr = subNear(refF, x.f), more = order.length + j >= SHOW, c = pOn ? costOf(x.f.id, x.q) : null;
     return `<button class="opt ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="plan-auto" data-f="${esc(x.f.id)}" data-q="${x.q}" ${autoAttrs}>
-      <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l"><b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}${j === cheapA ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${c == null ? '' : ` · ${fmtR(c)}${c0 != null ? ` (${fmtRd(c - c0)})` : ''}`}</div></button>`;
   }).join('');
   return order.map((i, pos) => {
@@ -2707,7 +2840,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
     const more = pos >= SHOW && i !== currentOi;
     const nr = i && refF ? subNear(refF, f) : false;
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
-      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
+      <div class="top-l"><b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
   }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
@@ -2768,7 +2901,7 @@ function editEntrySheet(mealId, entryId) {
     const mm = macrosOf(e, q);
     clearTimeout(tmr);
     if (q > 0) tmr = setTimeout(() => { editDay(cur.date, d => { const x = (d.meals[mealId] || []).find(y => y.id === entryId); if (x) x.q = q; }); render(); const a = $('#autosave'); if (a) a.textContent = 'salvo ✓'; }, 500);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>`;
+    $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>${measure(ef, q) ? `<div class="med-l">cerca de ${measure(ef, q)}</div>` : ''}`;
   };
   $('#qty').addEventListener('input', upd);
   const bs = $('#brand');
@@ -2779,6 +2912,471 @@ function editEntrySheet(mealId, entryId) {
     render(); editEntrySheet(mealId, entryId); toast('Trocado para ' + nf.n);
   });
   upd();
+}
+
+/* ---------- medidas caseiras (Gian 28/12): "400 g (2 batatas grandes)" ----------
+   Peso na frente, medida entre parênteses, sempre aproximada. Os pesos e as fontes estão em medidas.js.
+   No prato conta o alimento pronto; na compra, como vem do mercado (cru, com casca), pelo fator de precos.js. */
+const MED = window.MEDIDAS || {}, medOf = f => (f && MED[String(f.id).replace(/^b:/, '')]) || {};
+const facOf = f => { const x = PSP.f[f.id]; return x && x[2] ? x[2] : 1; };
+const nTxt = n => { const i = Math.floor(n), h = n - i >= 0.5; return h ? (i || '') + '½' : String(i); };
+const cnt = (n, one, many) => `${nTxt(n)} ${n >= 2 ? many : one}`;
+const SIZES = ['pequen', 'médi', 'grande'];
+// quantas unidades e de que tamanho dão essa quantidade (g como se compra); null se nada chega perto
+function pickUnit(M, g) {
+  let best = null;
+  M.s.forEach((s, z) => {
+    if (!s) return;
+    for (const n of M.i && !M.x ? [1, 1.5, 2, 3, 4, 5, 6] : M.x ? [0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30] : [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6]) {
+      const err = Math.abs(n * s - g) / g, sc = err + (n % 1 ? 0.06 : 0) + (z !== 1 ? 0.03 : 0) + n * 0.01;
+      if (err <= (M.i ? 0.4 : 0.25) && (!best || sc < best.sc)) best = {n, z, sc};
+    }
+  });
+  return best;
+}
+const unitTxt = (M, n, z) => { const [g, one, many] = M.u, pl = n >= 2; return `${nTxt(n)} ${pl ? many : one}${M.x ? '' : ` ${z === 2 ? 'grande' : SIZES[z] + g}${pl ? 's' : ''}`}`; };
+function measure(f, q) {
+  if (!f || !(q > 0)) return '';
+  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, one, many); };
+  if (M.ov) return part(M.u[1], M.u[2], M.ov);
+  if (M.pp && q < 8) return part(...M.pp);
+  if (M.p) return part(...M.p);
+  if (M.u) { const b = pickUnit(M, q * facOf(f)); return b ? unitTxt(M, b.n, b.z) : ''; }
+  if (f.u && f.un) { const [w, ...r] = f.un.split(' '), pl = /r$/.test(w) ? w + 'es' : w + 's'; return part(f.un, [pl, ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '), f.u); }
+  return '';
+}
+const mq = (f, q) => { const m = measure(f, q); return m ? ` <span class="med">(${m})</span>` : ''; };
+
+/* ---------- despensa e lista de compras (Gian 28/12) ----------
+   Sem quantidades: cada alimento tem, está acabando ou acabou. S.pantry.items[chave] = {n, f, s, l, u, hide}.
+   A chave é o alimento como se compra (ovo frito e ovo cozido são "ovo"). A lista (S.shop) soma o plano de N dias; as
+   trocas feitas nela viram trocas planejadas só daqueles dias (o mesmo adj/adjO do diário) e depois o plano volta. */
+const pantry = () => (S.pantry ||= {u: 0, items: {}});
+const ST = [['tem', 'Tem'], ['pouco', 'Acabando'], ['fim', 'Acabou']];
+const RAW_RX = /\s+(cozid|assad|grelhad|refogad|frit|mexid|cr[uú])[oa]?s?$/i;
+function buyOf(f) {
+  const M = medOf(f), x = PSP.f[f.id];
+  let n = M.n || f.n;
+  if (!M.n && f.id.startsWith('b:') && !/^(amendoim|proteína)/i.test(n)) n = n.replace(RAW_RX, '');
+  return {k: M.k || slug(n), n, how: x && x[2] && x[2] !== 1 && /seco|seca|pó/.test(x[3] || '') ? /pó/.test(x[3]) ? 'em pó' : /flocão/.test(x[3]) ? '(flocão)' : /^crua/.test(x[3]) ? 'crua' : 'cru' : ''};
+}
+const FRIO = new Set(['carne', 'peixe', 'ovo', 'frios', 'laticinio', 'vegetal', 'fruta']);
+function pantryLoc(f, k) {
+  if (!f || /conserva|em-(oleo|agua)|texturizada|passa|desidrat/.test(k)) return 'a';
+  if (/^(banana|abacaxi|abacate|manga|mamao|melancia|melao|cebola|alho$)/.test(k)) return 'a';
+  return FRIO.has(foodCat(f)) || /^(manteiga|acai)/.test(k) ? 'g' : 'a';
+}
+const AISLE = [['horti', 'Frutas, verduras e legumes'], ['carnes', 'Carnes, peixes e ovos'], ['frio', 'Leite, queijos e frios'], ['seco', 'Mercearia']];
+function aisleOf(f, k) {
+  const c = foodCat(f);
+  if (c === 'vegetal' || (c === 'fruta' && !/passa|desidrat/.test(k)) || /^(batata|mandio|inhame|cara$|milho-verde)/.test(k)) return 'horti';
+  if (/conserva|em-(oleo|agua)|texturizada/.test(k)) return 'seco';
+  return ['carne', 'peixe', 'ovo'].includes(c) ? 'carnes' : ['laticinio', 'frios'].includes(c) || k === 'manteiga' ? 'frio' : 'seco';
+}
+// tudo o que aparece na despensa: o plano de hoje (principais) e o que a pessoa anotou
+function pantryRows() {
+  const it = pantry().items, out = {};
+  if (S.plan.meals) for (const m of S.settings.meals) for (const x of S.plan.meals[m.id] || []) { const f = x.opts[0] && food(x.opts[0].f); if (f) { const b = buyOf(f); out[b.k] ||= {k: b.k, n: b.n, f: f.id, plan: 1}; } }
+  for (const [k, v] of Object.entries(it)) out[k] = {...(out[k] || {}), k, ...v};
+  return Object.values(out).filter(x => !x.hide).map(x => ({...x, l: x.l || pantryLoc(food(x.f), x.k)})).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+}
+function pantrySet(k, v, base) {
+  const P = pantry(), r = base || pantryRows().find(x => x.k === k) || {n: k};
+  P.items[k] = {n: r.n, f: r.f || null, ...(P.items[k] || {}), ...v, u: now()};
+  if (v.hide == null) delete P.items[k].hide;
+  if (v.s === '') delete P.items[k].s;
+  P.u = now();
+}
+const stSeg = (act, k, s) => `<div class="seg st-seg" role="group">${ST.map(([v, l]) => `<button class="${s === v ? 'on ' + v : ''}" data-action="${act}" data-k="${esc(k)}" data-s="${v}" aria-pressed="${s === v}">${l}</button>`).join('')}</div>`;
+
+/* ----- a conta: o que o plano pede nos dias da lista ----- */
+const shopDates = sh => Array.from({length: sh.n}, (_, i) => addDays(sh.from, i));
+const pickAt = (parts, i) => { let c = 0; for (const p of parts || []) { c += p.n; if (i < c) return p; } return parts && parts.length ? parts[parts.length - 1] : null; };
+// ao mudar uma lista já feita, as trocas dela não contam como plano: são desfeitas e refeitas ao confirmar
+const listSwap = (sh, d, it) => sh.edit && S.shop && (S.shop.undo || []).find(x => x.d === d && x.id === it.id && (getDay(d).adj || {})[it.id] === x.q);
+const effOi = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.o ?? 0 : planOi(d, it); };
+const effQ = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.a ?? it.opts[x.o ?? 0].q : planQ(d, it); };
+// itens do plano no período: [{key, mid, meal, it, days: [datas]}], sem o que já foi comido, tirado ou é refeição livre
+function shopItems(sh) {
+  const by = new Map();
+  for (const d of shopDates(sh)) {
+    const P = planFor(d), day = getDay(d);
+    for (const m of pmeals(P)) {
+      if (freeOf(day, m.id)) continue;
+      for (const it of P.meals[m.id] || []) {
+        if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id) || (day.adj || {})[it.id] === 0) continue;
+        const key = m.id + '|' + it.id; if (!by.has(key)) by.set(key, {key, mid: m.id, meal: m, it, days: [], its: []});
+        const r = by.get(key); r.days.push(d); r.its.push(it);
+      }
+    }
+  }
+  return [...by.values()];
+}
+function shopNeed(sh) {
+  const acc = {}, ds = shopDates(sh);
+  const add = (f, q, d) => {
+    if (!f || !(q > 0)) return;
+    const b = buyOf(f), M = medOf(f), r = acc[b.k] ||= {k: b.k, n: b.n, f: f.id, how: b.how, g: 0, per: {}, last: 0, cost: []};
+    const g = q * facOf(f); r.g += g; r.last = Math.max(r.last, ds.indexOf(d)); r.cost.push([f.id, q]);
+    if (M.i) { const u = pickUnit(M, g); if (u) r.per[u.z] = (r.per[u.z] || 0) + u.n; else r.loose = 1; }
+  };
+  for (const x of shopItems(sh)) x.days.forEach((d, i) => { const p = pickAt(sh.picks[x.key], i), it = x.its[i]; if (p) add(food(p.f), p.q, d); else add(food(it.opts[effOi(sh, d, it)].f), effQ(sh, d, it), d); });
+  for (const d of ds) for (const arr of Object.values(getDay(d).extra || {})) for (const x of arr) add(food(x.f), x.q, d);
+  for (const r of Object.values(acc)) { const c = {}; for (const [f, q] of r.cost) c[f] = (c[f] || 0) + q; r.cost = Object.entries(c); }
+  return Object.values(acc);
+}
+const wTxt = (g, liq) => { const u = liq ? ['ml', 'L'] : ['g', 'kg']; return g >= 995 ? `${fmt1(Math.ceil(g / 100 - 0.2) / 10)} ${u[1]}` : `${fmt0(g >= 100 ? Math.ceil(g / 10 - 0.2) * 10 : g >= 20 ? Math.ceil(g / 5 - 0.2) * 5 : Math.ceil(g))} ${u[0]}`; };
+// "1,7 kg (13 peras pequenas)". have = conferir em casa: diz a fração da embalagem, não quantas comprar
+function buyTxt(r, have) {
+  const f = food(r.f); if (!f) return '';
+  const M = medOf(f), x = PSP.f[f.id], up = (n, tol = 0.15) => Math.max(1, Math.ceil(n - tol));
+  if (M.ov) return cnt(Math.ceil(r.g / M.ov - 0.1), M.u[1], M.u[2]);
+  const w = wTxt(M.l && f.id !== 'b:leite-integral' && f.id !== 'b:leite-desnatado' ? r.g / 0.92 : r.g, M.l);
+  let m = '';
+  const per = Object.entries(r.per || {});
+  if (x && !x[2] && x[3] === 'maço') { const n = r.g / x[4]; m = have && n < 0.8 ? 'cerca de ½ maço' : cnt(up(n), 'maço', 'maços'); }
+  else if (M.i && per.length && !r.loose) m = per.length === 1 ? unitTxt(M, Math.ceil(per[0][1]), +per[0][0]) : per.map(([z, n]) => unitTxt(M, Math.ceil(n), +z)).join(' e ');
+  else if (M.u) { const z = M.s[1] ? 1 : M.s[2] ? 2 : 0; m = unitTxt(M, up(r.g / M.s[z]), z); }
+  else if (M.b) { const n = r.g / M.b[2]; m = !have || n >= 1 ? cnt(have ? Math.round(n * 2) / 2 : up(n, 0.05), M.b[0], M.b[1]) : n < 0.35 ? `cerca de ¼ de ${M.b[0]}` : n < 0.65 ? `cerca de ½ ${M.b[0]}` : `quase 1 ${M.b[0]}`; }
+  else if (M.c) m = cnt(up(r.g / facOf(f) / M.p[2]), M.p[0], M.p[1]);
+  return w + (m ? ` (${m})` : '');
+}
+// aviso ao lado do item quando não dura até o último dia em que o plano usa
+function keepTxt(r) {
+  const f = food(r.f), c = f && foodCat(f), n = r.last + 1;
+  if (!f || /conserva|em-(oleo|agua)|texturizada|passa|desidrat/.test(r.k)) return '';
+  if (c === 'peixe' || (c === 'carne' && !/^tofu/.test(r.k))) { const d = c === 'peixe' || /frango|moid|coxa/.test(r.k) ? 2 : 4; return n > d ? `Congele o que for usar depois de ${d} dias` : ''; }
+  const h = (window.DURA || []).find(([rx]) => rx.test(norm(r.n))); if (!h || n <= h[1]) return '';
+  return /^pao/.test(r.k) ? `Dura uns ${h[1]} dias. Congele o resto` : `Dura uns ${h[1]} dias, e o plano usa até o ${n}º`;
+}
+
+/* ----- trocas da compra dentro do diário ----- */
+function shopUndoSwaps() {
+  const sh = S.shop; if (!sh || !sh.undo) return;
+  for (const x of sh.undo) {
+    const day = S.days[x.d]; if (!day || (day.adj || {})[x.id] !== x.q || (day.adjO || {})[x.id] !== x.oi) continue; // a pessoa mudou depois: fica o dela
+    if (Object.values(day.meals || {}).some(a => a.some(e => e.pl === x.id))) continue;
+    if (x.a == null) delete day.adj[x.id]; else day.adj[x.id] = x.a;
+    if (x.o == null) delete day.adjO[x.id]; else day.adjO[x.id] = x.o;
+    day.u = now();
+  }
+  sh.undo = [];
+}
+function shopApply() {
+  const sh = S.shop; shopUndoSwaps(); sh.undo = []; let touched = false;
+  for (const x of shopItems(sh)) {
+    const parts = sh.picks[x.key]; if (!parts) continue;
+    x.days.forEach((d, i) => {
+      const p = pickAt(parts, i), it = x.its[i]; let oi = it.opts.findIndex(o => o.f === p.f);
+      if (oi < 0) { it.opts.push({f: p.f, q: p.q}); oi = it.opts.length - 1; touched = true; }
+      const day = S.days[d] || (S.days[d] = blankDay()), a = (day.adj || {})[it.id], o = (day.adjO || {})[it.id];
+      if (oi === 0 && a == null) return;
+      (day.adj ||= {})[it.id] = p.q; (day.adjO ||= {})[it.id] = oi; day.u = now();
+      sh.undo.push({d, id: it.id, q: p.q, oi, a: a ?? null, o: o ?? null});
+    });
+  }
+  if (touched) S.plan.u = now();
+}
+// mexer na ordem das trocas de um item não pode mudar o que já foi planejado para os próximos dias
+function remapOi(id, map) {
+  const t = todayISO(), fix = o => map(o);
+  for (const [d, v] of Object.entries(S.days)) if (d >= t && v.adjO && v.adjO[id] != null) { const n = fix(v.adjO[id]); if (n == null) { delete v.adjO[id]; if (v.adj) delete v.adj[id]; } else v.adjO[id] = n; v.u = now(); }
+  if (S.shop && S.shop.undo) S.shop.undo = S.shop.undo.map(x => x.id === id ? {...x, oi: fix(x.oi), o: x.o == null ? null : fix(x.o)} : x).filter(x => x.oi != null);
+}
+
+/* ----- telas ----- */
+let dpView = 'casa', dpDraft = null, dpEdit = null, dpPlan = null;
+const newShop = () => ({u: now(), from: todayISO(), n: 7, picks: {}, items: [], got: {}, force: {}, undo: []});
+const shopSpan = sh => `${sh.n} ${sh.n === 1 ? 'dia' : 'dias'} (${shortDate(sh.from)}${sh.n > 1 ? ` a ${shortDate(addDays(sh.from, sh.n - 1))}` : ''})`;
+function renderDespensa() {
+  if (dpView === 'periodo') return renderShopPlan();
+  if (dpView === 'lista' && S.shop && S.shop.items.length) return renderShopList();
+  dpView = 'casa';
+  const rows = pantryRows(), sh = S.shop, set = rows.some(x => x.s);
+  const row = x => `<div class="dp-r"><button class="dp-n" data-action="dp-item" data-k="${esc(x.k)}">${esc(x.n)}</button>${stSeg('dp-st', x.k, x.s)}</div>`;
+  const box = (l, t) => { const a = rows.filter(x => x.l === l); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; };
+  const L = sh && sh.items.length ? shopLists(sh) : null;
+  view.innerHTML = `<section class="card"><h2>Despensa</h2>
+      <div class="small muted" style="margin-bottom:10px">${rows.length ? set ? '' : 'Estes são os alimentos do seu plano. Marque o que tem em casa ou descreva tudo de uma vez.' : 'Anote o que tem em casa, sem quantidade.'}</div>
+      <button class="btn primary wide" data-action="dp-say">Descrever o que tenho</button>
+      <button class="btn soft wide" data-action="dp-new" style="margin-bottom:0">${L ? 'Nova lista de compras' : 'Fazer lista de compras'}</button></section>
+    ${L ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados</div></div><span aria-hidden="true">›</span></section>` : ''}
+    ${box('g', 'Geladeira')}${box('a', 'Armário e fruteira')}
+    <button class="btn soft wide" data-action="dp-add">+ Adicionar</button>`;
+}
+function dpItemSheet(k) {
+  const x = pantryRows().find(y => y.k === k); if (!x) return;
+  openSheet(`<h2>${esc(x.n)}</h2>${stSeg('dp-st', k, x.s)}
+    <div class="small muted av-lab" style="margin-top:14px">Onde fica</div>
+    <div class="seg" role="group">${[['g', 'Geladeira'], ['a', 'Armário']].map(([v, l]) => `<button class="${x.l === v ? 'on' : ''}" data-action="dp-loc" data-k="${esc(k)}" data-l="${v}">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn danger" data-action="dp-hide" data-k="${esc(k)}">Tirar da despensa</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
+}
+// 1º passo: quantos dias e se é esse mesmo o plano
+function renderShopPlan() {
+  const sh = dpPlan, rows = shopItems(sh);
+  const line = x => {
+    const parts = sh.picks[x.key], o = x.it.opts[0], n = x.days.length;
+    // sem troca nova: mostra o que já está planejado em cada dia (pode haver troca feita no diário)
+    const cur0 = parts || (() => { const m = new Map(); x.days.forEach((d, i) => { const it = x.its[i], k = it.opts[effOi(sh, d, it)].f, e = m.get(k) || {f: k, q: effQ(sh, d, it), n: 0}; e.n++; m.set(k, e); }); return [...m.values()]; })();
+    const main = food(o.f), sw = cur0.some(p => p.f !== o.f);
+    return `<div class="dp-r"><div class="dp-t">${cur0.map(p => { const f = food(p.f); return `<div><b>${esc(f.n)}</b> <span class="small muted">${fmt0(p.q)} g${mq(f, p.q)}${cur0.length > 1 || n < sh.n ? ` · ${p.n} ${p.n === 1 ? 'dia' : 'dias'}` : ''}</span></div>`; }).join('')}${sw ? `<div class="small muted">no lugar de ${esc(main.n.toLowerCase())}</div>` : ''}</div><button class="btn soft sm" data-action="dp-swap" data-k="${esc(x.key)}">Trocar</button></div>`;
+  };
+  let html = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
+    <section class="card"><h2>Comprar para quantos dias?</h2>
+      <div class="grid2"><div class="field"><label for="dp-from">A partir de</label><input class="input" type="date" id="dp-from" min="${todayISO()}" value="${sh.from}"></div>
+      <div class="field"><label for="dp-n">Dias</label><div class="step"><button class="btn" data-action="dp-n" data-n="-1" aria-label="Menos um dia">−</button><input class="input" id="dp-n" inputmode="numeric" value="${sh.n}"><button class="btn" data-action="dp-n" data-n="1" aria-label="Mais um dia">+</button></div></div></div>
+      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div></section>`;
+  if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Dieta › Plano para o app calcular a lista.</div></section>`;
+  else {
+    html += `<section class="card"><h2>É esse o plano que você quer seguir?</h2><div class="small muted">O que você trocar aqui vale só nesses dias. Depois o plano volta ao normal.</div></section>`;
+    const ms = []; for (const x of rows) if (!ms.some(m => m.id === x.mid)) ms.push(x.meal);
+    ms.sort((a, b) => (mealTime(a) ?? 9999) - (mealTime(b) ?? 9999));
+    for (const m of ms) html += `<section class="card"><h2>${esc(m.name)}</h2>${rows.filter(x => x.mid === m.id).map(line).join('')}</section>`;
+    html += `<button class="btn primary wide" data-action="dp-make">É esse, fazer a lista</button>`;
+  }
+  view.innerHTML = html;
+  $('#dp-from').addEventListener('change', e => { const v = e.target.value; dpPlan.from = v && v >= todayISO() ? v : todayISO(); dpFit(); render(); });
+  $('#dp-n').addEventListener('change', e => { dpPlan.n = Math.min(60, Math.max(1, Math.round(num(e.target.value) || 1))); dpFit(); render(); });
+}
+// mudou o período: as divisões por dia se ajustam ao número novo (a sobra vai para a última)
+function dpFit() {
+  for (const x of shopItems(dpPlan)) { const p = dpPlan.picks[x.key]; if (p) dpPlan.picks[x.key] = fitParts(p, x.days.length); }
+}
+function fitParts(parts, n) {
+  const out = []; let left = n;
+  for (const p of parts) { const k = Math.min(p.n, left); if (k > 0) out.push({...p, n: k}); left -= k; }
+  if (left > 0 && out.length) out[out.length - 1].n += left;
+  return out;
+}
+function dpSwapSheet() {
+  sheetCtx = null;
+  const rows = shopItems(dpPlan), x = rows.find(y => y.key === dpEdit.key); if (!x) return closeSheet();
+  dpEdit.also = rows.filter(y => y.key !== x.key && y.it.opts[0].f === x.it.opts[0].f).map(y => y.key); dpEdit.on ||= {};
+  const E = dpEdit, it = x.it, N = x.days.length, f0 = food(it.opts[0].f);
+  const opts = [...it.opts.filter(o => food(o.f) && !avoided(o.f)).map(o => ({f: food(o.f), q: o.q})), ...itemAutoSubs(it).filter(a => !it.opts.some(o => o.f === a.f.id))];
+  for (const p of E.parts) if (!opts.some(o => o.f.id === p.f) && food(p.f)) opts.push({f: food(p.f), q: p.q});
+  const on = id => E.parts.some(p => p.f === id);
+  openSheet(`<h2>${esc(f0.n)}</h2><div class="small muted" style="margin-bottom:10px">${esc(mealShort(x.meal))} · ${N} ${N === 1 ? 'dia' : 'dias'}</div>
+    ${N > 1 ? `<div class="seg" role="group" style="margin-bottom:10px"><button class="${E.split ? '' : 'on'}" data-action="dp-split" data-v="">Todos os dias</button><button class="${E.split ? 'on' : ''}" data-action="dp-split" data-v="1">Dividir os dias</button></div>` : ''}
+    ${E.split ? `<div class="small muted" style="margin-bottom:6px">${E.parts.length > 1 ? 'Ajuste quantos dias de cada um.' : 'Escolha outra opção para dividir os dias.'}</div>${E.parts.map((p, i) => `<div class="dp-r"><div class="dp-t"><b>${esc(food(p.f).n)}</b></div><div class="step sm"><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="-1" ${E.parts.length < 2 || p.n < 2 ? 'disabled' : ''} aria-label="Menos um dia">−</button><span>${p.n} ${p.n === 1 ? 'dia' : 'dias'}</span><button class="btn sm" data-action="dp-day" data-i="${i}" data-n="1" ${E.parts.every((y, j) => j === i || y.n < 2) ? 'disabled' : ''} aria-label="Mais um dia">+</button></div></div>`).join('')}<div style="height:10px"></div>` : ''}
+    ${opts.map((o, i) => { const m = macrosOf(o.f, o.q), nr = i ? subNear(f0, o.f) : false; return `<button class="opt ${on(o.f.id) ? 'current' : ''} ${nr ? 'near' : ''}" data-action="dp-pick" data-f="${esc(o.f.id)}" data-q="${o.q}" aria-pressed="${on(o.f.id)}"><div class="top-l"><b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b>${i ? '' : '<span class="chip">do plano</span>'}</div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}${costTxt(o.f.id, o.q)}</div></button>`; }).join('')}
+    ${E.also.length ? `<div class="small muted av-lab">Mesma troca também em</div><div class="chips">${E.also.map(k => { const y = rows.find(r => r.key === k); return `<button class="chip ${E.on[k] ? 'on' : ''}" data-action="dp-also" data-k="${esc(k)}" aria-pressed="${!!E.on[k]}">${esc(mealShort(y.meal))}</button>`; }).join('')}</div>` : ''}
+    <div class="row dp-foot"><button class="linkish" data-action="dp-other">Buscar outro</button><div class="spacer"></div><button class="btn primary" data-action="dp-swap-ok">Pronto</button></div>`);
+}
+// a lista: o que comprar, o que conferir em casa e o que acabou fora do plano
+function shopLists(sh) {
+  const P = pantry().items, buy = [], have = [], keys = new Set(sh.items.map(x => x.k));
+  for (const x of sh.items) { const s = (P[x.k] || {}).s; (s === 'tem' && !sh.force[x.k] && !(x.k in sh.got) ? have : buy).push({...x, s}); }
+  for (const [k, v] of Object.entries(P)) if (!keys.has(k) && !v.hide && (v.s === 'pouco' || v.s === 'fim' || k in sh.got)) buy.push({k, n: v.n, f: v.f, s: v.s, free: 1});
+  return {buy, have, done: buy.filter(x => x.k in sh.got).length};
+}
+const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
+function renderShopList() {
+  const sh = S.shop, L = shopLists(sh), cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
+  const tag = x => x.k in sh.got ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
+  const row = x => { const on = x.k in sh.got, k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy ${on ? 'done' : ''}"><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button><div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
+  const g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k), tot = L.buy.reduce((t, x) => t + (pricesOn() ? cost(x) : 0), 0);
+  view.innerHTML = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
+    <section class="card"><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="dp-edit">Mudar dias ou trocas</button></div></section>
+    ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r"><div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
+    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => (p.k in sh.got) - (q.k in sh.got) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
+    <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
+}
+function shopText(sh) {
+  const L = shopLists(sh), out = [`Lista de compras para ${shopSpan(sh)}`], g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k);
+  for (const [k, t] of [...AISLE, ['outros', 'Outros']]) { const a = L.buy.filter(x => g(x) === k && !(x.k in sh.got)); if (a.length) out.push('', t, ...a.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}${x.free ? '' : ': ' + buyTxt(x)}`)); }
+  if (L.have.length) out.push('', 'Conferir em casa', ...L.have.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}: pelo menos ${buyTxt(x, true)}`));
+  return out.join('\n');
+}
+
+/* ----- "descrever o que tenho" (Gian 28/12: por áudio, sem inteligência artificial) -----
+   A pessoa dita com o microfone do teclado; aqui só se acham os alimentos e o estado de cada um, por regras. */
+const NUM_W = 'um uma uns umas dois duas tres quatro cinco seis sete oito nove dez meia meio duzia'.split(' ');
+const SAY_STOP = new Set(('a o as os e de do da dos das no na nos nas em com pra para por la ca aqui ali ai eu tu ele ela a gente nos meu minha meus minhas mais menos muito muita muitos muitas bastante ainda tambem so ja agora tipo assim ne entao ta to esta estao tao estou acho que mas porem nem casa geladeira despensa dispensa armario freezer congelador fruteira quilo quilos kg g grama gramas litro litros pacote pacotes caixa caixas lata latas pote potes garrafa saco maco pedaco unidade unidades resto inteiro inteira aberto aberta fechado fechada comprei compra comprar guardado guardada isso ah bom bem algum alguma alguns algumas outro outra tudo nada cheio cheia hoje ontem la dentro deixa ver ok certo sim nao foi vou ir ser tenho tem').split(' ').concat(NUM_W));
+// [expressão, estado, só vale para o próximo alimento]
+const SAY_ST = [[/^(nao|nem) (tenho|tem|ha|sobrou)( mais)?\b/, 'fim'], [/^(acabou|acabaram|acabo|cabou|terminou|zerou|faltando|falta|faltam|faltou|preciso(?: de)?(?: comprar)?|tem que comprar|tenho que comprar|sem)\b/, 'fim'],
+  [/^((ta|to|esta|estao|tao) )?(quase )?(acabando|no fim|no finzinho|terminando)\b/, 'pouco'], [/^quase (acabou|sem|nada de|no fim)\b/, 'pouco'], [/^(so )?(tem|tenho) (so )?(um )?(pouco|pouca|pouquinho|restinho|resto)( de)?\b/, 'pouco', 1], [/^(um )?(pouco|pouca|poucos|poucas|pouquinho|restinho)( de)?\b/, 'pouco', 1],
+  [/^(tira|tirar|tire|remove|remover|apaga|apagar|exclui|excluir|esquece)\b/, 'tira'], [/^(tenho|tem|temos|sobrou|comprei|ainda (tenho|tem)|tambem (tenho|tem))\b/, 'tem']];
+const stem = w => w.length < 4 ? w : w.replace(/oes$/, 'ao').replace(/aes$/, 'ao').replace(/ns$/, 'm').replace(/([aeou])is$/, '$1l').replace(/([rz])es$/, '$1').replace(/s$/, '');
+const SAY_ALIAS = {ovo: 'ovo-inteiro-cozido', frango: 'peito-de-frango-grelhado', peixe: 'file-de-tilapia-cozido', tilapia: 'file-de-tilapia-cozido', arroz: 'arroz-branco-cozido', feijao: 'feijao-carioca-cozido', macarrao: 'macarrao-cozido', massa: 'macarrao-cozido', 'pao de forma': 'pao-de-forma-integral', pao: 'pao-frances', aveia: 'aveia-em-flocos',
+  tapioca: 'goma-de-tapioca', cuscuz: 'cuscuz-de-milho-cozido', batata: 'batata-inglesa-cozida', leite: 'leite-integral', iogurte: 'iogurte-natural-integral', queijo: 'queijo-mucarela', mussarela: 'queijo-mucarela', mucarela: 'queijo-mucarela', cottage: 'queijo-cottage', 'queijo minas': 'queijo-minas-frescal', 'queijo branco': 'queijo-minas-frescal', requeijao: 'requeijao-cremoso',
+  azeite: 'azeite-de-oliva', oleo: 'oleo-de-soja', whey: 'whey-protein-concentrado', banana: 'banana-prata', laranja: 'laranja-pera', mamao: 'mamao-formosa', manga: 'manga', goiaba: 'goiaba-vermelha', tangerina: 'tangerina-ponca', mexerica: 'tangerina-ponca', bergamota: 'tangerina-ponca', couve: 'couve-manteiga-crua', espinafre: 'espinafre-cru', cenoura: 'cenoura-crua',
+  cebola: 'cebola-crua', pimentao: 'pimentao-verde-cru', repolho: 'repolho-cru', abobora: 'abobora-cabotia-cozida', aipim: 'mandioca-cozida', macaxeira: 'mandioca-cozida', atum: 'atum-em-conserva-agua', sardinha: 'sardinha-em-conserva-oleo', presunto: 'presunto-cozido', 'peito de peru': 'peito-de-peru-fatiado', patinho: 'patinho-grelhado', 'carne moida': 'patinho-moido-refogado',
+  'file mignon': 'file-mignon-grelhado', amendoim: 'amendoim-torrado', 'pasta de amendoim': 'pasta-de-amendoim-integral', castanha: 'castanha-de-caju', amendoa: 'amendoas', cafe: 'cafe-coado-sem-acucar', acai: 'acai-polpa-sem-acucar', milho: 'milho-verde-cozido', chocolate: 'chocolate-70-cacau', salada: 'salada-de-folhas', folha: 'salada-de-folhas', ameixa: 'ameixa-crua', 'grao de bico': 'grao-de-bico-cozido'};
+// coisas de casa que não precisam de tabela nutricional
+const SAY_PLAIN = ['Limão', 'Alho', 'Sal', 'Pimenta', 'Pimenta do reino', 'Linhaça', 'Vinagre', 'Molho de tomate', 'Farinha de trigo', 'Farinha de mandioca', 'Fermento', 'Canela', 'Chá', 'Água', 'Água com gás', 'Creatina', 'Adoçante', 'Papel toalha', 'Papel higiênico', 'Guardanapo', 'Detergente', 'Sabão'];
+function sayDict() {
+  const plan = pantryRows(), D = new Map(), put = (p, f, alt) => { const k = normW(p).split(' ').map(stem).join(' '); if (k && !D.has(k)) D.set(k, {f, alt}); };
+  const base = Object.values(BASE).filter(isGeneric).filter(f => !f.lan), firsts = {};
+  for (const f of base) { const b = buyOf(f), w = stem(normW(b.n).split(' ')[0]); ((firsts[w] ||= {})[b.k] ||= f); }
+  // "arroz" é o do plano ou o que já está na despensa; senão, o mais comum
+  for (const x of plan) { const f = x.f && food(x.f); put(x.n, f || {id: null, n: x.n, x: x.k}); }
+  for (const x of plan) { const f = x.f && food(x.f); if (!f) continue; const w = normW(x.n).split(' ')[0]; if (firsts[stem(w)] && !/^(peito|coxa|file|goma|farelo|mix|semente|pasta|leite|pao)$/.test(w)) put(w, f, Object.values(firsts[stem(w)])); if (/^goma-de-tapioca/.test(x.k)) put('tapioca', f); if (/aveia/.test(x.k)) put('aveia', f, [f, BASE['b:aveia-em-flocos'], BASE['b:farelo-de-aveia']]); if (/^peito-de-frango/.test(x.k)) put('frango', f); if (/^file-de-tilapia/.test(x.k)) put('tilapia', f); }
+  for (const f of base) put(buyOf(f).n, f);
+  for (const [a, id] of Object.entries(SAY_ALIAS)) { const f = BASE['b:' + id]; if (f) put(a, f, Object.values(firsts[stem(a)] || {})); }
+  for (const n of SAY_PLAIN) put(n, {id: null, n, x: slug(n)});
+  return D;
+}
+const lev1 = (a, b) => { // até uma letra de diferença ("brocoles", "abobrinia")
+  if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, e = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return e + (a.length - i) + (b.length - j) <= 1;
+};
+// texto → {items: [{k, n, f, s, alt}], unk: ['...']}. s 'tira' = tirar da lista
+function parseSay(text) {
+  const D = sayDict(), keys = [...D.keys()], maxW = Math.max(...keys.map(k => k.split(' ').length)), out = [], unk = [];
+  const raw = Object.fromEntries(text.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(w => [norm(w), w])); // com os acentos, para mostrar o que não entendeu
+  for (const sent of norm(text).split(/[.;!?\n]+/)) {
+    const T = []; // sequência de alimento, estado, separador e palavra solta
+    for (const [ci, cl] of sent.split(',').entries()) {
+      if (ci) T.push({t: 'sep'});
+      let w = cl.replace(/[^a-z0-9% ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+      while (w.length) {
+        const rest = w.join(' '); let hit = null;
+        for (const [rx, s, one] of SAY_ST) { const m = rx.exec(rest); if (m) { hit = {t: 'st', s, one, many: /aram\b|^(estao|tao)\b/.test(m[0]), len: m[0].trim().split(' ').length}; break; } }
+        if (hit) { T.push(hit); w = w.slice(hit.len); continue; }
+        for (let n = Math.min(maxW, w.length); n > 0 && !hit; n--) {
+          const p = w.slice(0, n).map(stem).join(' '); let k = D.has(p) ? p : null;
+          if (!k && p.length >= 6 && !SAY_STOP.has(p)) k = keys.find(x => x.split(' ').length === n && x.length >= 6 && lev1(x, p));
+          if (k) hit = {t: 'food', ...D.get(k), len: n};
+        }
+        if (hit) { T.push(hit); w = w.slice(hit.len); continue; }
+        if (w[0] === 'e' || w[0] === 'mas') T.push({t: 'sep', mas: w[0] === 'mas'});
+        else if (w[0] === 'tambem') T.push({t: 'tb'});
+        else if (!SAY_STOP.has(w[0]) && !/^\d/.test(w[0])) { const l = T[T.length - 1]; if (l && l.t === 'unk') l.w += ' ' + w[0]; else T.push({t: 'unk', w: w[0]}); }
+        w = w.slice(1);
+      }
+    }
+    // estado antes ("acabou o leite, o café") vale para os seguintes; depois ("o leite acabou") vale para o anterior
+    let run = 'tem', prev = null, group = [];
+    T.forEach((x, i) => {
+      if (x.t === 'food' || x.t === 'unk') {
+        const l = T[i - 1], one = l && l.t === 'st' && l.one ? l.s : null;
+        const it = {...x, s: one || run}; out.push(it); prev = it; group.push(it);
+      } else if (x.t === 'st') {
+        if (x.one && T[i + 1] && /food|unk/.test(T[i + 1].t)) return;
+        const near = T[i - 1] && /food|unk/.test(T[i - 1].t), next = T[i + 1] && /food|unk/.test(T[i + 1].t);
+        if ((near || !next) && prev) { prev.s = x.s; if (x.many) group.forEach(y => { y.s = x.s; }); run = 'tem'; group = []; }
+        else { run = x.s; group = []; }
+      } else if (x.t === 'tb' && prev && out.length > 1 && T[i - 1] && /food|unk/.test(T[i - 1].t)) prev.s = out[out.length - 2].s;
+    });
+  }
+  const by = new Map();
+  for (const x of out) {
+    if (x.t === 'unk') { unk.push({w: x.w.split(' ').map(w => raw[w] || w).join(' '), s: x.s}); continue; }
+    const b = x.f.id ? buyOf(x.f) : {k: x.f.x, n: x.f.n};
+    by.set(b.k, {k: b.k, n: b.n, f: x.f.id, s: x.s, alt: (x.alt || []).filter((f, i, a) => a.findIndex(y => buyOf(y).k === buyOf(f).k) === i)});
+  }
+  return {items: [...by.values()], unk};
+}
+function dpSaySheet() {
+  openSheet(`<h2>O que você tem em casa?</h2>
+    <div class="small muted" style="margin-bottom:8px">Fale pelo microfone do teclado, ou escreva.</div>
+    <textarea class="input" id="dp-txt" rows="5" placeholder="Tenho arroz, ovo e banana. O azeite está acabando. O leite acabou."></textarea>
+    <button class="btn primary wide" data-action="dp-read" style="margin-top:10px">Conferir</button>`);
+  $('#dp-txt').focus();
+}
+function dpCheckSheet() {
+  sheetCtx = null;
+  const D = dpDraft;
+  openSheet(`<h2>É isso mesmo?</h2>
+    ${D.items.length ? D.items.map((x, i) => `<div class="dp-r say"><div class="dp-t">${x.alt && x.alt.length > 1 ? `<select class="input dp-alt" data-i="${i}" aria-label="Qual ${esc(x.n)}">${x.alt.map(f => { const b = buyOf(f); return `<option value="${esc(f.id)}" ${b.k === x.k ? 'selected' : ''}>${esc(b.n)}</option>`; }).join('')}</select>` : `<b>${esc(x.n)}</b>`}</div>${stSeg('dp-say-st', String(i), x.s)}<button class="x-btn" data-action="dp-say-del" data-i="${i}" aria-label="Tirar ${esc(x.n)}">×</button></div>`).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
+    ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x.w)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="dp-unk-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="dp-unk-keep" data-i="${i}">Anotar assim</button><button class="btn sm" data-action="dp-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
+    <div class="field" style="margin-top:12px"><label for="dp-txt">Faltou algo ou tem erro? Fale de novo</label><textarea class="input" id="dp-txt" rows="2" placeholder="Tira a banana. O café acabou."></textarea></div>
+    <button class="linkish" data-action="dp-more">Corrigir a lista</button>
+    <button class="btn primary wide" data-action="dp-say-ok" style="margin-top:8px" ${D.items.length ? '' : 'disabled'}>É isso, salvar</button>`);
+  $('#sheet-body').querySelectorAll('.dp-alt').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = food(s.value), b = buyOf(f); Object.assign(x, {k: b.k, n: b.n, f: f.id}); dpCheckSheet(); }));
+}
+function dpMerge(r) {
+  for (const x of r.items) {
+    const i = dpDraft.items.findIndex(y => y.k === x.k);
+    if (x.s === 'tira') { if (i >= 0) dpDraft.items.splice(i, 1); } else if (i >= 0) dpDraft.items[i].s = x.s; else dpDraft.items.push(x);
+  }
+  dpDraft.unk.push(...r.unk.filter(x => x.s !== 'tira'));
+}
+function dpAddSheet() {
+  sheetCtx = null;
+  openSheet(`<h2>Adicionar</h2><input class="input" id="dp-q" placeholder="Alimento ou outro item (ex.: café, guardanapo)" autocomplete="off" enterkeyhint="done"><ul class="search-list" id="dp-res"></ul>`);
+  const draw = () => {
+    const t = normW($('#dp-q').value), have = {};
+    const L = t.length < 2 ? [] : allFoods().filter(f => !f.fam && !f.oba && t.split(' ').every(w => normW(f.n).includes(w))).sort((a, b) => (isGeneric(b) - isGeneric(a)) || a.n.length - b.n.length).filter(f => { const k = buyOf(f).k; return have[k] ? false : (have[k] = 1); }).slice(0, 20);
+    $('#dp-res').innerHTML = (t.length >= 2 ? `<li data-action="dp-add-x"><span class="nm">Anotar “${esc($('#dp-q').value.trim())}”</span></li>` : '') + L.map(f => `<li data-action="dp-add-f" data-f="${esc(f.id)}"><span class="nm">${esc(buyOf(f).n)}</span></li>`).join('');
+  };
+  $('#dp-q').addEventListener('input', draw); $('#dp-q').focus();
+}
+function despAct(a, el) {
+  const k = el.dataset.k, sh = S.shop, done = () => { save(); render(); };
+  switch (a) {
+    case 'dp-st': { const r = pantryRows().find(x => x.k === k); pantrySet(k, {s: r && r.s === el.dataset.s ? '' : el.dataset.s}); done(); if (!$('#sheet').hidden) dpItemSheet(k); break; }
+    case 'dp-item': dpItemSheet(k); break;
+    case 'dp-loc': pantrySet(k, {l: el.dataset.l}); done(); dpItemSheet(k); break;
+    case 'dp-hide': { const was = JSON.stringify(pantry()); pantrySet(k, {hide: 1, s: ''}); closeSheet(); done(); toast('Tirado da despensa', () => { S.pantry = JSON.parse(was); S.pantry.u = now(); done(); }); break; }
+    case 'dp-say': sheetCtx = null; dpDraft = {items: [], unk: []}; dpSaySheet(); break;
+    case 'dp-read': case 'dp-more': { const t = $('#dp-txt').value.trim(); if (!t) { toast('Fale ou escreva alguma coisa'); break; } dpMerge(parseSay(t)); dpCheckSheet(); break; }
+    case 'dp-say-st': dpDraft.items[+k].s = el.dataset.s; dpCheckSheet(); break;
+    case 'dp-say-del': dpDraft.items.splice(+el.dataset.i, 1); dpCheckSheet(); break;
+    case 'dp-unk-del': dpDraft.unk.splice(+el.dataset.i, 1); dpCheckSheet(); break;
+    case 'dp-unk-keep': { const [x] = dpDraft.unk.splice(+el.dataset.i, 1), n = x.w[0].toUpperCase() + x.w.slice(1); dpMerge({items: [{k: slug(n), n, f: null, s: x.s}], unk: []}); dpCheckSheet(); break; }
+    case 'dp-unk-find': { const i = +el.dataset.i, x = dpDraft.unk[i]; dpAddSheet(); sheetCtx = {dpPick: f => { dpDraft.unk.splice(i, 1); const b = f.id ? buyOf(f) : {k: slug(f.n), n: f.n}; dpMerge({items: [{k: b.k, n: b.n, f: f.id || null, s: x.s}], unk: []}); dpCheckSheet(); }}; $('#dp-q').value = x.w; $('#dp-q').dispatchEvent(new Event('input')); break; }
+    case 'dp-say-ok': { const n = dpDraft.items.length; for (const x of dpDraft.items) pantrySet(x.k, {s: x.s}, x); dpDraft = null; closeSheet(); done(); toast(n === 1 ? '1 item anotado' : `${n} itens anotados`); break; }
+    case 'dp-add': dpAddSheet(); break;
+    case 'dp-add-x': case 'dp-add-f': {
+      const f = a === 'dp-add-f' ? food(el.dataset.f) : {n: $('#dp-q').value.trim()}; if (!f || !f.n) break;
+      if (sheetCtx && sheetCtx.dpPick) { sheetCtx.dpPick(f); break; }
+      const b = f.id ? buyOf(f) : {k: slug(f.n), n: f.n[0].toUpperCase() + f.n.slice(1)}, inList = dpView === 'lista';
+      if (inList && sh.items.some(x => x.k === b.k)) sh.force[b.k] = 1; else pantrySet(b.k, {s: inList ? 'fim' : 'tem'}, {n: b.n, f: f.id || null});
+      closeSheet(); done(); toast(inList ? 'Entrou na lista' : 'Anotado'); break;
+    }
+    case 'dp-home': dpView = 'casa'; window.scrollTo(0, 0); render(); break;
+    case 'dp-list': dpView = 'lista'; window.scrollTo(0, 0); render(); break;
+    case 'dp-new': shopStart(newShop()); break;
+    case 'dp-edit': { // os dias que já passaram saem do começo, também das divisões
+      const gone = Math.min(sh.n - 1, Math.max(0, daysBetween(sh.from, todayISO()))), picks = {};
+      for (const [key, P] of Object.entries(sh.picks)) { let g = gone; picks[key] = P.map(p => { const c = Math.min(g, p.n); g -= c; return {...p, n: p.n - c}; }).filter(p => p.n > 0); if (!picks[key].length) delete picks[key]; }
+      shopStart({...newShop(), edit: 1, from: gone ? todayISO() : sh.from, n: sh.n - gone, picks, got: {...sh.got}, force: {...sh.force}}); break;
+    }
+    case 'dp-n': dpPlan.n = Math.min(60, Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
+    case 'dp-swap': { const x = shopItems(dpPlan).find(y => y.key === k); if (!x) break; const p = dpPlan.picks[k]; dpEdit = {key: k, split: !!p && p.length > 1, parts: p ? p.map(y => ({...y})) : [{f: x.it.opts[0].f, q: x.it.opts[0].q, n: x.days.length}]}; dpSwapSheet(); break; }
+    case 'dp-split': { dpEdit.split = !!el.dataset.v; if (!dpEdit.split) { const n = dpEdit.parts.reduce((t, p) => t + p.n, 0); dpEdit.parts = [{...dpEdit.parts[0], n}]; } dpSwapSheet(); break; }
+    case 'dp-pick': { dpPick(el.dataset.f, +el.dataset.q); dpSwapSheet(); if (dpEdit.split) { $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0; } break; }
+    case 'dp-also': dpEdit.on[k] = !dpEdit.on[k]; dpSwapSheet(); break;
+    case 'dp-day': { const P = dpEdit.parts, i = +el.dataset.i, d = +el.dataset.n, js = P.map((_, j) => j).filter(j => j !== i && (d < 0 || P[j].n > 1)), j = js.pop(); if (j == null || P[i].n + d < 1) break; P[i].n += d; P[j].n -= d; dpSwapSheet(); break; }
+    case 'dp-other': { const x = shopItems(dpPlan).find(y => y.key === dpEdit.key), o = x.it.opts[0], f0 = food(o.f); pickFood('Trocar ' + f0.n.toLowerCase(), (fid, q) => { dpPick(fid, q); dpSwapSheet(); }, {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(x.it), label: `${f0.n} ${fmt0(o.q)} g`}}); sheetCtx.confirmLabel = 'Usar'; break; }
+    case 'dp-swap-ok': {
+      const rows = shopItems(dpPlan), x0 = rows.find(y => y.key === dpEdit.key), q0 = x0.it.opts[0].q;
+      for (const x of rows) {
+        if (x !== x0 && !dpEdit.on[x.key]) continue;
+        // na outra refeição a porção acompanha a do plano dela
+        const r = x.it.opts[0].q / q0, main = x.it.opts[0], P = fitParts(dpEdit.parts.map(p => { const q = p.q * r; return {...p, q: x === x0 ? p.q : p.f === main.f ? main.q : q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q))}; }), x.days.length);
+        if (P.length === 1 && P[0].f === main.f && !x.days.some((d, i) => effOi(dpPlan, d, x.its[i]))) delete dpPlan.picks[x.key]; else dpPlan.picks[x.key] = P;
+      }
+      closeSheet(); render(); break;
+    }
+    case 'dp-make': {
+      const chg = Object.keys(dpPlan.picks).length;
+      if (dpPlan.edit) shopUndoSwaps(); // lista nova: as trocas da anterior já fazem parte do diário e ficam
+      delete dpPlan.edit; S.shop = dpPlan; S.shop.undo = []; S.shop.items = shopNeed(S.shop); shopApply(); S.shop.u = now(); dpPlan = null; compMemo = {}; dpView = 'lista'; window.scrollTo(0, 0); done();
+      if (chg) toast('As trocas já estão no diário desses dias'); break;
+    }
+    case 'dp-got': if (k in sh.got) { const s = sh.got[k]; delete sh.got[k]; pantrySet(k, {s}, sh.items.find(x => x.k === k)); } else { sh.got[k] = (pantry().items[k] || {}).s || ''; pantrySet(k, {s: 'tem'}, sh.items.find(x => x.k === k)); } sh.u = now(); done(); break;
+    case 'dp-force': sh.force[k] = 1; sh.u = now(); done(); break;
+    case 'dp-send': {
+      const t = shopText(sh);
+      if (navigator.share) navigator.share({text: t}).catch(() => {});
+      else navigator.clipboard.writeText(t).then(() => toast('Lista copiada'), () => toast('Não consegui copiar'));
+      break;
+    }
+  }
+}
+function shopStart(sh) { dpPlan = sh; dpFit(); dpView = 'periodo'; window.scrollTo(0, 0); render(); }
+function dpPick(fid, q) {
+  const P = dpEdit.parts, i = P.findIndex(p => p.f === fid), N = P.reduce((t, p) => t + p.n, 0);
+  if (!dpEdit.split) { dpEdit.parts = [{f: fid, q, n: N}]; return; }
+  if (i >= 0) { if (P.length > 1) { const [x] = P.splice(i, 1); P[0].n += x.n; } return; }
+  if (P.length >= N) return;
+  // a opção nova divide os dias por igual com as outras
+  P.push({f: fid, q, n: 0}); const b = Math.floor(N / P.length); let r = N - b * P.length; for (const p of P) { p.n = b + (r > 0 ? 1 : 0); r--; }
 }
 
 /* ---------- aba Plano ---------- */
@@ -3047,6 +3645,39 @@ function tgenGo() {
   if (s === 'no') return blockSheet(HQ.t.t, HQ.t.no, {}, 't', 'perguntas');
   hqSheet('t', tgenSheet);
 }
+// Gian 28/12: "ela coloca todas as informações e ele não cria o plano". As respostas do cadastro bastam:
+// a meta e os horários saem delas, a pessoa só confere a prévia. Os formulários ficam em "Mudar dados" e "Mudar horários".
+let wizGen = null;
+const wizOn = () => S.settings.wiz != null && !!S.settings.owner;
+function genFill() {
+  const g = (S.settings.gen ||= {});
+  const n = mod('gym') ? Object.values(S.settings.split || {}).filter(Boolean).length : 0;
+  g.train = n || (mod('gym') && !wizOn() ? g.train || 0 : 0);
+  if (mod('cardio')) g.cMin ??= cardioWeek(); else g.cMin = 0;
+  g.wake ||= '07:00'; g.sleep ||= '23:00'; if (g.born) g.age = ageOf(g);
+  return g;
+}
+function quickCtx() {
+  const g = genFill();
+  return {gen: g, from: todayISO(), seed: 0, chosen: proposeMeals(toMin(g.wake), toMin(g.sleep), toMin(g.tr))};
+}
+function planQuick() {
+  const s = hqState('d');
+  if (s === 'no') return planGenSheet();
+  if (s !== 'ok') return hqSheet('d', planQuick);
+  const g = genFill(), bl = genBlock(g);
+  if (!aboutDone(g) || !bornOk(g) || bl) return planGenSheet0();
+  sheetCtx = quickCtx(); planGenBuild(); planGenPreview();
+}
+// no cadastro o plano aparece na própria tela; refaz só se alguma resposta mudou
+const wizSig = () => { const st = S.settings, {from, ...g} = st.gen || {}; return JSON.stringify([g, st.restr || [], st.avoid || {}]); };
+function wizPlan() {
+  genFill();
+  if (!wizGen || wizGen.sig !== wizSig()) {
+    const keep = sheetCtx; sheetCtx = quickCtx(); planGenBuild(); wizGen = sheetCtx; wizGen.sig = wizSig(); sheetCtx = keep;
+  }
+  return wizGen;
+}
 function planGenSheet0() {
   const g = S.settings.gen || {};
   const me = aboutDone(g) ? `${g.sex === 'f' ? 'Feminino' : 'Masculino'} · ${ageOf(g) ? ageOf(g) + ' anos · ' : ''}${dec(g.w)} kg · ${g.h} cm${g.bf ? ' · ' + dec(g.bf) + '%' : ''}` : '';
@@ -3306,8 +3937,15 @@ function planGenBuild() {
 const GEN_NOTE = 'Este plano é uma sugestão calculada por regras automáticas, com o que você informou. Nenhum nutricionista ou médico avaliou o seu caso. Ele não trata doenças e não substitui consulta. Se você tem alguma condição de saúde, fale com um profissional antes de mudar a alimentação.';
 const isGenPlan = P => !!(P && (P.gen || /^Gerado em/.test(P.name || '')));
 function planGenPreview() {
-  const v = sheetCtx.draft, tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
-  openSheet(`<h2>Seu plano</h2>
+  if (wizOn()) { // no cadastro: volta para a tela do passo, já com o plano novo
+    wizGen = sheetCtx; genFill(); wizGen.sig = wizSig(); sheetCtx = null;
+    closeSheet(true); wizManual.diet = false; render(); return;
+  }
+  openSheet(genPreviewHtml(sheetCtx.draft));
+}
+function genPreviewHtml(v, first) {
+  const tot = v.mealsCfg.reduce((t, m) => (v.meals[m.id] || []).reduce((a, it) => { const f = food(it.opts[0].f); return f ? addM(a, macrosOf(f, it.opts[0].q)) : a; }, t), ZERO);
+  return `<h2>${first ? 'Seu plano está pronto' : 'Seu plano'}</h2>
     <div class="plan-sum"><b>${fmt0(tot.k)}</b> kcal · P ${fmt0(tot.p)} · C ${fmt0(tot.c)} · G ${fmt0(tot.g)} g</div>
     ${(() => { let t = 0, miss = 0; for (const its of Object.values(v.meals)) for (const it of its) { const pr = genPrice(it.opts[0].f); if (pr == null) miss++; else t += pr * it.opts[0].q / 100; }
       return t && pricesOn() ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
@@ -3323,11 +3961,13 @@ function planGenPreview() {
       <button class="btn soft sm" data-action="plan-gen-times">Mudar horários</button>
       <button class="btn soft sm" data-action="plan-gen">Mudar dados</button>
       <button class="btn soft sm" data-action="plan-gen-avoid">Restrições</button>
-    </div>`);
+    </div>`;
 }
 function planGenUse() {
   const v = sheetCtx.draft; if (!v) return;
-  (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id; save(); closeSheet(); render();
+  (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id;
+  if (wizOn()) { wizGen = null; S.settings.wiz++; save(); closeSheet(true); render(); scrollTo(0, 0); toast('Plano salvo'); return; }
+  save(); closeSheet(); render();
   toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
 }
 const planEdit = {};
@@ -3359,7 +3999,7 @@ function renderPlan() {
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Nova versão</button></div>`
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
-      <div class="row wrap" style="gap:8px"><button class="btn primary" data-action="plan-gen">Gerar meu plano</button></div>`}
+      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}
     <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:8px"><summary>Data e nome desta versão</summary>
       <div class="grid2" style="margin-top:6px">
         <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
@@ -3379,9 +4019,9 @@ function renderPlan() {
         ${items.length ? items.map(it => {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
-          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
+          return `<div class="plan-ro"><div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
             ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
-            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
+            ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${mq(g, o.q)}${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : `<div class="small muted" style="margin:6px 0">Sem alimentos.</div><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button>`}
       </section>`;
       continue;
@@ -3724,6 +4364,29 @@ function startCut(date) {
   const d = new Date(Math.max(...ts)); return d.getHours() * 60 + d.getMinutes();
 }
 const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day.meals[m.id] || []).length && !freeOf(day, m.id);
+// planejado do dia = comido + o que ainda falta comer, com trocas, sugestões aceitas e itens tirados.
+// É a mesma conta do saldo das sugestões (compState): refeição que passou vale o que foi comido, a que espera o
+// "Já comeu?" vale como planejada. Dia que já acabou: só o comido
+function plannedTotal(date) {
+  const t = todayISO(), day = getDay(date);
+  if (date < t) return dayTotal(day);
+  const fut = date > t, nm = fut ? -1 : nowMinutes(), cut = fut ? -1 : startCut(date);
+  let tot = ZERO;
+  for (const m of S.settings.meals) {
+    const fr = freeOf(day, m.id);
+    if (fr) { tot = addM(tot, addM(mealTotal(day, m.id), freePending(fr) ? planMealTotal(m.id) : ZERO)); continue; }
+    if (notStarted(day, m, cut)) { tot = addM(tot, planMealTotal(m.id)); continue; }
+    tot = addM(tot, mealTotal(day, m.id));
+    if (mealPhase(day, m, nm, cut) === 'past') continue;
+    for (const it of S.plan.meals[m.id] || []) {
+      if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id)) continue;
+      const a = (day.adj || {})[it.id];
+      tot = addM(tot, a != null ? macrosOf(food(it.opts[planOi(date, it)].f), a) : macrosOf(food(it.opts[0].f), it.opts[0].q));
+    }
+    for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) tot = addM(tot, macrosOf(f, x.q)); }
+  }
+  return tot;
+}
 function compState(date) {
   const t = todayISO();
   if (date < t) return null;
@@ -4038,7 +4701,7 @@ function liveAdj(date) {
   for (const m of open) {
     for (const it of S.plan.meals[m.id] || []) {
       const a = (d.adj || {})[it.id];
-      if (a != null && a !== 0 && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
+      if (a != null && a !== 0 && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
     }
     for (const x of ((d.extra || {})[m.id] || [])) extra.push([m.id, x.id]);
   }
@@ -4563,13 +5226,12 @@ function trainTodayText(t) {
 // quanto do dia já "deveria" ter sido feito agora
 const DAY_START = 7 * 60, DAY_END = 22 * 60;
 const dayFrac = nm => Math.max(0, Math.min(1, (nm - DAY_START) / (DAY_END - DAY_START)));
-function goalRow(label, val, should, goal, unit, key, f = fmt0) {
+function goalRow(label, val, should, goal, unit, key, f = fmt0, plan = null) {
   if (!goal) return '';
-  const pct = Math.min(100, val / goal * 100), mark = Math.min(100, should / goal * 100);
   const cls = val >= goal * 0.9 ? 'ok' : val >= should * 0.9 ? 'ok' : 'under';
   const txt = val >= goal * 0.9 ? 'meta ✓' : should > 0 ? `agora deveria ${f(should)}${unit}` : 'ainda não começou';
   return `<div class="gr ${cls}"><div class="gr-h"><span><i class="dot ${key}"></i>${label}</span><span><b>${f(val)}</b> / ${f(goal)}${unit}</span></div>
-    <div class="gr-t"><span style="width:${pct}%"></span>${should > 0 && should < goal ? `<i style="left:${mark}%"></i>` : ''}</div>
+    ${dayBar(val, goal, plan)}
     <div class="gr-s">${txt}</div></div>`;
 }
 // lista de tarefas do dia: bolinha → check; ao marcar pergunta o que fez
@@ -4590,6 +5252,15 @@ function cardioSheet() {
     <div class="row" style="margin-top:10px"><input class="input" id="cs-type" list="cs-types" value="${esc(lastCardioType())}" style="flex:2"><input class="input" id="cs-min" inputmode="numeric" value="${S.settings.cardioMin || 30}" style="flex:1;min-width:60px"><span class="muted">min</span></div>
     <datalist id="cs-types">${types.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <div class="row" style="margin-top:14px"><div class="spacer"></div><button class="btn primary" data-action="cardio-done">Salvar</button></div>`);
+}
+// cadastro feito e nenhum plano: o app já tem as respostas, então oferece montar com elas em vez de mostrar tudo vazio
+function noPlanCard() {
+  if (S.demo || !mod('diet') || allPlans().some(P => Object.values(P.meals || {}).some(a => a && a.length))) return '';
+  if (Object.values(S.days).filter(dayHasFood).length > 3) return ''; // só registra, sem plano: não insiste
+  const g = S.settings.gen || {}, can = !diaryOnly() && aboutDone(g);
+  return `<section class="card noplan"><h2>Seu plano ainda está vazio</h2>
+    ${can ? '<div class="small" style="margin-bottom:10px">O app monta um com o que você já respondeu.</div><button class="btn primary wide" data-action="plan-quick">Montar com as minhas respostas</button>' : ''}
+    <button class="btn soft wide" ${can ? 'style="margin-top:8px"' : ''} data-action="go" data-area="alim" data-sub="plano">Cadastrar o meu plano</button></section>`;
 }
 function renderHome() {
   const t = todayISO(), day = getDay(t), tot = dayTotal(day);
@@ -4635,17 +5306,18 @@ function renderHome() {
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Hoje</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div>
   ${acctAskCard()}
 
-  <section class="card goals">
+  ${tipCard()}${noPlanCard()}
+  ${introHid('goals') && introHid('todo') ? '' : `<section class="card goals">
     <h2>Metas do dia <span class="sub">agora ${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}</span></h2>
-    ${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
+    ${introHid('todo') ? '' : `${mod('water') ? `<div class="gr-w">${goalRow('Água', water / 1000, wGoal / 1000 * dayFrac(nowMin), wGoal / 1000, ' L', 'w', fmt1)}<button class="btn soft sm" data-action="water" data-ml="250">+250 ml</button></div>` : ''}
     <div class="todo">
       ${!mod('gym') ? '' : todoRow('gym', day.gym === true, 'Musculação', day.gym === true ? esc(day.gymT || 'feito') : !pt ? '' : pt.label ? esc(pt.label) + (pt.deload ? ' · deload' : '') : 'hoje é descanso')}
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
-    </div>
-    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k')}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
+    </div>`}
+    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k', fmt0, plannedTotal(t).k)}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
     ${!moreOpen.macros ? '' : `${carryA.k ? `<button class="linkish small" style="margin-top:8px" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}<div class="gr-macros">${['p', 'c', 'g'].map(m => `<div><span>${({p: 'Prot.', c: 'Carbo', g: 'Gord.'})[m]}</span><b>${fmt0(tot[m])}</b><small>agora ${fmt0(shouldPlan[m])} · meta ${fmt0(plan[m])} g</small></div>`).join('')}</div>`}`}
-  </section>
+  </section>`}
 
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
 
@@ -4653,11 +5325,11 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'Marque o que comeu' : 'Próxima refeição'}</div>
+  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${homeMeal && next && next.id === homeMeal ? 'Marque o que comeu' : 'Próxima refeição'}</div>
   ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
-  <button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>
+  ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
-  ${pendingFreeCard()}`}`;
+  ${pendingFreeCard()}`}${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
   bindCharts();
 }
 
@@ -5125,6 +5797,9 @@ function mergeData(inc, preferIncoming) {
   const cs = S.settings.consent;
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (cs && ((S.settings.consent || {}).at || '') < (cs.at || '')) S.settings.consent = cs;
+  // despensa: o mais novo de cada alimento; lista de compras: a mais nova inteira
+  for (const [k, v] of Object.entries((inc.pantry || {}).items || {})) { const P = pantry(); if (!P.items[k] || (v.u || 0) > (P.items[k].u || 0)) { P.items[k] = v; P.u = Math.max(P.u || 0, inc.pantry.u || 0); } }
+  if (inc.shop && (inc.shop.u || 0) > ((S.shop || {}).u || 0)) S.shop = inc.shop;
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
   return n;
@@ -5685,7 +6360,7 @@ function acctCard() {
 }
 // quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
 const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
-const acctAskCard = () => S.demo || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
+const acctAskCard = () => S.demo || introOn() || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
   <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
@@ -5780,13 +6455,16 @@ document.addEventListener('click', ev => {
   if (sBtn) {
     if (sBtn.dataset.area) { cur.area = sBtn.dataset.area; localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', cur.area); }
     if (cur.area !== 'evo') cur.tab = sBtn.dataset.sub;
+    dpView = 'casa';
     window.scrollTo(0, 0); render(); return;
   }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action;
   const date = cur.date;
+  if (wizGen && wizOn() && $('#sheet').hidden && a.startsWith('plan-gen-')) sheetCtx = wizGen;
   if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
+  if (a.startsWith('dp-')) return despAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
@@ -5837,7 +6515,7 @@ document.addEventListener('click', ev => {
       render(); toast('Sugestão aplicada', undoComp);
       break;
     }
-    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.since ||= now(); S.settings.u = now(); save(); render(); break;
+    case 'owner': S.settings.owner = el.dataset.v; S.settings.wiz = 0; S.settings.since ||= now(); S.settings.intro = {}; S.settings.u = now(); save(); render(); break;
     case 'wiz-start': S.settings.wiz = 0; save(); render(); scrollTo(0, 0); break;
     case 'wiz-about': {
       const g = planGenRead();
@@ -5851,28 +6529,19 @@ document.addEventListener('click', ev => {
     }
     case 'wiz-man': wizManual[el.dataset.k] = !!el.dataset.v; render(); break;
     case 'wiz-back': S.settings.wiz = Math.max(0, S.settings.wiz - 1); save(); render(); scrollTo(0, 0); break;
-    case 'wiz-price': {
-      const v = el.dataset.v, st = S.settings;
-      if (v === 'on') { st.priceOn = true; wizPriceQ2 = true; }
-      else if (v === 'back') wizPriceQ2 = false;
-      else { if (v === 'off') st.priceOn = false; else st.priceSP = v === 'sp'; wizPriceQ2 = false; st.wiz++; }
-      st.u = now(); save(); render(); scrollTo(0, 0);
-      break;
-    }
-    case 'wiz-carry': {
-      const on = !!el.dataset.v;
-      S.settings.carry = on; if (on) S.settings.carryFrom = addDays(todayISO(), -1); carryMemo = {};
+    case 'wiz-hq': {
+      (S.settings.hq ||= {}).d = {a: el.dataset.v, at: todayISO(), v: HQ_V}; compMemo = {}; carryMemo = {};
       S.settings.wiz++; S.settings.u = now(); save(); render(); scrollTo(0, 0);
+      if (el.dataset.v === 'sim') blockSheet(HQ.d.t, HQ.d.no);
       break;
     }
     case 'wiz-next': {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       const n = wizSteps().length;
       const fin = S.settings.wiz >= n - 1;
-      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; }
+      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; wizGen = null; introStart(); }
       else S.settings.wiz++;
       S.settings.u = now(); save(); render(); scrollTo(0, 0);
-      if (fin && !S.settings.guided && !S.settings.demoSeen) setTimeout(demoAsk, 450);
       break;
     }
     case 'theme': { const th = S.settings.theme = {...themeOf()}; th[el.dataset.k] = el.dataset.v; S.settings.u = now(); save(); applyTheme(); render(); break; }
@@ -5886,7 +6555,6 @@ document.addEventListener('click', ev => {
     case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
     case 'tour': tourSheet(); break;
     case 'demo': demoStart(); break;
-    case 'demo-no': S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); closeSheet(); break;
     case 'demo-next': demoNext(); break;
     case 'demo-exit': demoEnd(false); break;
     case 'cloud-setup': cloudSetupSheet(); break;
@@ -6297,6 +6965,10 @@ document.addEventListener('click', ev => {
       toast('Versão apagada', () => { const x = JSON.parse(snap); S.plan = x.plan; S.planVers = x.vers; save(); render(); }); break;
     }
     case 'plan-gen': planGenSheet(); break;
+    case 'plan-quick': planQuick(); break;
+    case 'intro-all': introAll(); break;
+    case 'tip': tipAnswer(el.dataset.k, !!el.dataset.v); break;
+    case 'tip-supp': { const v = $('#tip-supp').value.trim(); if (!v) { toast('Escreva o nome'); break; } supps().push(v); introSave(); closeSheet(); render(); toast('Adicionado às tarefas do dia'); break; }
     case 'tgen': tgenGo(); break;
     case 'tg-set': { const k = el.dataset.k, v = el.dataset.v; sheetCtx.tq[k] = ['min', 'cdays'].includes(k) ? +v : v; el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); break; }
     case 'tg-day': { const d = +el.dataset.d, ds = sheetCtx.tq.days, i = ds.indexOf(d); if (i >= 0) ds.splice(i, 1); else ds.push(d); el.classList.toggle('on', i < 0); break; }
@@ -6449,14 +7121,14 @@ document.addEventListener('click', ev => {
     case 'plan-main': { // a troca tocada vira a principal (as gramas de cada uma ficam como estão: já são equivalentes)
       const it = (editPlan().meals[el.dataset.meal] || []).find(i => i.id === el.dataset.item), oi = +el.dataset.oi;
       if (!it || !oi || !it.opts[oi]) break;
-      const [o] = it.opts.splice(oi, 1); it.opts.unshift(o);
+      const [o] = it.opts.splice(oi, 1); it.opts.unshift(o); remapOi(it.id, j => j === oi ? 0 : j < oi ? j + 1 : j);
       S.plan.u = now(); save(); render(); toast(`${food(o.f) ? food(o.f).n : 'Troca'} agora é a principal`);
       break;
     }
     case 'plan-del-opt': {
       const arr = editPlan().meals[el.dataset.meal];
       const it = arr.find(i => i.id === el.dataset.item);
-      it.opts.splice(+el.dataset.oi, 1);
+      it.opts.splice(+el.dataset.oi, 1); remapOi(it.id, j => j === +el.dataset.oi ? null : j > +el.dataset.oi ? j - 1 : j);
       if (!it.opts.length) arr.splice(arr.indexOf(it), 1);
       S.plan.u = now(); save(); render();
       break;
