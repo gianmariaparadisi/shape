@@ -80,7 +80,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 128; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 129; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -589,7 +589,7 @@ function topSwaps(ref, it, n = 10) {
   for (const id of pool) {
     const f = food(id);
     // o que já está nas trocas do item fica de fora (aparece com ✓ se buscar)
-    if (!f || f.fam || avoided(f.id) || have.has(f.id) || [...have].some(h => food(h) && food(h).n === f.n)) continue;
+    if (!f || f.fam || avoided(f.id) || outOf(f.id) || have.has(f.id) || [...have].some(h => food(h) && food(h).n === f.n)) continue;
     // sem doce (chocolate), sem açúcar/mel no lugar de comida (só se a opção já for doce) e sem alimento cru
     if ((f.c > 40 && f.g > 15) || (sweet(f) && !(main && sweet(main))) || (/\bcru[as]?\b/i.test(f.n) && !(main && /\bcru[as]?\b/i.test(main.n)))) continue;
     const q = swapQ(f, ref); if (!q) continue;
@@ -1599,7 +1599,7 @@ function mealCardHtml(date, m, forceOpen) {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           <div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
-            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}</b>
+            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}${outTag(f.id, date)}</b>
             <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
@@ -1611,7 +1611,7 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}"><div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -2339,7 +2339,7 @@ function autoSubs(f, q) {
   for (const its of Object.values(S.plan.meals || {})) for (const it of its) for (const o of it.opts) ids.add(o.f);
   const out = [];
   for (const id of ids) {
-    const g = food(id); if (!g || g.n === f.n || !g[key] || avoided(g.id)) continue;
+    const g = food(id); if (!g || g.n === f.n || !g[key] || avoided(g.id) || outOf(g.id)) continue;
     const pg = prof(g), dist = Math.abs(pg[0] - pf[0]) + Math.abs(pg[1] - pf[1]) + Math.abs(pg[2] - pf[2]);
     if (dist > 0.4) continue;
     let gq = target / g[key] * 100; gq = gq >= 20 ? Math.round(gq / 5) * 5 : Math.max(1, Math.round(gq));
@@ -2775,7 +2775,7 @@ function avoidPicker(back) {
 function avoidRow(f) {
   if (!f) return '';
   const a = (S.settings.avoid || {})[f.id], b = (k, l) => `<button class="linkish small" data-action="avoid-set" data-k="${k}">${l}</button>`;
-  return `<div class="row wrap" style="margin-top:14px;gap:8px">${a === 'd' ? '' : b('d', 'Não gosto deste')}${a === 'r' ? '' : b('r', 'É restrição')}${a ? b('', 'Voltar a sugerir') : ''}</div>`;
+  return `<div class="row wrap" style="margin-top:14px;gap:8px">${a === 'd' ? '' : b('d', 'Não gosto deste')}${a === 'r' ? '' : b('r', 'É restrição')}${sheetCtx && sheetCtx.itemId && cur.date >= todayISO() && !outOf(f.id) ? `<button class="linkish small" data-action="food-out" data-f="${esc(f.id)}" data-meal="${sheetCtx.mealId}" data-item="${sheetCtx.itemId}">Acabou</button>` : ''}${a ? b('', 'Voltar a sugerir') : ''}</div>`;
 }
 /* arrastar para o lado, em qualquer lista (Gian 28/12). Para a esquerda abre as ações; arrastando até o fim, faz a última.
    Para a direita faz direto a ação principal (comi, comprei, tenho). A linha acompanha o dedo e volta com mola.
@@ -2783,8 +2783,8 @@ function avoidRow(f) {
 const swA = (l, r) => ` data-sw="${esc(JSON.stringify({l, r}))}"`;
 const foodSw = row => {
   const d = row.dataset, f = d.fid, meal = d.meal, l = [];
-  if (d.item) l.push(['pending-sheet', '⇆', 'Trocar', 1, {meal, item: d.item}]);
-  else if (d.sk) l.push(['toggle-subs', '⇆', 'Trocar', 1, {k: d.sk}]);
+  // trocar fica no toque e no ⇆; aqui entra "Acabou" (Gian 28/12)
+  if (f && cur.date >= todayISO()) l.push(['food-out', '○', 'Acabou', 1, {f, meal, ...(d.item ? {item: d.item} : d.x ? {x: d.x} : {})}]);
   if (f) l.push(['avoid-quick', '✕', 'Não gosto', 2, {f, k: 'd'}]);
   if (d.item) l.push(['skip-item', '−', 'Tirar hoje', 3, {item: d.item}]);
   else if (d.e) l.push(['entry-skip', '−', d.pl ? 'Tirar hoje' : 'Tirar', 3, {meal, id: d.e}]);
@@ -3091,7 +3091,93 @@ function pantrySet(k, v, base) {
   P.items[k] = {n: r.n, f: r.f || null, ...(P.items[k] || {}), ...v, u: now()};
   if (v.hide == null) delete P.items[k].hide;
   if (v.s === '') delete P.items[k].s;
-  P.u = now();
+  P.u = now(); compMemo = {};
+  if (v.s != null && v.s !== 'fim') outBack(k);
+}
+/* ----- acabou (Gian 28/12) -----
+   O que acabou na despensa não é mais sugerido nem oferecido como troca, e aparece marcado nas refeições.
+   Adaptar as próximas refeições é escolha da pessoa (outSheet). O que sai ou é trocado por isso fica em
+   day.fim = {item: {k, a, o, v}}: a e o são o ajuste de antes, v é o que foi posto. Comprou, volta tudo sozinho. */
+const isOut = k => { const x = pantry().items[k]; return !!x && x.s === 'fim' && !x.hide; };
+const outOf = id => { const f = id && food(id); return !!f && isOut(buyOf(f).k); };
+const outTag = (id, date) => date >= todayISO() && outOf(id) ? '<span class="swap-tag why">acabou</span>' : '';
+const OUT_DAYS = 7;
+function outMark(day, it, k, q, oi) {
+  const old = (day.fim || {})[it.id], a = old ? old.a : (day.adj || {})[it.id] ?? null, o = old ? old.o : (day.adjO || {})[it.id] ?? null;
+  (day.fim ||= {})[it.id] = {k, a, o, v: q};
+  (day.adj ||= {})[it.id] = q;
+  if (oi) (day.adjO ||= {})[it.id] = oi; else if (day.adjO) delete day.adjO[it.id];
+  day.u = now();
+}
+function outBack(k) {
+  const t = todayISO();
+  for (const [d, v] of Object.entries(S.days)) if (d >= t && v.fim) for (const [id, x] of Object.entries(v.fim)) {
+    if (x.k !== k) continue;
+    delete v.fim[id]; v.u = now();
+    if ((v.adj || {})[id] !== x.v || Object.values(v.meals || {}).some(l => l.some(e => e.pl === id))) continue; // a pessoa mudou ou já comeu: fica o dela
+    if (x.a == null) delete v.adj[id]; else v.adj[id] = x.a;
+    if (x.o == null) { if (v.adjO) delete v.adjO[id]; } else (v.adjO ||= {})[id] = x.o;
+  }
+}
+// onde o que acabou ainda aparece, de hoje até daqui a uma semana (inclui o que saiu por ter acabado)
+function outNext(k) {
+  const out = [];
+  for (let i = 0; i < OUT_DAYS; i++) {
+    const d = addDays(todayISO(), i), P = planFor(d), day = getDay(d);
+    for (const m of pmeals(P)) {
+      if (freeOf(day, m.id)) continue;
+      for (const it of P.meals[m.id] || []) {
+        if (!it.opts[0] || (day.meals[m.id] || []).some(e => e.pl === it.id)) continue;
+        const f = food(it.opts[planOi(d, it)].f), mk = (day.fim || {})[it.id];
+        if ((mk && mk.k === k && (day.adj || {})[it.id] === mk.v) || (f && (day.adj || {})[it.id] !== 0 && buyOf(f).k === k)) out.push({d, m, it});
+      }
+    }
+  }
+  return out;
+}
+function outSnap() {
+  const t = todayISO(), ds = Array.from({length: OUT_DAYS}, (_, i) => addDays(t, i));
+  return JSON.stringify({p: pantry(), d: ds.map(d => [d, S.days[d] || null])});
+}
+function outUndo(snap) {
+  const b = JSON.parse(snap);
+  S.pantry = b.p; S.pantry.u = now();
+  for (const [d, v] of b.d) if (v) { S.days[d] = v; v.u = now(); } else if (S.days[d]) S.days[d] = {...blankDay(), u: now()};
+  compMemo = {}; save(); render();
+}
+// quantidade da troca num item do plano: a do próprio plano, ou a que bate com o principal
+function outQ(it, id) {
+  const o = it.opts.find(x => x.f === id); if (o) return o.q;
+  const p = it.opts[0], f0 = food(p.f); return f0 ? swapQ(food(id), {m: macrosOf(f0, p.q), q: p.q, f: f0.id, key: subKey(it)}) : 0;
+}
+function outSheet(k, n, snap) {
+  const rows = outNext(k); if (!rows.length) return false;
+  const it = rows[0].it, seen = new Set(), opts = [];
+  for (const o of [...it.opts.map(x => ({f: food(x.f), q: x.q})), ...itemAutoSubs(it, 12)]) {
+    if (!o.f || avoided(o.f.id) || outOf(o.f.id) || seen.has(o.f.id)) continue;
+    seen.add(o.f.id); opts.push(o);
+  }
+  sheetCtx = {outK: k, outN: n, outSnap: snap};
+  openSheet(`<h2>${esc(n)} acabou</h2><div class="small muted">Está na lista de compras.</div>
+    <h3 style="margin:18px 0 8px">Trocar até você comprar</h3>
+    ${opts.slice(0, 12).map((o, i) => { const m = macrosOf(o.f, o.q); return `<button class="opt near ${i >= 4 ? 'more' : ''}" data-action="out-swap" data-f="${esc(o.f.id)}"><div class="top-l"><b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b></div><div class="delta">${fmt0(m.k)} kcal · P ${fmt1(m.p)} · C ${fmt1(m.c)} · G ${fmt1(m.g)}</div></button>`; }).join('')}
+    ${opts.length > 4 ? '<button class="linkish small show-more" data-action="opts-more">Ver mais opções ▾</button>' : ''}
+    <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn soft" data-action="out-skip">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Deixar no plano</button></div>
+    ${snap ? '<div class="row" style="margin-top:14px"><button class="linkish small" data-action="out-undo">Desfazer</button></div>' : ''}`);
+  return true;
+}
+function outApply(k, fid) {
+  let touched = false;
+  for (const {d, it} of outNext(k)) {
+    const day = S.days[d] || (S.days[d] = blankDay());
+    if (!fid) { outMark(day, it, k, 0, 0); continue; }
+    const q = outQ(it, fid); if (!(q > 0)) continue;
+    let oi = it.opts.findIndex(o => o.f === fid);
+    if (oi < 0) { it.opts.push({f: fid, q}); oi = it.opts.length - 1; touched = true; }
+    outMark(day, it, k, q, oi);
+  }
+  if (touched) S.plan.u = now();
+  compMemo = {}; save();
 }
 const stSeg = (act, k, s) => `<div class="seg st-seg" role="group">${ST.map(([v, l]) => `<button class="${s === v ? 'on ' + v : ''}" data-action="${act}" data-k="${esc(k)}" data-s="${v}" aria-pressed="${s === v}">${l}</button>`).join('')}</div>`;
 
@@ -3413,7 +3499,7 @@ function dpAddSheet() {
 function despAct(a, el) {
   const k = el.dataset.k, sh = S.shop, done = () => { save(); render(); };
   switch (a) {
-    case 'dp-st': { const r = pantryRows().find(x => x.k === k); pantrySet(k, {s: r && r.s === el.dataset.s ? '' : el.dataset.s}); done(); if (!$('#sheet').hidden) dpItemSheet(k); break; }
+    case 'dp-st': { const r = pantryRows().find(x => x.k === k), s = r && r.s === el.dataset.s ? '' : el.dataset.s; pantrySet(k, {s}); done(); if (s === 'fim' && outNext(k).length) toast(`${r.n} acabou, mas está no plano`, () => outSheet(k, r.n), 'Trocar'); if (!$('#sheet').hidden) dpItemSheet(k); break; }
     case 'dp-item': dpItemSheet(k); break;
     case 'dp-loc': pantrySet(k, {l: el.dataset.l}); done(); dpItemSheet(k); break;
     case 'dp-hide': { const was = JSON.stringify(pantry()); pantrySet(k, {hide: 1, s: ''}); closeSheet(); done(); toast('Tirado da despensa', () => { S.pantry = JSON.parse(was); S.pantry.u = now(); done(); }); break; }
@@ -4598,7 +4684,7 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
       return o;
     })()}));
   const addC = [];
-  for (const c of adjC) if (avoided(c.f.id)) c.steps = c.steps.filter(x => x < 0);
+  for (const c of adjC) if (avoided(c.f.id) || outOf(c.f.id)) c.steps = c.steps.filter(x => x < 0);
   for (const c of adjC) if (c.lock) c.steps = c.steps.filter(x => Math.sign(x) === c.lock);
   for (const c of adjC) if (rich(c.f)) c.steps = c.steps.filter(x => x < 0);
   // não sugere adicionar o que já está nas próximas refeições (aí é melhor aumentar o item) nem ovo
@@ -4609,7 +4695,7 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   const treat = f => (f.fam && !f.ibge) || (f.c > 40 && f.g > 15);
   // porção que faz sentido: até ~350 kcal de um alimento novo; gordura (castanha, azeite) e açúcar (mel) até ~200
   const kcalCap = f => (9 * f.g > 4 * Math.max(f.p, f.c) || (f.c > 70 && f.p < 3)) ? 200 : 350;
-  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || (allergyOn() && isDish(f)) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
+  const pushAdd = (f, pen, max) => { if (!f || seenF.has(f.id) || avoided(f.id) || outOf(f.id) || (allergyOn() && isDish(f)) || rich(f) || /^ovo/i.test(f.n) || f.k < 30 || treat(f)) return; seenF.add(f.id); const mn = minAdd(f), o = []; max = Math.min(max, Math.max(mn, Math.floor(kcalCap(f) / f.k * 100 / 5) * 5)); for (let x = mn; x <= max; x += 5) o.push(x); addC.push({kind: 'add', f, pen, steps: o, meal: addMeal ? addMeal(f) : null}); };
   for (const id of recent) { const f = food(id); if (f) pushAdd(f, 1.5, COMP_MAX[f.n] || 200); }
   for (const n of [...COMP_PROT, ...COMP_CARB, ...COMP_FAT]) pushAdd(food('b:' + slug(n)), 1.8, COMP_MAX[n] || 200);
   const cands = [...adjC, ...addC];
@@ -4812,7 +4898,7 @@ function liveAdj(date) {
   for (const m of open) {
     for (const it of S.plan.meals[m.id] || []) {
       const a = (d.adj || {})[it.id];
-      if (a != null && a !== 0 && !handQ(d, it.id) && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
+      if (a != null && a !== 0 && !handQ(d, it.id) && !(d.fim || {})[it.id] && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
     }
     for (const x of ((d.extra || {})[m.id] || [])) extra.push([m.id, x.id]);
   }
@@ -4938,7 +5024,7 @@ function microSwap(date, k, used, need, known) {
     const cands = [...p.it.opts.map((o, j) => ({f: food(o.f), q: o.q, oi: j})).filter(x => x.oi !== p.oi), ...itemAutoSubs(p.it, 30).map(x => ({f: x.f, q: x.q, oi: -1}))];
     const opts = [];
     for (const c of cands) {
-      if (!c.f || avoided(c.f.id) || no.has(c.f.id) || c.f.id === p.f.id || opts.some(o => o.c.f.id === c.f.id)) continue;
+      if (!c.f || avoided(c.f.id) || outOf(c.f.id) || no.has(c.f.id) || c.f.id === p.f.id || opts.some(o => o.c.f.id === c.f.id)) continue;
       const mi = microOf(c.f); if (!mi || mi[k] == null) continue;
       const gain = mi[k] * c.q / 100 - v0; if (gain < G[k] * 0.06) continue;
       if (c.q > Math.max(p.q * 2.2, p.q + 150)) continue;
@@ -4959,7 +5045,7 @@ function microSwap(date, k, used, need, known) {
 const MI_SRC_NO = /chocolate|cacau|doce|bolo|biscoito|bolacha|sorvete|acucar|\bmel\b|geleia|refrigerante|pudim|brigadeiro|achocolatado|frit|whey|proteina isolada|suplement|farinha lactea/;
 function microSources(k, n = 4) {
   const g = microGoals()[k] || 1;
-  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !hardHere(f) && !MI_SRC_NO.test(norm(f.n)))
+  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const v = (microOf(f) || {})[k] || 0; return {f, por: v * (f.u || 100) / 100, sc: v / f.k * (GEN_ALL.has(f.n) ? 1.5 : 1)}; })
     .filter(x => x.por >= g * 0.08).sort((a, b) => b.sc - a.sc)
     .map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, '')).filter((x, i, A) => A.indexOf(x) === i).slice(0, n);
@@ -4972,7 +5058,7 @@ function microAdd(date, k, need, known, used) {
   const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []);
   // o que já está no dia (comido ou sugestão aceita) não aparece de novo
   for (const arr of [...Object.values(day.meals || {}), ...Object.values(day.extra || {})]) for (const e of arr) no.add(e.f);
-  const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !hardHere(f, known) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
+  const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f, known) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
       return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
     .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc)
@@ -6606,9 +6692,9 @@ async function commPush(a) {
 /* ---------- toast ---------- */
 let toastTimer;
 function renderIdle() { setTimeout(() => { const a = document.activeElement; if (!a || !a.matches('input, select, textarea')) render(); }, 250); }
-function toast(msg, undo) {
+function toast(msg, undo, lab = 'Desfazer') {
   const t = $('#toast');
-  t.innerHTML = esc(msg) + (undo ? '<button id="undo-btn">Desfazer</button>' : '');
+  t.innerHTML = esc(msg) + (undo ? `<button id="undo-btn">${lab}</button>` : '');
   t.classList.add('show');
   if (undo) $('#undo-btn').onclick = () => { undo(); t.classList.remove('show'); };
   clearTimeout(toastTimer);
@@ -7020,6 +7106,27 @@ document.addEventListener('click', ev => {
       });
       break;
     }
+    case 'food-out': {
+      const f = food(el.dataset.f); if (!f) break;
+      const {meal, item, x} = el.dataset, b = buyOf(f), snap = outSnap();
+      pantrySet(b.k, {s: 'fim'}, {n: b.n, f: f.id});
+      const it = item && findPlanItem(meal, item);
+      editDay(date, d => {
+        if (it) outMark(d, it, b.k, 0, 0);
+        else if (x) d.extra[meal] = d.extra[meal].filter(y => y.id !== x);
+      });
+      render();
+      if (!outSheet(b.k, b.n, snap)) { if (!$('#sheet').hidden) closeSheet(); toast(`${b.n} acabou. Está na lista de compras.`, () => outUndo(snap)); }
+      break;
+    }
+    case 'out-swap': case 'out-skip': {
+      const c = sheetCtx; if (!c || !c.outK) break;
+      const snap = c.outSnap || outSnap(), f = a === 'out-swap' ? food(el.dataset.f) : null;
+      outApply(c.outK, f && f.id); closeSheet(); render();
+      toast(f ? `Trocado por ${f.n.toLowerCase()}` : 'Tirado até você comprar', () => outUndo(snap));
+      break;
+    }
+    case 'out-undo': { const c = sheetCtx; closeSheet(); if (c && c.outSnap) outUndo(c.outSnap); break; }
     case 'skip-item': {
       const id = el.dataset.item;
       editDay(date, d => { (d.adj ||= {})[id] = 0; });

@@ -1223,3 +1223,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 @media (max-width: 359px) { .capa > span { font-size: 46px; } }
 .sheet h2 { font-size: 20px; }
 .sheet h3 { font-size: 16px; font-weight: 650; }
+/* aviso: o texto usa a largura da tela e o botão fica ao lado, sempre alinhado */
+.toast { display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
+.toast button { margin: 0; padding: 0; flex: none; }
