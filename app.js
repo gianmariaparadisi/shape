@@ -1075,6 +1075,11 @@ function homeScene() {
   const fruit = (x, y, k, rot) => !f ? '' : `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k}) translate(-12 -4)">${f.body ? `<path d="${f.body}" fill="var(--p-m2)"/>` : f.balls.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="${f.r}" fill="var(--p-m2)" stroke="var(--p-ceu)" stroke-width=".5"/>`).join('')}${f.stem ? `<path d="${f.stem}" fill="none" stroke="var(--p-m4)" stroke-width="1.4" stroke-linecap="round"/>` : ''}${f.det ? `<path d="${f.det}" fill="none" stroke="var(--p-sol)" stroke-width="1.1" stroke-linecap="round"/>` : ''}</g>`;
   return `<svg class="home-scene" aria-hidden="true" viewBox="0 0 366 172" preserveAspectRatio="xMaxYMax slice">${CENA}${fruit(286, 27, 1.75, 6)}${fruit(330, 36, 2, -6)}</svg>`;
 }
+// paisagem do começo de Dieta (feira), Treino (orla) e Evolução (ladeira); rola junto com a tela
+function areaScene() {
+  const c = cur.area === 'evo' ? CENAS.evo : cur.tab !== 'dia' ? '' : {alim: CENAS.dieta, treino: CENAS.treino}[cur.area];
+  return c ? `<svg aria-hidden="true" viewBox="0 0 366 104" preserveAspectRatio="xMidYMax slice">${c}</svg>` : '';
+}
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
   const pre = TH_PRE.find(([, p, sc, b]) => th.p === p && th.s === sc && th.b === b);
@@ -1340,6 +1345,7 @@ function afterRender() {
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
+  $('#cena').innerHTML = '';
   if (forceInstall() && !isStandalone()) return renderInstall();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
   // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
@@ -1363,6 +1369,7 @@ function render0() {
   $('.top').style.display = A.subs.length || subs.length > 1 ? '' : 'none';
   $('#date-text').textContent = prettyDate(cur.date);
   $('#today-btn').hidden = cur.date === todayISO();
+  $('#cena').innerHTML = areaScene();
   if (cur.area === 'hoje') return renderHome();
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
