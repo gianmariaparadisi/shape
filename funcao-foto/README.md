@@ -1,9 +1,9 @@
 # Função da foto
 
-Recebe uma foto do app, confere o login e pede ao Claude Haiku 5.5 a lista de alimentos. Nunca devolve peso nem calorias. **Ainda não está no ar nem ligada ao app.**
+Recebe uma foto do app, confere o login e pede ao Claude Haiku 5.5 a lista de alimentos. Nunca devolve peso nem calorias. **Ainda não está no ar.** O app já sabe chamar (v141, `fotoAct` no app.js), então publique a função antes do app.
 
 - `functions/ler.js`: o pedido ao Claude. `functions/pedido.js`: login, limites e erros. `functions/index.js`: ligação com o Firebase.
-- Limites: 10 fotos por conta por dia e 200 somando todas as contas (dia de Brasília). Contadores em `fotoUso/{dia}` no Firestore, fora do alcance do app. Uma falha devolve a foto.
+- Limites: 10 fotos por conta por dia e 200 somando todas as contas (dia de Brasília). Contadores em `fotoUso/{dia}` no Firestore, fora do alcance do app. Uma falha devolve a foto. A primeira foto do dia apaga as contagens dos dias anteriores.
 - A foto não é guardada nem vai para o log. A Anthropic apaga os dados da API em até 30 dias, em regra.
 - A chave fica no Secret Manager do projeto `shape-app-60c03`, com o nome `ANTHROPIC_API_KEY`. Nunca neste repositório.
 
@@ -17,7 +17,7 @@ Com o Claude de verdade, no Cloud Shell (a chave não aparece na tela):
 
 ## Publicar
 
-Só depois do ok do Gian, da política de privacidade nova e do consentimento novo (`CONSENT_V` no app.js). Precisa do plano Blaze.
+Só depois do ok do Gian, da política de privacidade nova (o acordo da foto é pedido no app, na primeira vez: `FOTO_V`). Precisa do plano Blaze.
 
     firebase deploy --only functions:foto --project shape-app-60c03
 
