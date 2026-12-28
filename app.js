@@ -1,5 +1,5 @@
 /* Shape Up: diário de dieta e treino — app de uma página, sem dependências.
-   Os dados ficam no próprio aparelho (localStorage). Use Ajustes > Exportar para backup. */
+   Os dados ficam no aparelho (localStorage) e na conta da pessoa (Firebase). Só se usa com conta: ver acctGate. */
 (() => {
 'use strict';
 
@@ -71,6 +71,7 @@ function defaultState() {
 // memórias de cálculo: declaradas antes de qualquer save() (na primeira abertura o app salva logo ao carregar)
 // dentro do aplicativo de iPhone (pasta iphone/): notificações, app Saúde, login nativo e cópia dos dados em arquivo. No site é null
 const NAT = window.ShapeNativo || null;
+let saveN = 0;
 let S, carryMemo = {}, fieldMemo = {}, parMemo = null, miMemo = {}, miDayMemo = {};
 // volta do login do Google: o token vem depois do # no endereço
 const gBack = (() => {
@@ -79,27 +80,28 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 124; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 125; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
 let ageFix = false, wiped = false; // idade: corrigir a data; dados apagados (nada mais é salvo)
-// primeira vez neste aparelho: tela de boas-vindas (começar do zero ou importar um backup)
+// primeira vez neste aparelho: tela de boas-vindas (começar do zero ou entrar na conta)
 const FIRST_RUN = !localStorage.getItem(STORE_KEY);
 try { S = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultState(); } catch { S = defaultState(); }
 S = Object.assign(defaultState(), S);
 S.settings = Object.assign(defaultState().settings, S.settings);
-if (!FIRST_RUN && !S.settings.owner) S.settings.owner = 'eu';
+// dados antigos, de antes das boas-vindas. Sem nenhum dia, a pessoa só saiu para entrar com o Google e ainda não começou
+if (!FIRST_RUN && !S.settings.owner && Object.keys(S.days).length) S.settings.owner = 'eu';
 // Gian 23/12 (cartões 3 e 6): a opção de gases saiu (o que saiu por ela pode voltar, com aviso) e a perda agressiva também
 if (S.settings.fodmap) { delete S.settings.fodmap; S.settings.fodGone = 1; }
 if (S.settings.gen && S.settings.gen.goal === 'r-1.2') S.settings.gen.goal = 'r-0.7';
 
 function save() {
   carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {};
-  if (S.demo || wiped) return; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
+  if (S.demo || wiped) return; saveN++; // treino com dados de mentira: nada vai para o aparelho nem para a nuvem
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('Não consegui salvar no aparelho: ' + e.message); }
-  cloudSoon(); acctSoon(); natSoon();
+  donoDirty(); cloudSoon(); acctSoon(); natSoon();
 }
 
 const BASE = {};
@@ -788,7 +790,7 @@ function introAll() { const x = S.settings.intro; if (!x) return; x.done = 1; in
 let introTimer = 0;
 function introSoon() { clearTimeout(introTimer); if (introOn() && !demo) introTimer = setTimeout(introTick, 650); }
 function introTick() {
-  if (!introOn() || demo || guideI >= 0 || S.settings.wiz != null || !S.settings.owner || ageGate() || !$('#sheet').hidden) return;
+  if (!introOn() || demo || guideI >= 0 || S.settings.wiz != null || !S.settings.owner || ageGate() || acctGate() || !$('#sheet').hidden) return;
   const x = S.settings.intro;
   if (cur.area === 'alim' && x.ok.includes('alim') && !x.vis) { x.vis = 1; introSave(); }
   if (cur.area !== 'hoje' || document.body.classList.contains('welcome')) return;
@@ -950,11 +952,13 @@ function renderWelcome() {
   <button class="btn soft wide" data-action="demo" style="margin-top:8px">Testar com dados de mentira</button>
   <section class="card">
     <button class="btn primary wide" data-action="owner" data-v="eu">Começar</button>
-    <div class="small muted">Você responde algumas perguntas e o seu plano já sai pronto.</div>
+    <div class="small muted">Você ${acct() ? '' : 'cria a sua conta, '}responde algumas perguntas e o seu plano já sai pronto.</div>
   </section>
-  <section class="card"><h2>Já usa o Shape Up?</h2>
+  <section class="card">${acct() ? `<h2>Sua conta</h2>
+    <div class="small muted" style="margin-bottom:10px">Você entrou como <b>${esc(acct().email || acct().name || 'Google')}</b>. Toque em Começar para montar o app.</div>
+    <button class="btn soft wide" data-action="acct-out" style="margin-bottom:0">Sair da conta</button>` : `<h2>Já usa o Shape Up?</h2>
     <div class="small muted" style="margin-bottom:10px">Entre na sua conta e seus dados aparecem aqui.</div>
-    <button class="btn soft wide" data-action="acct-open" style="margin-bottom:0">Entrar na minha conta</button>
+    <button class="btn soft wide" data-action="acct-open" style="margin-bottom:0">Entrar na minha conta</button>`}
   </section>`;
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
@@ -1208,13 +1212,13 @@ function renderInstall() {
          ${point ? `<div class="ipoint ${d.sv >= 26 ? 'r' : 'c'}" aria-hidden="true"><span>${d.sv >= 26 ? 'Comece tocando no ⋯' : 'Comece tocando em Compartilhar'}</span><i></i></div>` : ''}`;
   view.innerHTML = `${head}<div class="inst">${top}</div>
   <button class="btn soft wide" data-action="tour">Ver funcionalidades</button>
-  ${d.ios ? '<div class="small muted ist-note">No iPhone, o que você registrar no navegador não passa para o app instalado.</div>' : ''}
+  ${d.ios ? '<div class="small muted ist-note">Já usa no navegador? Entre com a mesma conta no app instalado e tudo aparece lá.</div>' : ''}
   ${stay}<div style="height:${point ? 90 : 24}px"></div>`;
 }
 
 /* ---------- idade (Gian 23/12): só maiores de 18 ----------
    Quem começa responde a data de nascimento antes de tudo. Quem já usa e não tem a data salva vê só essa pergunta
-   (nada muda no que já registrou). Menor de 18 vê o app fechado, com exportar e apagar os dados. */
+   (nada muda no que já registrou). Menor de 18 vê o app fechado, só com apagar os dados. */
 function renderBorn() {
   document.body.classList.add('welcome');
   const g = S.settings.gen || {}, old = S.settings.wiz == null;
@@ -1229,9 +1233,8 @@ function renderMinor() {
   document.body.classList.add('welcome');
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Shape Up</div><h1>Só para maiores de 18 anos</h1><div class="muted">${MSG_AGE} Por isso, ele fica fechado neste aparelho.</div></div>
   <section class="card"><h2>Seus dados</h2>
-    <div class="small muted" style="margin-bottom:10px">Você pode guardar uma cópia ou apagar tudo o que está aqui${acct() ? ' e na sua conta' : ''}.</div>
-    <button class="btn soft wide" data-action="export">Exportar meus dados</button>
-    <button class="btn soft wide" style="margin-top:8px" data-action="age-del">Apagar meus dados</button>
+    <div class="small muted" style="margin-bottom:10px">Você pode apagar tudo o que está aqui${acct() ? ' e na sua conta' : ''}. Se quiser uma cópia antes, <a href="${HELP_URL}" target="_blank" rel="noopener">escreva para o suporte</a>.</div>
+    <button class="btn soft wide" data-action="age-del">Apagar meus dados</button>
     ${acct() ? '<button class="btn soft wide" style="margin-top:8px" data-action="acct-del">Apagar a conta</button>' : ''}
   </section>
   <button class="linkish small" data-action="age-fix" style="margin:4px 6px">Corrigir a data de nascimento</button>`;
@@ -1241,8 +1244,7 @@ async function wipeAll() {
   const a = acct();
   if (a && !a.out) {
     try {
-      const rem = await acctGet(a), writes = Object.keys(rem).map(k => ({delete: `${FS_DOCS}/users/${a.uid}/parts/${k}`}));
-      if (writes.length) await fsReq(':commit', {method: 'POST', body: {writes}});
+      await acctClear(a);
     } catch (e) { toast('Não consegui apagar da conta: ' + errTxt(e) + '. Tente de novo.'); return; }
   }
   return wipeLocal();
@@ -1275,7 +1277,7 @@ function renderWizard() {
     <button class="btn soft wide" style="margin-top:8px" data-action="wiz-hq" data-v="nao">${a === 'ok' ? '✓ ' : ''}Nenhuma delas</button>
     <div class="small muted" style="margin-top:10px">O app guarda só a resposta, nunca qual situação.</div>${fonteDet('perguntas')}
     <div class="row" style="margin-top:16px"><button class="btn" data-action="wiz-back">Voltar</button></div>`; }
-  else if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica só neste aparelho.</div>
+  else if (k === 'about') body = `<h2>Sobre você</h2><div class="small muted" style="margin-bottom:10px">Serve para calcular o gasto de energia, a água e o plano. Fica guardado na sua conta.</div>
     ${aboutFields(g)}
     <div class="grid2" style="margin-top:4px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
@@ -1311,16 +1313,14 @@ function renderWizard() {
       <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
       <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div>`}${nav()}`;
   }
-  else body = `<h2>Tudo pronto</h2><div class="small muted">${tot.k ? 'Você começa pela próxima refeição.' : 'Você começa pela tela Hoje.'} O resto vai aparecendo conforme você usa, com uma explicação curta de cada parte.</div>
-    ${acct() ? '' : `<div class="acct-safe" style="margin-top:12px"><b>Quer guardar na nuvem?</b> Entre com Google ou e-mail para não perder nada e usar em outros aparelhos. Também dá para fazer depois, em Ajustes.</div>
-    <button class="btn soft wide" data-action="acct-open">Entrar ou criar conta</button>`}${nav('Começar a usar')}`;
+  else body = `<h2>Tudo pronto</h2><div class="small muted">${tot.k ? 'Você começa pela próxima refeição.' : 'Você começa pela tela Hoje.'} O resto vai aparecendo conforme você usa, com uma explicação curta de cada parte.</div>${nav('Começar a usar')}`;
   view.innerHTML = `<div class="home-head"><div class="eyebrow">Passo ${i + 1} de ${steps.length}</div><h1>Vamos configurar</h1><div class="wiz-bar"><span style="width:${(i + 1) / steps.length * 100}%"></span></div></div><section class="card">${body}</section>`;
 }
 // transição entre telas: desliza para o lado da aba (ou do dia) para onde a pessoa foi
 let lastView = null, animKey = null;
 function render() { render0(); afterRender(); if (demo) demoPaint(); }
 function afterRender() {
-  const vk = !S.settings.owner ? 'welcome' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
+  const vk = !S.settings.owner ? 'welcome' : acctGate() ? 'conta' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
   if (lastView && lastView !== vk) {
     const [a0, s0, d0] = lastView.split(':'), [a1, s1, d1] = vk.split(':');
     let dir = 0;
@@ -1340,10 +1340,13 @@ function render0() {
   document.body.classList.toggle('browser', !isStandalone());
   $('#cena').innerHTML = '';
   if (forceInstall() && !isStandalone()) return renderInstall();
+  const ga = acctGate();
+  if (ga === 'consent' && !ageFix) return renderConsent();
+  if (ga === 'first') return renderFirst();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
   // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
   { const ag = ageGate(); if (ag === 'minor' && !ageFix) return renderMinor(); if (ag) return renderBorn(); }
-  if (acct() && !consentOk() && !S.demo) return renderConsent();
+  if (ga === 'login') return renderLogin();
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
@@ -2739,7 +2742,7 @@ function fixMark() {
 function fixSoon(ms = 1600, startup = false) {
   clearTimeout(fixTimer);
   fixTimer = setTimeout(() => {
-    if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner || ageGate()) return;
+    if (!$('#sheet').hidden || S.settings.wiz != null || !S.settings.owner || ageGate() || acctGate()) return;
     const prev = startup ? null : fixPrev; fixPrev = null;
     const fx = planFixes(), sg = fixSig(fx);
     if (!fx.length && S.settings.fodGone) { delete S.settings.fodGone; save(); }
@@ -5314,7 +5317,6 @@ function renderHome() {
   const nPend = pendingFree().length;
   if (mod('diet') && nPend) remind.push(['soft', `${nPend} ${nPend === 1 ? 'refeição livre' : 'refeições livres'} com macros pendentes`]);
   const water = day.water || 0, wGoal = S.settings.water || 3000;
-  if ((acct() || {}).out) remind.push(['warn', 'Entre de novo na sua conta para continuar salvando nela', 'acct-open', '', '', 'Entrar']);
 
   // o que o plano previa até agora = refeições cujo horário já chegou
   const cut0 = startCut(t), day0 = getDay(t);
@@ -5336,7 +5338,6 @@ function renderHome() {
     || S.settings.meals.find(m => !freeOf(day, m.id) && pendingOf(m));
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
-  ${acctAskCard()}
 
   ${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
@@ -5766,9 +5767,6 @@ function renderSettings() {
   else html = `<section class="card"><h2>Sua conta</h2>
     ${acctCard()}
     ${cloud() ? cloudCard() : ''}
-    <h3>Arquivo</h3>
-    <div class="row wrap"><button class="btn soft sm" data-action="export">Exportar dados</button>
-    <label class="btn sm">Importar arquivo<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
   <div class="small doc-links"><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a><a href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>
@@ -5785,38 +5783,9 @@ function parseBrDate(s) {
   return null;
 }
 
-function exportData() {
-  const blob = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'});
-  const name = `shape-backup-${todayISO()}.json`;
-  if (NAT) { NAT.compartilhar(name, JSON.stringify(S, null, 1)).catch(e => toast('Não deu: ' + errTxt(e))); return; }
-  const file = new File([blob], name, {type: 'application/json'});
-  if (navigator.canShare && navigator.canShare({files: [file]})) {
-    navigator.share({files: [file], title: 'Backup do Shape Up'}).catch(() => {});
-    return;
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-function pasteSheet() {
-  openSheet(`<h2>Colar dados</h2><div class="small muted" style="margin-bottom:8px">No app antigo, toque em <b>Copiar meus dados</b>. Depois segure aqui dentro e escolha <b>Colar</b>.</div>
-    <textarea class="input" id="paste-txt" rows="5" placeholder="Cole aqui"></textarea>
-    <button class="btn primary wide" data-action="paste-go" style="margin-top:10px">Importar</button>`);
-}
-// aparelho quase sem registro (acabou de começar): no primeiro import, plano e configurações do backup valem
+// aparelho quase sem registro (acabou de começar): ao entrar, plano e configurações da conta valem
 const isFresh = () => Object.values(S.days).filter(d => dayHasFood(d) || d.gym || (d.cardio || []).length).length < 3;
-function importData(text) {
-  let inc;
-  try { inc = JSON.parse(text); } catch { toast('Arquivo inválido'); return; }
-  if (!inc || !inc.days) { toast('Isso não parece um backup do app'); return; }
-  const n = mergeData(inc, isFresh());
-  save();
-  toast(`Importado: ${n} dias atualizados`);
-  render();
-}
-// junta um backup com o que está no aparelho: vale o mais recente de cada dia, alimento, plano e configuração
+// junta uma cópia (da conta ou da nuvem antiga) com o que está no aparelho: vale o mais recente de cada dia, alimento, plano e configuração
 function mergeData(inc, preferIncoming) {
   if (preferIncoming) { S.plan.u = 0; S.settings.u = 0; }
   let n = 0;
@@ -5978,17 +5947,29 @@ async function cloudConnect() {
   }
 }
 
-/* ---------- conta (Firebase): entrar com Google, com e-mail e senha, ou seguir sem login ----------
+/* ---------- conta (Firebase): entrar com Google ou com e-mail e senha ----------
+   Gian 28/12: todo mundo entra; sem conta o app não abre (acctGate).
    Sem SDK: login pela API REST do Firebase Auth e dados no Firestore (REST). Cada pessoa só lê e grava
    users/<uid>/parts/<parte> (regra no console do Firebase). Partes: 'base' (tudo menos os dias) e 'd-AAAA-MM'
-   (os dias de um mês). Junta por dia como o backup: vale o mais novo. O login fica só neste aparelho, fora do backup.
-   Quem já usava sem conta não perde nada: ao entrar, o que está no aparelho sobe para a conta. */
+   (os dias de um mês). Junta por dia: vale o mais novo. O login fica só neste aparelho, fora do backup.
+   Quem já usava sem conta não perde nada: ao entrar, o que está no aparelho sobe para a conta.
+   'shape-dono' diz de que conta são os dados do aparelho e se falta subir algo: outra pessoa que entra aqui não os leva. */
 const FB = {key: 'AIzaSyDdpP1GSOsFTFbnJ-mKTtVCpWaN5VnSemM', project: 'shape-app-60c03', google: '842161832326-kvd1h8o5503g0bpf1532iche1sp45djf.apps.googleusercontent.com',
   // login do Google dentro do aplicativo de iPhone: cliente OAuth do tipo iOS, do mesmo projeto. Vazio = o botão não aparece lá
   googleIos: ''};
 const FB_REDIR = location.hostname === 'gianmariaparadisi.github.io' ? 'https://gianmariaparadisi.github.io/shape/' : location.origin + location.pathname;
 function acct() { try { return JSON.parse(localStorage.getItem('shape-conta')) || null; } catch { return null; } }
 function setAcct(a) { a ? localStorage.setItem('shape-conta', JSON.stringify(a)) : localStorage.removeItem('shape-conta'); }
+// o que falta para usar o app: 'consent' (concordar), 'first' (a primeira ida para a conta não terminou) ou 'login'
+function acctGate() {
+  if (S.demo) return '';
+  const a = acct(); if (!a || a.out) return 'login';
+  return !consentOk() ? 'consent' : a.first && !a.later ? 'first' : '';
+}
+const DONO_KEY = 'shape-dono';
+function dono() { try { return JSON.parse(localStorage.getItem(DONO_KEY)) || null; } catch { return null; } }
+function setDono(d) { d ? localStorage.setItem(DONO_KEY, JSON.stringify(d)) : localStorage.removeItem(DONO_KEY); }
+function donoDirty() { const d = dono(); if (d && !d.dirty) { d.dirty = 1; setDono(d); } }
 const FB_ERR = {EMAIL_EXISTS: 'esse e-mail já tem conta. Toque em Entrar', EMAIL_NOT_FOUND: 'e-mail ou senha errados', INVALID_PASSWORD: 'e-mail ou senha errados',
   INVALID_LOGIN_CREDENTIALS: 'e-mail ou senha errados', INVALID_EMAIL: 'e-mail inválido', MISSING_PASSWORD: 'escreva a senha', WEAK_PASSWORD: 'senha com 6 caracteres ou mais',
   TOO_MANY_ATTEMPTS_TRY_LATER: 'muitas tentativas. Espere alguns minutos', USER_DISABLED: 'essa conta foi desativada', TOKEN_EXPIRED: 'entre de novo na sua conta',
@@ -6006,6 +5987,24 @@ function acctIn(j, how) {
   if (j.needConfirmation || !j.idToken) throw new Error('esse e-mail já tem conta no Shape Up. Entre do jeito que você entrou da primeira vez');
   const a = {uid: j.localId, email: j.email || '', name: j.displayName || j.fullName || '', how, id: j.idToken, rt: j.refreshToken, exp: Date.now() + ((+j.expiresIn || 3600) - 120) * 1000};
   setAcct(a); return a;
+}
+// entrou: se os dados daqui são de outra conta, saem do aparelho antes (estão guardados na conta deles)
+let pendIn = null;
+async function acctEnter(j, how) {
+  const d = dono();
+  if (j.idToken && !j.needConfirmation && d && d.uid !== j.localId) {
+    if (d.dirty) { pendIn = {j, how}; switchSheet(d, j); const e = new Error('outra conta'); e.cancelou = true; throw e; }
+    return acctSwitch(j, how);
+  }
+  const a = acctIn(j, how); a.first = 1; setAcct(a);
+  await acctFirst();
+}
+function acctSwitch(j, how) { const a = acctIn(j, how); a.first = 1; return wipeLocal(a); }
+function switchSheet(d, j) {
+  openSheet(`<h2>Este aparelho tem dados de outra conta</h2>
+    <div style="margin-bottom:12px">As últimas mudanças de <b>${esc(d.label || 'outra conta')}</b> ainda não foram salvas na conta dela. Entre com ela para não perder.</div>
+    <button class="btn primary wide" data-action="close-sheet">Entrar com ${esc(d.label || 'a outra conta')}</button>
+    <button class="btn soft wide" style="margin-top:8px" data-action="acct-switch">Apagar essas mudanças e entrar com ${esc(j.email || 'esta conta')}</button>`);
 }
 // o passe do login vale 1 h: renova sozinho com o refresh token
 async function fbToken(force) {
@@ -6036,6 +6035,16 @@ async function acctGet(a) {
   } while (pg);
   return out;
 }
+// apaga da conta os registros e as cópias
+async function acctClear(a) {
+  const del = Object.keys(await acctGet(a)).map(k => `parts/${k}`); let pg = '';
+  do {
+    const j = await fsReq(`/users/${a.uid}/copias?pageSize=300&mask.fieldPaths=u${pg ? '&pageToken=' + encodeURIComponent(pg) : ''}`);
+    for (const d of j.documents || []) del.push('copias/' + d.name.split('/').pop());
+    pg = j.nextPageToken || '';
+  } while (pg);
+  for (let i = 0; i < del.length; i += 400) await fsReq(':commit', {method: 'POST', body: {writes: del.slice(i, i + 400).map(k => ({delete: `${FS_DOCS}/users/${a.uid}/${k}`}))}});
+}
 // divide os dados do aparelho: base (tudo menos os dias) e um pedaço por mês
 function acctParts() {
   const {days, ...rest} = S, parts = {base: JSON.stringify(rest)}, by = {};
@@ -6051,44 +6060,75 @@ function acctSync(opt = {}) {
   const a = acct(); if (!a || a.out) return Promise.resolve(null);
   if (acctBusy) return acctBusy.then(() => opt.again ? null : acctSync({...opt, again: true}));
   clearTimeout(acctTimer); acctTimer = null;
+  const prefer = opt.prefer || (a.first && isFresh());
   acctBusy = (async () => {
+    let n = 0; const mine = () => setDono({uid: a.uid, label: a.email || a.name || '', dirty: saveN === n ? 0 : 1});
     for (let tries = 0; tries < 3; tries++) {
       const rem = await acctGet(a);
       let inc = null; const days = {};
       if (rem.base) { try { inc = JSON.parse(rem.base.json); } catch {} }
       for (const [k, p] of Object.entries(rem)) if (k.startsWith('d-')) { try { Object.assign(days, JSON.parse(p.json)); } catch {} }
       const had = !!inc || Object.keys(days).length > 0, before = JSON.stringify(S);
-      if (had) mergeData({...(inc || {}), days}, !!opt.prefer);
+      // conta com dados e aparelho com outros, de quem usava sem conta: guarda na conta uma cópia do aparelho antes de juntar
+      if (tries === 0 && had && a.first && !dono() && S.settings.owner && S.settings.wiz == null) {
+        const t = Date.now();
+        await fsReq(':commit', {method: 'POST', body: {writes: Object.entries(acctParts()).map(([k, json]) => ({update: {name: `${FS_DOCS}/users/${a.uid}/copias/${t}-${k}`, fields: {json: {stringValue: json}, u: {integerValue: String(t)}}}}))}});
+      }
+      if (had) mergeData({...(inc || {}), days}, !!prefer);
       const changed = JSON.stringify(S) !== before;
       if (changed) { save(); clearTimeout(acctTimer); acctTimer = null; if (!document.getElementById('guide')) render(); }
       // aparelho ainda na tela de boas-vindas: só traz da conta, não grava nada
       if (!S.settings.owner) return {changed, had, pushed: 0};
       if (tries === 0) await commPush(a).catch(() => {});
-      const loc = acctParts(), writes = [];
+      n = saveN; const loc = acctParts(), writes = [];
       if (loc.base.length > 1000000) throw new Error('dados grandes demais para a conta');
       for (const [k, json] of Object.entries(loc)) {
         if (rem[k] && rem[k].json === json) continue;
         writes.push({update: {name: `${FS_DOCS}/users/${a.uid}/parts/${k}`, fields: {json: {stringValue: json}, u: {integerValue: String(Date.now())}}},
           currentDocument: rem[k] ? {updateTime: rem[k].t} : {exists: false}});
       }
-      if (!writes.length) return {changed, had, pushed: 0};
+      if (!writes.length) { mine(); return {changed, had, pushed: 0}; }
       try { await fsReq(':commit', {method: 'POST', body: {writes}}); }
       catch (e) { if (['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED'].includes(e.fs) || e.status === 409) continue; throw e; }
-      return {changed, had, pushed: writes.length};
+      mine(); return {changed, had, pushed: writes.length};
     }
     throw new Error('outro aparelho está salvando, tente de novo');
-  })().then(res => { const b = acct(); if (b) { b.last = Date.now(); b.err = ''; setAcct(b); } return res; },
+  })().then(res => { const b = acct(); if (b) { const f = b.first; delete b.first; delete b.later; b.last = Date.now(); b.err = ''; setAcct(b); if (f) render(); } return res; },
     e => { const b = acct(); if (b) { b.err = errTxt(e); setAcct(b); } throw e; })
     .finally(() => { acctBusy = null; });
   return acctBusy;
 }
 // depois de mexer em algo, grava em alguns segundos (junta várias mudanças numa gravação só)
 function acctSoon() { const a = acct(); if (!a || a.out || !consentOk()) return; clearTimeout(acctTimer); acctTimer = setTimeout(() => { acctTimer = null; acctSync().catch(() => {}); }, 6000); }
-// logo depois de entrar: aparelho quase vazio recebe plano e configurações da conta; o resto junta por dia
+// logo depois de entrar: aparelho quase vazio recebe plano e configurações da conta; o resto junta por dia.
+// O app só abre quando isso termina (tela renderFirst), para nada novo passar por cima do que está na conta.
+let firstErr = '';
 async function acctFirst() {
-  const res = await acctSync({prefer: isFresh()});
-  closeSheet(); render();
-  toast(res && res.changed ? 'Pronto: trouxe os seus dados da conta' : !S.settings.owner ? 'Conta nova: toque em Começar para montar o app' : 'Pronto: seus dados estão guardados na sua conta');
+  firstErr = ''; closeSheet(true); render(); scrollTo(0, 0);
+  if (!consentOk()) return;
+  let res;
+  try { res = await acctSync(); } catch (e) { firstErr = errTxt(e); render(); return; }
+  render();
+  if (acct() && !acct().out) toast(res && res.changed ? 'Pronto: trouxe os seus dados da conta' : !S.settings.owner ? 'Conta nova: toque em Começar para montar o app' : 'Pronto: seus dados estão guardados na sua conta');
+}
+function renderFirst() {
+  document.body.classList.add('welcome');
+  const a = acct() || {}, loc = hasLocalData();
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Sua conta</div><h1>${firstErr ? 'Ainda não deu' : loc ? 'Salvando seus dados' : 'Buscando seus dados'}</h1><div class="muted">${esc(a.email || a.name || '')}</div></div>
+  <section class="card">${firstErr ? `<div style="margin-bottom:12px">Não consegui falar com a sua conta: ${esc(firstErr)}.${loc ? ' Seus dados continuam neste aparelho.' : ''}</div>
+    <button class="btn primary wide" data-action="first-retry">Tentar de novo</button>
+    ${loc ? '<button class="btn soft wide" style="margin-top:8px" data-action="first-later">Usar agora e salvar depois</button>' : ''}
+    <button class="linkish small" style="margin-top:10px" data-action="acct-out">Sair da conta</button>`
+    : `<div>${loc ? 'O que está neste aparelho está indo para a sua conta. Nada é apagado.' : 'Só um instante.'}</div>`}</section>`;
+}
+// sair: salva o que falta antes. Os dados ficam no aparelho, fechados até alguém entrar
+async function acctLeave() {
+  toast('Saindo…');
+  try { await acctSync(); } catch { /* sem internet: fica marcado que falta subir */ }
+  const d = dono(), ok = d && !d.dirty, loc = hasLocalData();
+  clearTimeout(acctTimer); acctTimer = null;
+  setAcct(null); firstErr = ''; cur.area = 'hoje'; closeSheet(true); render(); scrollTo(0, 0); if (NAT) natRemind().catch(() => {});
+  toast(ok || !loc ? 'Saiu da conta. Seus dados estão guardados nela.' : 'Saiu da conta. As últimas mudanças estão neste aparelho e sobem quando você entrar de novo.');
 }
 // Google: vai para a tela de login do Google e volta para cá com o id_token no endereço (#id_token=…)
 function googleLogin() {
@@ -6104,10 +6144,10 @@ async function googleBack(g) {
   if (!g.tok || (st && g.st !== st)) { toast('O login do Google não conferiu. Tente de novo.'); return; }
   toast('Entrando…');
   try {
-    acctIn(await fbAuth('signInWithIdp', {postBody: 'id_token=' + encodeURIComponent(g.tok) + '&providerId=google.com', requestUri: FB_REDIR, returnIdpCredential: true}), 'google');
-    if (localStorage.getItem('shape-conta-del')) { localStorage.removeItem('shape-conta-del'); render(); acctDelSheet(); return; }
-    await acctFirst();
-  } catch (e) { render(); toast('Não deu para entrar: ' + errTxt(e)); }
+    const j = await fbAuth('signInWithIdp', {postBody: 'id_token=' + encodeURIComponent(g.tok) + '&providerId=google.com', requestUri: FB_REDIR, returnIdpCredential: true});
+    if (localStorage.getItem('shape-conta-del')) { localStorage.removeItem('shape-conta-del'); if (acct() && acct().uid !== j.localId) throw new Error('essa é outra conta. Use a mesma com que você entrou'); acctIn(j, 'google'); render(); acctDelSheet(); return; }
+    await acctEnter(j, 'google');
+  } catch (e) { if (e && e.cancelou) return; render(); toast('Não deu para entrar: ' + errTxt(e)); }
 }
 // ---------- apagar a conta (a Apple exige dentro do app; vale também no site) ----------
 // O Firebase só apaga com login recente (5 min). A hora do login está no próprio passe (auth_time).
@@ -6144,26 +6184,42 @@ async function acctDelete() {
     }
     busy(true);
     clearTimeout(acctTimer); acctTimer = null; if (acctBusy) await acctBusy.catch(() => {});
-    const parts = Object.keys(await acctGet(a));
-    if (parts.length) await fsReq(':commit', {method: 'POST', body: {writes: parts.map(k => ({delete: `${FS_DOCS}/users/${a.uid}/parts/${k}`}))}});
+    await acctClear(a);
     const idToken = await fbToken();
     if (a.how === 'apple' && code) await fbPost(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${FB.key}`, {providerId: 'apple.com', tokenType: 'CODE', token: code, idToken}).catch(() => {});
     await fbAuth('delete', {idToken});
-    setAcct(null);
+    setAcct(null); setDono(null);
     delete S.settings.consent; S.settings.u = now(); save(); // apagar a conta retira o consentimento: entrar de novo pede outra vez
     if (local) return wipeLocal();
-    closeSheet(true); render(); toast('Conta apagada. Os dados deste aparelho continuam aqui.');
+    cur.area = 'hoje'; closeSheet(true); render(); toast('Conta apagada. Os dados deste aparelho continuam aqui e vão para a próxima conta em que você entrar.');
   } catch (e) { busy(false); if (!(e && e.cancelou)) toast('Não deu: ' + errTxt(e)); }
 }
 function wipeSheet() {
+  const a = acct();
   openSheet(`<h2>Apagar os dados deste aparelho</h2>
-    <div style="margin-bottom:12px">Some daqui tudo o que você registrou e montou. Não dá para desfazer.${acct() ? ' O que está na sua conta continua lá.' : ' Você está sem conta: exporte antes se quiser guardar uma cópia.'}</div>
+    <div style="margin-bottom:12px">Some daqui tudo o que você registrou e montou${a ? ', e você sai da conta. O que está na sua conta continua lá' : ''}. Não dá para desfazer.${!a && !dono() ? ' Estes dados não estão em nenhuma conta.' : ''}</div>
     <div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="wipe-go">Apagar</button></div>`);
 }
-async function wipeLocal() {
+// antes de apagar, salva na conta o que falta; se não der, avisa e só apaga se a pessoa confirmar
+async function wipeGo(force) {
+  if (!force && (acct() || (dono() || {}).dirty)) {
+    if (acct()) toast('Salvando na conta…');
+    try { await acctSync(); } catch { /* confere abaixo */ }
+    if ((dono() || {dirty: 1}).dirty) {
+      openSheet(`<h2>Falta salvar na conta</h2><div style="margin-bottom:12px">Não consegui salvar as últimas mudanças na sua conta. Se apagar agora, elas se perdem.</div>
+        <button class="btn primary wide" data-action="close-sheet">Não apagar</button>
+        <button class="btn soft wide" style="margin-top:8px" data-action="wipe-force">Apagar mesmo assim</button>`);
+      return;
+    }
+  }
+  return wipeLocal();
+}
+// keep: conta que fica (troca de conta neste aparelho)
+async function wipeLocal(keep) {
   clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
   wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
-  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
+  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
+  if (keep) setAcct(keep);
   if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
 }
@@ -6201,7 +6257,7 @@ function natReminders(at = new Date()) {
   }
   return out.slice(0, 60); // o iPhone guarda no máximo 64
 }
-async function natRemind() { await NAT.lembretes(natCfg().lemb && !ageGate() ? natReminders() : []); }
+async function natRemind() { await NAT.lembretes(natCfg().lemb && !ageGate() && !acctGate() ? natReminders() : []); }
 
 // o que vai para o app Saúde num dia: {id: [tipo, valor, minuto do dia]}. A fonte 'saude' veio de lá e não volta
 function natDayOut(date) {
@@ -6269,7 +6325,7 @@ async function natPull() {
 }
 function natHealth() {
   if (natBusy) return natBusy;
-  const c = natCfg(); if (!NAT || S.demo || ageGate() || (acct() && !consentOk()) || !(c.le || c.esc)) return Promise.resolve();
+  const c = natCfg(); if (!NAT || S.demo || ageGate() || acctGate() || !(c.le || c.esc)) return Promise.resolve();
   natBusy = (async () => { if (c.le) await natPull(); if (natCfg().esc) await natSend(); })().finally(() => { natBusy = null; });
   return natBusy;
 }
@@ -6294,7 +6350,7 @@ async function natLogin(how) {
     const r = await NAT.entrar(how, how === 'google' ? FB.googleIos : '');
     toast('Entrando…');
     const j = await natIdp(how, r); if (r.nome && !j.displayName) j.displayName = r.nome;
-    acctIn(j, how); await acctFirst();
+    await acctEnter(j, how);
   } catch (e) { if (!(e && e.cancelou)) toast('Não deu para entrar: ' + errTxt(e)); }
 }
 const A_LOGO = '<span aria-hidden="true">\uF8FF</span>'; // a maçã da fonte do sistema: só existe em aparelho da Apple
@@ -6304,15 +6360,13 @@ async function acctEmail(mode) {
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Escreva o seu e-mail');
   if (pass.length < 6) return toast('Senha com 6 caracteres ou mais');
   const btn = $(`[data-action=acct-email][data-v=${mode}]`), lab = btn ? btn.textContent : '';
-  document.querySelectorAll('#sheet button').forEach(b => { b.disabled = true; });
+  document.querySelectorAll('.login button').forEach(b => { b.disabled = true; });
   if (btn) btn.textContent = mode === 'new' ? 'Criando…' : 'Entrando…';
   try {
-    acctIn(await fbAuth(mode === 'new' ? 'signUp' : 'signInWithPassword', {email, password: pass}), 'email');
-    if (btn) btn.textContent = 'Salvando seus dados…';
-    await acctFirst();
+    await acctEnter(await fbAuth(mode === 'new' ? 'signUp' : 'signInWithPassword', {email, password: pass}), 'email');
   } catch (e) {
-    document.querySelectorAll('#sheet button').forEach(b => { b.disabled = false; }); if (btn) btn.textContent = lab;
-    toast('Não deu: ' + errTxt(e));
+    document.querySelectorAll('.login button').forEach(b => { b.disabled = false; }); if (btn) btn.textContent = lab;
+    if (!(e && e.cancelou)) toast('Não deu: ' + errTxt(e));
   }
 }
 async function acctReset() {
@@ -6324,17 +6378,17 @@ async function acctReset() {
 const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 /* ---------- consentimento para dados de saúde (texto da aba "Textos para o app") ----------
    Pedido antes de entrar ou criar conta, e uma vez para quem já tem conta. Sem ele nada vai para a conta (acctSync
-   para) e o app segue só neste aparelho. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
+   para) e o app não abre. Guarda {at, v, app}. Mudou o uso dos dados de saúde: suba CONSENT_V e o app
    pede de novo. Retirar = apagar a conta (Ajustes › Dados), como diz a política. */
 const PRIV_URL = 'https://appshapeup.com/privacidade', HELP_URL = 'https://appshapeup.com/suporte'; // página no ar desde 24/12; abrem fora do app
 const NATIVE = !!window.ShapeNativo; // dentro do aplicativo de iPhone
-const CONSENT_NO = 'Sem esse acordo, você pode usar o Shape Up sem conta, com os dados só neste aparelho.';
+const CONSENT_NO = 'Sem esse acordo não dá para usar o Shape Up, porque ele guarda esses dados na sua conta.';
 function consentHtml() {
   return `<div class="consent">
     <p>Para montar e guardar o seu plano, o Shape Up usa dados de saúde: peso, altura, medidas, alergias, restrições e o que você come.</p>
     ${NATIVE ? '<p>Se você ligar em Ajustes › Acompanhar, o app lê do app Saúde o peso, o % de gordura e os treinos, e grava lá as refeições, a água, o peso e o % de gordura.</p>' : ''}
-    <p>Com conta, eles ficam no Firebase, serviço do Google, em São Paulo. O e-mail e os dados de login são tratados nos Estados Unidos. O responsável pelo app consegue acessar os dados e só faz isso para dar suporte ou corrigir erro.</p>
-    <p>Você pode baixar ou apagar tudo quando quiser, em Ajustes › Dados.</p>
+    <p>Eles ficam na sua conta, no Firebase, serviço do Google, em São Paulo. O e-mail e os dados de login são tratados nos Estados Unidos. O responsável pelo app consegue acessar os dados e só faz isso para dar suporte ou corrigir erro.</p>
+    <p>Você pode apagar tudo quando quiser, em Ajustes › Dados, e pedir uma cópia pelo <a href="${HELP_URL}" target="_blank" rel="noopener">suporte</a>.</p>
     ${PRIV_URL ? `<p><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a></p>` : ''}
     <label class="consent-ck"><input type="checkbox" id="cs-ok"><span>Concordo com o uso dos meus dados de saúde para essas finalidades.</span></label>
   </div>`;
@@ -6361,42 +6415,51 @@ function renderConsent() {
   </section>`;
 }
 function consentNoSheet() {
-  openSheet(`<h2>Usar sem conta</h2>
+  openSheet(`<h2>Não concordo</h2>
     <div style="margin-bottom:10px">${CONSENT_NO}</div>
     <div class="small muted" style="margin-bottom:14px">O que já está na conta fica lá até você apagar a conta.</div>
-    <button class="btn primary wide" data-action="consent-out">Usar sem conta</button>
+    <button class="btn primary wide" data-action="acct-out">Sair da conta</button>
     <button class="btn soft wide" style="margin-top:8px" data-action="acct-del">Apagar a conta</button>
     <button class="btn wide" style="margin-top:8px" data-action="close-sheet">Voltar</button>`);
 }
-const consentLine = () => { const c = S.settings.consent; return c && c.at ? `<div class="small muted" style="margin-top:8px">Você concordou com o uso dos dados de saúde em ${shortDateFull(c.at.slice(0, 10))}. Para retirar, apague a conta e siga sem ela.</div>` : ''; };
+const consentLine = () => { const c = S.settings.consent; return c && c.at ? `<div class="small muted" style="margin-top:8px">Você concordou com o uso dos dados de saúde em ${shortDateFull(c.at.slice(0, 10))}. Para retirar, apague a conta.</div>` : ''; };
 const hasLocalData = () => !!S.settings.owner && Object.keys(S.days).length > 0;
-function acctSheet() {
-  openSheet(`<h2>Entrar</h2>
-    <div class="acct-safe">${hasLocalData() ? '<b>Seus dados continuam salvos neste aparelho.</b> Ao entrar, eles vão para a sua conta e ficam guardados lá. Nada é apagado.' : 'Entre para guardar seus dados na nuvem e usar o app em outros aparelhos. Se já usa em outro aparelho, seus dados aparecem aqui.'}</div>
+function loginHtml(nova) {
+  const b = (v, t, main) => `<button class="btn ${main ? 'primary' : 'soft'}" data-action="acct-email" data-v="${v}">${t}</button>`;
+  return `<div class="login">
     ${consentOk() ? '' : consentHtml()}
     ${NAT ? `<button class="btn wide g-btn a-btn" data-action="acct-apple">${A_LOGO}Continuar com a Apple</button>` : ''}
     ${NAT && !FB.googleIos ? '' : `<button class="btn wide g-btn" data-action="acct-google">${G_LOGO}Continuar com o Google</button>`}
     <div class="or"><span>ou com e-mail</span></div>
     <div class="field"><label for="ac-email">E-mail</label><input class="input" id="ac-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
     <div class="field" style="margin-top:8px"><label for="ac-pass">Senha</label><input class="input" id="ac-pass" type="password" autocomplete="current-password" enterkeyhint="go"></div>
-    <div class="grid2" style="margin-top:12px"><button class="btn primary" data-action="acct-email" data-v="in">Entrar</button><button class="btn soft" data-action="acct-email" data-v="new">Criar conta</button></div>
-    <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button>
-    <button class="btn wide" data-action="acct-skip" style="margin:14px 0 4px">Continuar sem login</button>
-    <div class="small muted">${consentOk() ? 'Sem login os dados ficam só neste aparelho.' : CONSENT_NO} Dá para entrar depois em Ajustes › Dados.</div>`);
+    <div class="grid2" style="margin-top:12px">${nova ? b('new', 'Criar conta', 1) + b('in', 'Já tenho conta') : b('in', 'Entrar', 1) + b('new', 'Criar conta')}</div>
+    <button class="linkish small" data-action="acct-reset" style="margin-top:6px">Esqueci a senha</button></div>`;
+}
+// das boas-vindas: quem já usa em outro aparelho
+function acctSheet() {
+  openSheet(`<h2>Entrar</h2><div class="acct-safe">Se já usa em outro aparelho, seus dados aparecem aqui.</div>${loginHtml()}`);
+}
+// sem conta o app não abre (Gian 28/12). Com dados no aparelho, eles sobem ao entrar
+function renderLogin() {
+  document.body.classList.add('welcome');
+  // já está na tela: não redesenha, para não apagar o e-mail que a pessoa está escrevendo
+  if (view.querySelector('.login') && !!view.querySelector('.consent') === !consentOk()) return;
+  const d = dono(), loc = hasLocalData(), out = acct();
+  const msg = d || out ? `Entre de novo${(d && d.label) || (out && out.email) ? ' como <b>' + esc((d && d.label) || out.email) + '</b>' : ''} para continuar. Seus dados continuam guardados.`
+    : loc ? '<b>Seus dados estão salvos neste aparelho.</b> Entre ou crie uma conta para continuar: eles vão para a sua conta e nada se perde.'
+    : 'Seu plano e seus registros ficam guardados na conta, mesmo se você trocar de celular.';
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Shape Up</div><h1>${d || out || loc ? 'Entre na sua conta' : 'Crie a sua conta'}</h1></div>
+  <section class="card"><div class="acct-safe">${msg}</div>${loginHtml(!(d || out || loc))}</section>
+  <div class="small doc-links"><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a><a href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>
+  ${loc || d ? '<button class="linkish small" data-action="wipe" style="margin:0 6px 24px">Apagar os dados deste aparelho</button>' : ''}`;
 }
 function acctCard() {
-  const a = acct();
-  return `${a ? `<div class="small">${a.out ? '<b>Entre de novo</b> para continuar salvando na conta. Os dados seguem neste aparelho.' : `Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}`}</div>
-    ${a.err && !a.out ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px">${a.out ? '<button class="btn primary sm" data-action="acct-open">Entrar de novo</button>' : ''}<button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}`
-  : `<div class="small muted">Entre para guardar tudo na nuvem e usar em outros aparelhos. O que está neste aparelho vai junto.</div>
-    <button class="btn primary sm" data-action="acct-open" style="margin-top:8px">Entrar ou criar conta</button>`}`;
+  const a = acct() || {};
+  return `<div class="small">Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
+    ${a.err ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}. Tento de novo sozinho.</div>` : ''}
+    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}`;
 }
-// quem já usa sem conta: um aviso em Hoje (some por 30 dias em "Agora não")
-const acctAsk = () => !acct() && S.settings.wiz == null && hasLocalData() && Date.now() - (+localStorage.getItem('shape-conta-ask') || 0) > 30 * 864e5;
-const acctAskCard = () => S.demo || introOn() || !acctAsk() ? '' : `<section class="card acct-ask"><h2>Guarde seus dados na sua conta</h2>
-  <div class="small">Está tudo salvo neste aparelho e continua aqui. Ao entrar, seus dados vão para a sua conta e ficam guardados, mesmo se trocar de celular.</div>
-  <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="acct-open">Entrar</button><button class="btn sm" data-action="acct-later">Agora não</button></div></section>`;
 
 /* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
    Firestore alimentos/<id>: {n, p, c, g, k, u, un, by (uid de quem criou), at (hora do servidor), del}. Qualquer
@@ -6582,11 +6645,6 @@ document.addEventListener('click', ev => {
     case 'theme-pre': S.settings.theme = {...themeOf(), p: el.dataset.p, s: el.dataset.s, b: el.dataset.b}; S.settings.u = now(); save(); applyTheme(); render(); toast('Tema aplicado'); break;
     case 'browser-ok': localStorage.setItem('diario-browser-ok', '1'); if (forceInstall()) history.replaceState(null, '', location.pathname); render(); break;
     case 'install-now': if (installEvt) { installEvt.prompt(); installEvt.userChoice.then(c => { if (c.outcome === 'accepted') installDone = true; }).finally(() => { installEvt = null; render(); }); } break;
-    case 'paste-import':
-      if (navigator.clipboard?.readText) navigator.clipboard.readText().then(t => /^\s*\{/.test(t || '') ? importData(t) : pasteSheet(), pasteSheet);
-      else pasteSheet();
-      break;
-    case 'paste-go': { const t = $('#paste-txt').value; if (!/^\s*\{/.test(t)) { toast('Cole o texto copiado do app antigo'); break; } closeSheet(true); importData(t); break; }
     case 'tour': tourSheet(); break;
     case 'demo': demoStart(); break;
     case 'demo-next': demoNext(); break;
@@ -6610,18 +6668,19 @@ document.addEventListener('click', ev => {
     case 'acct-google': if (consentTake()) googleLogin(); break;
     case 'acct-apple': if (consentTake()) natLogin('apple'); break;
     case 'acct-email': if (consentTake()) acctEmail(el.dataset.v); break;
-    case 'consent-ok': if (consentTake()) { render(); acctSync().catch(() => {}); toast('Pronto. Seus dados seguem salvos na conta.'); } break;
+    case 'consent-ok': if (consentTake()) { if (acct().first) acctFirst(); else { render(); acctSync().catch(() => {}); toast('Pronto. Seus dados seguem salvos na conta.'); } } break;
     case 'consent-no': consentNoSheet(); break;
-    case 'consent-out': setAcct(null); closeSheet(); render(); toast('Saiu da conta. Os dados continuam neste aparelho.'); break;
     case 'acct-del': acctDelSheet(); break;
     case 'acct-del-go': acctDelete(); break;
     case 'wipe': wipeSheet(); break;
-    case 'wipe-go': wipeLocal(); break;
+    case 'wipe-go': wipeGo(); break;
+    case 'wipe-force': wipeGo(true); break;
     case 'acct-reset': acctReset(); break;
-    case 'acct-skip': localStorage.setItem('shape-conta-ask', Date.now()); closeSheet(); render(); break;
-    case 'acct-later': localStorage.setItem('shape-conta-ask', Date.now()); render(); toast('Tudo bem. Dá para entrar depois em Ajustes › Dados.'); break;
+    case 'first-retry': acctFirst(); break;
+    case 'first-later': { const a = acct(); if (a) { a.later = 1; setAcct(a); } render(); break; }
+    case 'acct-switch': if (pendIn) acctSwitch(pendIn.j, pendIn.how); break;
     case 'acct-sync': acctSync().then(res => { toast(res && res.changed ? 'Atualizado com a conta' : 'Tudo salvo na conta'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
-    case 'acct-out': setAcct(null); render(); toast('Saiu da conta. Os dados continuam neste aparelho e na conta.'); break;
+    case 'acct-out': acctLeave(); break;
     case 'cloud-sync': cloudSync().then(res => { toast(res && res.changed ? 'Atualizado com a nuvem' : 'Tudo salvo na nuvem'); render(); }, e => { toast('Não deu: ' + errTxt(e)); render(); }); break;
     case 'cloud-off': setCloud(null); render(); toast('Desconectado. Os dados continuam no aparelho e na nuvem.'); break;
     case 'tour-next': { const tr = $('#tour'); if (!tr) break; const i = Math.round(tr.scrollLeft / tr.clientWidth); if (i >= TOUR.length - 1) closeSheet(); else tr.scrollTo({left: (i + 1) * tr.clientWidth, behavior: 'smooth'}); break; }
@@ -7169,7 +7228,6 @@ document.addEventListener('click', ev => {
     }
 
     case 'range': cur.range = +el.dataset.v; render(); break;
-    case 'export': exportData(); break;
     case 'add-meal': { const id = 'm' + uid(); pmeals(editPlan()).push({id, name: '15:00 · Nova refeição'}); planEdit[id] = true; S.settings.u = now(); S.plan.u = now(); save(); render(); toast('Refeição criada: ajuste o horário e o nome'); break; }
     case 'del-meal': {
       const i = +el.dataset.i, arr = pmeals(editPlan());
@@ -7216,6 +7274,7 @@ if (window.visualViewport) {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#sheet').hidden) sheetDismiss();
   if (e.key === 'Enter' && (e.target.id === 'food-q' || e.target.id === 'av-q')) e.target.blur();
+  if (e.key === 'Enter' && e.target.id === 'ac-pass') $('[data-action=acct-email][data-v=in]')?.click();
   if (e.key === 'Enter' && e.target.id === 'qty') $('[data-action="confirm-qty"], [data-action="save-entry"]')?.click();
   if (e.key === 'Enter' && (e.target.id === 'c-min' || e.target.id === 'c-type')) $('[data-action="add-cardio"]')?.click();
 });
@@ -7248,7 +7307,6 @@ document.addEventListener('change', ev => {
     save(); renderIdle(); toast(v == null ? 'Removido' : 'Salvo');
     return;
   }
-  if (t.id === 'import-file' && t.files[0]) { t.files[0].text().then(importData); return; }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
   if (t.id === 's-price') { S.settings.priceOn = t.checked; if (t.checked && S.settings.priceSP == null) S.settings.priceSP = priceMode() === 'both' || S.settings.priceMode == null; S.settings.u = now(); save(); render(); toast(t.checked ? 'Preços ligados' : 'Preços desligados'); return; }
   if (t.id === 's-carry') { S.settings.carry = t.checked; if (t.checked) S.settings.carryFrom = addDays(todayISO(), -1); S.settings.u = now(); carryMemo = {}; save(); toast(t.checked ? 'Ligado: vale a partir do saldo de ontem' : 'Desligado'); return; }
@@ -7281,7 +7339,7 @@ document.addEventListener('change', ev => {
 });
 
 document.addEventListener('visibilitychange', () => { if (!cloud()) return; if (document.visibilityState === 'visible' || cloudTimer) cloudSync().catch(() => {}); });
-document.addEventListener('visibilitychange', () => { if (!acct()) return; if (document.visibilityState === 'visible' || acctTimer) acctSync().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!acct()) return; if (document.visibilityState === 'visible' && acctGate() === 'first') acctFirst(); else if (document.visibilityState === 'visible' || acctTimer) acctSync().catch(() => {}); });
 // volta para hoje quando o app reabre num outro dia
 let lastToday = todayISO();
 document.addEventListener('visibilitychange', () => {
@@ -7315,10 +7373,12 @@ S.plan.id = S.plan.id || 'p0';
 commApply();
 rotatePlans();
 applyTheme();
+// quem já tinha conta antes da v125: os dados daqui são dela, e a próxima sincronização confere se falta algo
+{ const a = acct(); if (a && a.last && !a.first && !dono()) setDono({uid: a.uid, label: a.email || a.name || '', dirty: 1}); }
 render();
 fixSoon(1200, true);
 if (cloud()) cloudSync().catch(() => {});
-if (gBack) googleBack(gBack); else if (acct()) acctSync().catch(() => {});
+if (gBack) googleBack(gBack); else if (acctGate() === 'first') acctFirst(); else if (acct()) acctSync().catch(() => {});
 if (commStale()) commPull().catch(() => {});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && commStale()) commPull().catch(() => {}); });
 })();

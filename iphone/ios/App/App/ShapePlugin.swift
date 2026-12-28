@@ -11,7 +11,6 @@ class ShapePlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "guardar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ler", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "apagar", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "compartilhar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "barra", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "toque", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entrarApple", returnType: CAPPluginReturnPromise),
@@ -80,23 +79,7 @@ class ShapePlugin: CAPInstancePlugin, CAPBridgedPlugin {
         }
     }
 
-    // MARK: - Compartilhar, barra de status e toque
-
-    @objc func compartilhar(_ call: CAPPluginCall) {
-        guard let nome = call.getString("nome"), let texto = call.getString("texto") else { return call.reject("faltou o arquivo") }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent((nome as NSString).lastPathComponent)
-        do { try Data(texto.utf8).write(to: url, options: [.atomic, .completeFileProtection]) } catch { return call.reject("não consegui criar o arquivo", nil, error) }
-        DispatchQueue.main.async {
-            guard let tela = self.bridge?.viewController else { return call.reject("sem tela") }
-            let folha = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            folha.popoverPresentationController?.sourceView = tela.view
-            folha.completionWithItemsHandler = { _, _, _, _ in
-                try? FileManager.default.removeItem(at: url)
-                call.resolve()
-            }
-            tela.present(folha, animated: true)
-        }
-    }
+    // MARK: - Barra de status e toque
 
     @objc func barra(_ call: CAPPluginCall) {
         let escura = call.getBool("escura") ?? false

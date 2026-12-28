@@ -42,6 +42,8 @@ final class Toques: XCTestCase {
         foto("ligados")
         web.buttons["Hoje"].tap(); sleep(2); foto("hoje-depois")
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
-        web.buttons["Entrar ou criar conta"].tap(); sleep(1); foto("entrar")
+        foto("dados")
+        web.buttons["Sair da conta"].tap()
+        XCTAssertTrue(web.buttons["Criar conta"].waitForExistence(timeout: 30), "sem conta o app tem de pedir login"); foto("entrar")
     }
 }

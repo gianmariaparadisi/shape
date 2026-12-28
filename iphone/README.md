@@ -4,7 +4,7 @@ O aplicativo leva as telas dentro dele: `npm run preparar` copia o app da raiz d
 projeto do Xcode. Não há telas próprias aqui; mudou o `app.js`, o aplicativo muda na próxima versão enviada à Apple.
 
 - `web/nativo.js`: ponte entre as telas e o iPhone (`window.ShapeNativo`; no site ela não existe).
-- `ios/App/App/ShapePlugin.swift`: cópia dos dados em arquivo, compartilhar, login com Apple e Google.
+- `ios/App/App/ShapePlugin.swift`: cópia dos dados em arquivo, login com Apple e Google.
 - `ios/App/App/Saude.swift`: app Saúde. `scripts/telas.js`: monta `www/`.
 - `teste/rodar.sh`: compila, abre no simulador, permite Saúde e notificações e confere o resultado. Roda no GitHub a cada
   pull request (`.github/workflows/iphone.yml`).

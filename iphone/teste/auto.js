@@ -12,11 +12,15 @@
     await caso('saude sem permissao', async () => (await N.saudeGravar([{id: 'x', tipo: 'agua', valor: 100, quando: Date.now()}], [])).feitos.length === 0);
     await caso('nuvem responde', async () => { const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + (await (await fetch('app.js')).text()).match(/AIza[\w-]+/)[0], {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); const j = await r.json(); if (j.error.message !== 'MISSING_EMAIL') throw new Error(j.error.message); return j.error.message; });
     // some com os dados da tela e deixa só o arquivo: na próxima abertura eles têm de voltar
-    await N.guardar(JSON.stringify({settings: {owner: 'eu', demoSeen: 1, guided: 1, u: 1, mods: {}, gen: {born: '1990-01-01'}}, foods: {}, days: {[hoje]: {meals: {m1: [{id: 'e1', n: 'Arroz', q: 200, k: 130, p: 2.5, c: 28, g: .3}]}, water: 750, w: 73.5, u: 1}}}));
+    await N.guardar(JSON.stringify({settings: {owner: 'eu', consent: {at: new Date().toISOString(), v: 1}, demoSeen: 1, guided: 1, u: 1, mods: {}, gen: {born: '1990-01-01'}}, foods: {}, days: {[hoje]: {meals: {m1: [{id: 'e1', n: 'Arroz', q: 200, k: 130, p: 2.5, c: 28, g: .3}]}, water: 750, w: 73.5, u: 1}}}));
+    localStorage.setItem('shape-conta', JSON.stringify({uid: 'teste', email: 'teste@exemplo.com', how: 'email', id: 'x', rt: 'x', exp: Date.now() + 864e5, last: 1}));
     localStorage.removeItem(CHAVE);
     location.reload();
     return;
   }
+  // o app só abre com conta: uma de mentira, sem internet para o Firebase (os dados ficam só no simulador)
+  const busca = window.fetch.bind(window);
+  window.fetch = (u, o) => /googleapis\.com/.test(String((u && u.url) || u)) ? Promise.reject(new TypeError('Failed to fetch')) : busca(u, o);
   await dorme(2500);
   if (fase === '1') {
     localStorage.setItem('teste-fase', '2');
