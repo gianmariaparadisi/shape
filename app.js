@@ -77,7 +77,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 120; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 121; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1043,6 +1043,8 @@ function applyTheme() {
     '--warn': txt, '--warn-soft': mixC(card, txt, dark ? .12 : .07), '--bad': txt, '--bad-soft': mixC(card, txt, dark ? .2 : .12),
     // passou da meta: tom mais escuro (no escuro, mais claro) da principal
     '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
+    // barra do dia: planejado no tom claro, comido no escuro (no modo escuro, a cor cheia)
+    '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
     // gráficos com mais de uma linha: tons da principal
     '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
   };
@@ -1444,15 +1446,19 @@ function statusChip(val, target, unit, round) {
   const txt = cls === 'ok' ? 'na meta' : d < 0 ? `faltam ${f(-d)}${unit}` : `+${f(d)}${unit} acima`;
   return `<span class="chip-s ${cls}">${txt}</span>`;
 }
-function pbar(label, val, target, unit, key, round, compact) {
+// barra do dia (Gian 28/12): fundo = nada ainda, tom claro do tema = planejado, tom escuro = comido, risco = meta.
+// Vai até 130% da meta; quando passa, só cruza o risco. plan null = sem planejado (água)
+function dayBar(val, target, plan) {
+  const w = x => Math.max(0, Math.min(x / target * 100, 130)) / 130 * 100;
+  return `<div class="db-t">${plan == null ? '' : `<span class="db-p" style="width:${w(Math.max(plan, val))}%"></span>`}<span class="db-a" style="width:${w(val)}%"></span><i style="left:${w(target)}%"></i></div>`;
+}
+function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
-  const {pct, cls} = status(val, target);
-  const SCALE = 130, f = round ? fmt0 : fmt1;
-  const d = val - target;
+  const {cls} = status(val, target), f = round ? fmt0 : fmt1;
   // Gian 23/12: só comido / meta (meta em negrito), sem a conta do que falta
   return `<div class="pb ${cls} ${compact ? 'compact' : ''}">
     <div class="pb-h"><span class="pb-l"><i class="dot ${key}"></i>${label}</span><span class="pb-v">${f(val)} / <b>${f(target)}</b>${unit}${cls === 'ok' ? ' <i class="pb-ok">✓</i>' : ''}</span></div>
-    <div class="pb-t"><span style="width:${Math.min(pct, SCALE) / SCALE * 100}%"></span><i style="left:${100 / SCALE * 100}%"></i></div></div>`;
+    ${dayBar(val, target, plan)}</div>`;
 }
 const openMeals = {}, openSubs = {}, moreOpen = {};
 let homeMeal = null; // Hoje: refeição aberta pelo "Já comi"
@@ -1588,7 +1594,7 @@ function renderDay() {
   const ek = tot.p * 4 + tot.c * 4 + tot.g * 9 || 1;
 
   const planDay = dayGoal(date), carryA = carryDelta(date);
-  const hasPlan = planDay.k > 0;
+  const hasPlan = planDay.k > 0, prev = plannedTotal(date);
 
   let html = '';
   if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
@@ -1601,10 +1607,10 @@ function renderDay() {
     </div>
     ${hasPlan ? `<div class="pbs pbs2">
       ${carryA.k || carryTxt(carryA) ? `<div style="grid-column:1/-1"><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
-      ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true)}
-      ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true)}
-      ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true)}
-      ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true)}
+      ${pbar('kcal', tot.k, planDay.k, '', 'k', true, true, prev.k)}
+      ${pbar('Prot.', tot.p, planDay.p, ' g', 'p', true, true, prev.p)}
+      ${pbar('Carb.', tot.c, planDay.c, ' g', 'c', true, true, prev.c)}
+      ${pbar('Gord.', tot.g, planDay.g, ' g', 'g', true, true, prev.g)}
     </div>${microCardHtml(date)}` : `
     <div class="macros">
       <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
@@ -4355,6 +4361,29 @@ function startCut(date) {
   const d = new Date(Math.max(...ts)); return d.getHours() * 60 + d.getMinutes();
 }
 const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day.meals[m.id] || []).length && !freeOf(day, m.id);
+// planejado do dia = comido + o que ainda falta comer, com trocas, sugestões aceitas e itens tirados.
+// É a mesma conta do saldo das sugestões (compState): refeição que passou vale o que foi comido, a que espera o
+// "Já comeu?" vale como planejada. Dia que já acabou: só o comido
+function plannedTotal(date) {
+  const t = todayISO(), day = getDay(date);
+  if (date < t) return dayTotal(day);
+  const fut = date > t, nm = fut ? -1 : nowMinutes(), cut = fut ? -1 : startCut(date);
+  let tot = ZERO;
+  for (const m of S.settings.meals) {
+    const fr = freeOf(day, m.id);
+    if (fr) { tot = addM(tot, addM(mealTotal(day, m.id), freePending(fr) ? planMealTotal(m.id) : ZERO)); continue; }
+    if (notStarted(day, m, cut)) { tot = addM(tot, planMealTotal(m.id)); continue; }
+    tot = addM(tot, mealTotal(day, m.id));
+    if (mealPhase(day, m, nm, cut) === 'past') continue;
+    for (const it of S.plan.meals[m.id] || []) {
+      if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id)) continue;
+      const a = (day.adj || {})[it.id];
+      tot = addM(tot, a != null ? macrosOf(food(it.opts[planOi(date, it)].f), a) : macrosOf(food(it.opts[0].f), it.opts[0].q));
+    }
+    for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) tot = addM(tot, macrosOf(f, x.q)); }
+  }
+  return tot;
+}
 function compState(date) {
   const t = todayISO();
   if (date < t) return null;
@@ -5194,13 +5223,12 @@ function trainTodayText(t) {
 // quanto do dia já "deveria" ter sido feito agora
 const DAY_START = 7 * 60, DAY_END = 22 * 60;
 const dayFrac = nm => Math.max(0, Math.min(1, (nm - DAY_START) / (DAY_END - DAY_START)));
-function goalRow(label, val, should, goal, unit, key, f = fmt0) {
+function goalRow(label, val, should, goal, unit, key, f = fmt0, plan = null) {
   if (!goal) return '';
-  const pct = Math.min(100, val / goal * 100), mark = Math.min(100, should / goal * 100);
   const cls = val >= goal * 0.9 ? 'ok' : val >= should * 0.9 ? 'ok' : 'under';
   const txt = val >= goal * 0.9 ? 'meta ✓' : should > 0 ? `agora deveria ${f(should)}${unit}` : 'ainda não começou';
   return `<div class="gr ${cls}"><div class="gr-h"><span><i class="dot ${key}"></i>${label}</span><span><b>${f(val)}</b> / ${f(goal)}${unit}</span></div>
-    <div class="gr-t"><span style="width:${pct}%"></span>${should > 0 && should < goal ? `<i style="left:${mark}%"></i>` : ''}</div>
+    ${dayBar(val, goal, plan)}
     <div class="gr-s">${txt}</div></div>`;
 }
 // lista de tarefas do dia: bolinha → check; ao marcar pergunta o que fez
@@ -5284,7 +5312,7 @@ function renderHome() {
       ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
     </div>`}
-    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k')}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
+    ${!mod('diet') ? '' : `<div data-action="more" data-k="macros" class="tap">${goalRow('Calorias', tot.k, shouldPlan.k, plan.k, ' kcal', 'k', fmt0, plannedTotal(t).k)}<span class="linkish small" style="margin-top:6px">${moreOpen.macros ? 'Esconder macros ▴' : 'Proteína, carbo e gordura ▾'}</span></div>
     ${!moreOpen.macros ? '' : `${carryA.k ? `<button class="linkish small" style="margin-top:8px" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}<div class="gr-macros">${['p', 'c', 'g'].map(m => `<div><span>${({p: 'Prot.', c: 'Carbo', g: 'Gord.'})[m]}</span><b>${fmt0(tot[m])}</b><small>agora ${fmt0(shouldPlan[m])} · meta ${fmt0(plan[m])} g</small></div>`).join('')}</div>`}`}
   </section>`}
 
