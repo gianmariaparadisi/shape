@@ -1634,7 +1634,8 @@ function renderDay() {
   const hasPlan = planDay.k > 0, prev = plannedTotal(date);
 
   let html = '';
-  if (showD) html += `<section class="card"><h2>Últimos 7 dias</h2>${dietWeekHtml(todayISO(), date)}</section>`;
+  const ww = weekWin(date);
+  if (showD) html += `<section class="card"><h2>${ww.title}</h2>${dietWeekHtml(ww.end, date)}</section>`;
   if (showD) html += `
   <section class="card summary">
     ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${statusChip(tot.k, planDay.k, ' kcal', true)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
@@ -1660,7 +1661,7 @@ function renderDay() {
   const pt = plannedTraining(date);
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
-  if (showT) html += `<section class="card"><h2>Últimos 7 dias</h2>${trainWeekHtml(todayISO(), date)}</section>
+  if (showT) html += `<section class="card"><h2>${ww.title}</h2>${trainWeekHtml(ww.end, date)}</section>
   <section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
@@ -5214,16 +5215,27 @@ function splitQ(x, n) {
   return out;
 }
 
+/* ---------- faixa de 7 dias: acompanha o dia aberto (Gian 28/12: indo para a frente, ela ficava parada) ----------
+   Nos últimos 7 dias fica como sempre, terminando hoje. Fora deles, mostra o dia aberto com 3 dias de cada lado; os dias à
+   frente mostram o planejado. */
+function weekWin(date) {
+  const t = todayISO();
+  if (date <= t && date >= addDays(t, -6)) return {end: t, title: 'Últimos 7 dias'};
+  const end = addDays(date, 3);
+  return {end, title: `${shortDate(addDays(end, -6))} a ${shortDate(end)}`};
+}
+const kShort = k => k >= 1000 ? fmt1(k / 1000) + 'k' : fmt0(k);
 /* ---------- semana da dieta: plano x comido ---------- */
 function dietWeekHtml(t, sel = t) {
-  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0};
+  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0}, today = todayISO();
+  let nFut = 0;
   for (let i = 6; i >= 0; i--) {
-    const d = addDays(t, -i), x = S.days[d];
+    const d = addDays(t, -i), x = S.days[d], fut = d > today;
     const has = x && dayHasFood(x), tot = has ? dayTotal(x) : null;
     const plan = planDayTotal(d);
     let cls = '', mark = '';
-    // hoje ainda não acabou: aparece o total, mas fica fora da média e sem selo
-    if (has && plan.k && d !== todayISO()) {
+    // hoje ainda não acabou e os dias à frente nem começaram: aparece o total, mas fica fora da média e sem selo
+    if (has && plan.k && d < today) {
       // no plano = até 5% da meta de kcal
       const r = tot.k / plan.k, st = Math.abs(r - 1) <= 0.05 ? 'ok' : r > 1 ? 'over' : 'miss';
       cls = st;
@@ -5231,15 +5243,17 @@ function dietWeekHtml(t, sel = t) {
       stats.n++; stats.k += tot.k; stats.p += tot.p; stats.c += tot.c; stats.g += tot.g; if (st === 'ok') stats.on++;
       const dg = dayGoal(d); for (const m of ['k', 'p', 'c', 'g']) goal[m] += dg[m];
     }
-    cells.push(`<button class="tw ${cls} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${shortDate(d)}">
+    if (fut) nFut++;
+    cells.push(`<button class="tw ${cls} ${fut ? 'fut' : ''} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${shortDate(d)}">
       <span class="tw-d">${WEEKDAYS[parseISO(d).getDay()][0]}</span>
-      <span class="tw-l">${has ? (tot.k >= 1000 ? fmt1(tot.k / 1000) + 'k' : fmt0(tot.k)) : '—'}</span>
+      <span class="tw-l">${has ? kShort(tot.k) : fut && plan.k ? kShort(plan.k) : '—'}</span>
       <span class="tw-m">${mark}</span>
 </button>`);
   }
   // Gian 23/12: só a média e a meta (a meta em negrito), pequeno
   const av = m => fmt0(stats[m] / stats.n), gv = m => `<b>${fmt0(goal[m] / stats.n)}</b>`;
-  const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : ['Nenhum dia completo ainda.'];
+  const lines = stats.n ? [`Média por dia: ${av('k')} / ${gv('k')} kcal`, `P ${av('p')} / ${gv('p')} · C ${av('c')} / ${gv('c')} · G ${av('g')} / ${gv('g')} g`] : nFut === 7 ? [] : ['Nenhum dia completo ainda.'];
+  if (nFut) lines.push('Nos dias à frente, o número é o planejado.');
   return `<div class="tweek bandeiras">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
 }
 
@@ -5249,10 +5263,11 @@ function trainWeek(t) {
   const st = S.settings, need = st.cardioMin || 30;
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = addDays(t, -i), pt = plannedTraining(d), x = S.days[d] || {};
-    days.push({d, label: pt ? pt.label : null, gym: x.gym, cm: cardioOf(d), today: d === t});
+    const d = addDays(t, -i), pt = plannedTraining(d), x = S.days[d] || {}, now = todayISO();
+    days.push({d, label: pt ? pt.label : null, gym: x.gym, cm: cardioOf(d), today: d === now, fut: d > now});
   }
-  const missed = days.filter(x => !x.today && x.label && x.gym !== true);
+  // só conta como perdido o que já passou (hoje e os dias à frente ainda podem acontecer)
+  const missed = days.filter(x => !x.today && !x.fut && x.label && x.gym !== true);
   const cardioDays = days.filter(x => x.cm >= need).length;
   const gymDone = days.filter(x => x.gym === true).length;
   const gymPlan = days.filter(x => x.label).length;
@@ -5262,11 +5277,11 @@ const wdShort = d => WEEKDAYS[parseISO(d).getDay()].toLowerCase();
 function trainWeekHtml(t, sel = t) {
   const w = trainWeek(t);
   const cells = w.days.map(x => {
-    const cls = x.gym === true ? 'ok' : x.label && !x.today ? 'miss' : x.label === '' ? 'rest' : '';
-    return `<button class="tw ${cls} ${x.d === sel ? 'today' : ''}" data-action="goto-day" data-area="treino" data-d="${x.d}" aria-label="${esc(shortDate(x.d) + ' ' + (x.label || 'descanso'))}">
+    const past = !x.today && !x.fut, cls = x.gym === true ? 'ok' : x.label && past ? 'miss' : x.label === '' ? 'rest' : '';
+    return `<button class="tw ${cls} ${x.fut ? 'fut' : ''} ${x.d === sel ? 'today' : ''}" data-action="goto-day" data-area="treino" data-d="${x.d}" aria-label="${esc(shortDate(x.d) + ' ' + (x.label || 'descanso'))}">
       <span class="tw-d">${WEEKDAYS[parseISO(x.d).getDay()][0]}</span>
       <span class="tw-l">${x.label ? esc(({Inferiores: 'Inf.', Superiores: 'Sup.'})[x.label] || x.label.slice(0, 5)) : x.label === '' ? 'desc.' : '—'}</span>
-      <span class="tw-m">${x.gym === true ? '✓' : x.label && !x.today ? '✗' : ''}</span>
+      <span class="tw-m">${x.gym === true ? '✓' : x.label && past ? '✗' : ''}</span>
       <i class="${x.cm >= w.need ? 'on' : ''}"></i></button>`;
   }).join('');
   const lines = [];

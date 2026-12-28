@@ -462,6 +462,7 @@ table.assess th .linkish { font-weight: 700; color: var(--accent-strong); }
 .tw-m { font-size: 14px; font-weight: 800; min-height: 18px; }
 .tw.ok { background: var(--good-soft); } .tw.ok .tw-m { color: var(--good); }
 .tw.miss { background: var(--warn-soft); } .tw.miss .tw-m { color: var(--warn); }
+.tw.fut { background: color-mix(in srgb, var(--bg) 40%, var(--card)); }
 .tw.today { border-color: var(--accent-btn); }
 .tw i { display: block; width: 7px; height: 7px; border-radius: 50%; margin: 3px auto 0; background: var(--line); }
 .tw i.on { background: var(--over); }
