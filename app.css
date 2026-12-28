@@ -1278,6 +1278,12 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-r.need .md-q .input, .md-r.need .md-alt:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .md-r .unit-btns { margin-top: 0; }
 .md-tot { margin-top: 10px; }
+.ft-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ft-img { display: block; width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; margin-bottom: 10px; }
+.ft-img.sm { max-height: 22vh; }
+.ft-img.wait { animation: ft-wait 1.6s ease-in-out infinite alternate; }
+@keyframes ft-wait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .ft-img.wait { animation: none; } }
 /* ícones pintados das abas */
 .aba { display: block; width: 32px; height: 32px; background: url(arte/abas.webp) 0 0 / 500% 100% no-repeat; }
 .tabs .ti { height: 36px; border-radius: 18px; }
