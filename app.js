@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 142; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 144; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1100,14 +1100,14 @@ function themeCard() {
     <div class="seg th-modes" role="group" aria-label="Modo">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button class="${th.mode === k ? 'on' : ''}" data-action="theme" data-k="mode" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => { const on = pre && pre[0] === n; return `<button class="th-f ${on ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-pressed="${!!on}">${fruitSvg(p)}<span>${n}</span></button>`; }).join('')}</div></section>`;
 }
-// ícones das abas: pintados, numa tira só (arte/abas.webp, na ordem de ABAS). Os outros são de traço
+// ícones das abas: pincelada de uma cor só, a do tema (máscara arte/abas.webp, na ordem de ABAS). Os outros são de traço
 const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
   barcode: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7.5 8v8M10 8v8M13 8v8M16.5 8v8M11.5 8v8"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
-const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="background-position:${ABAS.indexOf(k) * 25}% 0"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 25}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 // <details> que continuam abertos quando a tela redesenha
 const keepOpen = new Set();
 
@@ -1558,7 +1558,8 @@ function mealStat(mt, pt) {
   return {cls, txt};
 }
 // card recolhível de uma refeição (usado no Diário e na tela Hoje)
-function mealCardHtml(date, m, forceOpen) {
+// home: em Hoje o + fica no alto do cartão, à vista sem rolar
+function mealCardHtml(date, m, forceOpen, home) {
   const day = getDay(date), openKey = date + ':';
   const firstPend = S.settings.meals.find(m => (S.plan.meals[m.id] || []).some(it => it.opts[0] && food(it.opts[0].f) && !(day.meals[m.id] || []).some(e => e.pl === it.id) && !skipped(day, m.id, it)));
   let html = '';
@@ -1581,13 +1582,15 @@ function mealCardHtml(date, m, forceOpen) {
     else chip = `<span class="chip-s ok">✓</span>`;
     const sumLine = ms ? macroBal(mt, pt) : `${fmt0(mt.k)}${pt.k ? ' / ' + fmt0(pt.k) : ''} kcal · P ${fmt0(mt.p)}${pt.p ? '/' + fmt0(pt.p) : ''} g`;
     const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
-    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''}">
+    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''} ${home ? 'mc-home' : ''}">
       <button class="mc-head" data-action="toggle-meal" data-meal="${m.id}" aria-expanded="${open}">
         <div class="mc-t">${mealArt(plate)}<h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
         <div class="mc-s">${sumLine}</div>
         ${pt.k ? `<div class="mc-bar ${pending.length || !ms ? 'prog' : ms.cls}"><span style="width:${pct}%"></span></div>` : ''}
       </button>`;
-    if (!forceOpen) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
+    const addB = `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
+    if (home) html += addB;
+    if (!forceOpen || home) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
     if (!open) { html += '</section>'; return html; }
     html += `<div class="mc-body" data-anim="meal:${m.id}">`;
     if (pt.k && items.length) html += `<div class="mc-macros">P ${fmt0(mt.p)}/${fmt0(pt.p)} · C ${fmt0(mt.c)}/${fmt0(pt.c)} · G ${fmt0(mt.g)}/${fmt0(pt.g)} g</div>`;
@@ -1635,7 +1638,7 @@ function mealCardHtml(date, m, forceOpen) {
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
     if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button class="adj" data-action="unadj" data-item="${it.id}" aria-label="Voltar ${esc(food(it.opts[0].f).n)}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
-    html += `<div class="meal-actions"><button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button></div></div></section>`;
+    html += `${home ? '' : `<div class="meal-actions">${addB}</div>`}</div></section>`;
   return html;
 }
 function renderDay() {
@@ -1794,7 +1797,7 @@ function pickFood(title, onPick, opts = {}) {
   const gap = opts.gap;
   const gapHtml = gap && ['p', 'c', 'g'].some(k => gap[k] >= 1) ? `<div class="gap-n">${['p', 'c', 'g'].map(k => `<span><i class="dot ${k}"></i>${k.toUpperCase()} ${gap[k] >= 1 ? '−' + fmt0(gap[k]) : '0'} g</span>`).join('')}</div>` : '';
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
-    ${opts.say ? `<button class="btn soft wide" data-action="md-open" data-meal="${esc(opts.say)}" style="margin-bottom:10px">Falar ou escrever tudo de uma vez</button>` : ''}
+    ${opts.say ? `<div class="ft-two"><button class="btn soft" data-action="md-open" data-meal="${esc(opts.say)}">Falar ou escrever</button><button class="btn soft" data-action="ft-prato" data-meal="${esc(opts.say)}">Foto do prato</button></div>` : ''}
     <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
     <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline">Código de barras</button>${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
@@ -3369,6 +3372,7 @@ function renderDespensa() {
   view.innerHTML = `${own || L.buy.length ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${left ? own ? `${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados` : missNames(miss) : 'Tudo comprado'}</div></div><span aria-hidden="true">${left ? `<b class="cnt">${left}</b>` : ''}›</span></section>` : ''}
     <section class="card">${rows.length && set ? '' : `<div class="small muted" style="margin-bottom:10px">${rows.length ? 'Estes são os alimentos do seu plano. Marque o que tem em casa ou descreva tudo de uma vez.' : 'Anote o que tem em casa, sem quantidade.'}</div>`}
       <button class="btn primary wide" data-action="dp-say">Descrever o que tenho</button>
+      <button class="btn soft wide" data-action="ft-casa">Foto da geladeira ou do armário</button>
       <button class="btn soft wide" data-action="dp-new" style="margin-bottom:0">${own ? 'Nova lista para vários dias' : 'Fazer lista para vários dias'}</button></section>
     ${box('g', 'Geladeira')}${box('a', 'Armário e fruteira')}
     <button class="btn soft wide" data-action="dp-add">+ Adicionar</button>`;
@@ -3546,16 +3550,17 @@ function dpSaySheet() {
     <button class="btn primary wide" data-action="dp-read" style="margin-top:10px">Conferir</button>`);
   $('#dp-txt').focus();
 }
+const sayBuy = f => f.id ? buyOf(f) : {k: f.x, n: f.n}; // alimento da base ou só um nome anotado
 function dpCheckSheet() {
   sheetCtx = null;
   const D = dpDraft;
-  openSheet(`<h2>É isso mesmo?</h2>
-    ${D.items.length ? D.items.map((x, i) => `<div class="dp-r say"><div class="dp-t">${x.alt && x.alt.length > 1 ? `<select class="input dp-alt" data-i="${i}" aria-label="Qual ${esc(x.n)}">${x.alt.map(f => { const b = buyOf(f); return `<option value="${esc(f.id)}" ${b.k === x.k ? 'selected' : ''}>${esc(b.n)}</option>`; }).join('')}</select>` : `<b>${esc(x.n)}</b>`}</div>${stSeg('dp-say-st', String(i), x.s)}<button class="x-btn" data-action="dp-say-del" data-i="${i}" aria-label="Tirar ${esc(x.n)}">×</button></div>`).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
+  openSheet(`<h2>É isso mesmo?</h2>${D.foto ? `<img class="ft-img sm" src="${D.foto}" alt="A foto lida">` : ''}
+    ${D.items.length ? D.items.map((x, i) => `<div class="dp-r say"><div class="dp-t">${x.alt && x.alt.length > 1 ? `<select class="input dp-alt" data-i="${i}" aria-label="Qual ${esc(x.n)}">${x.alt.map((f, j) => { const b = sayBuy(f); return `<option value="${j}" ${b.k === x.k ? 'selected' : ''}>${esc(b.n)}</option>`; }).join('')}</select>` : `<b>${esc(x.n)}</b>`}</div>${stSeg('dp-say-st', String(i), x.s)}<button class="x-btn" data-action="dp-say-del" data-i="${i}" aria-label="Tirar ${esc(x.n)}">×</button></div>`).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
     ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x.w)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="dp-unk-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="dp-unk-keep" data-i="${i}">Anotar assim</button><button class="btn sm" data-action="dp-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
     <div class="field" style="margin-top:12px"><label for="dp-txt">Faltou algo ou tem erro? Fale de novo</label><textarea class="input" id="dp-txt" rows="2" placeholder="Tira a banana. O café acabou."></textarea></div>
-    <button class="linkish" data-action="dp-more">Corrigir a lista</button>
+    <div class="row wrap" style="gap:16px"><button class="linkish" data-action="dp-more">Corrigir a lista</button>${D.foto ? '<button class="linkish" data-action="ft-casa" data-add="1">Juntar outra foto</button>' : ''}</div>
     <button class="btn primary wide" data-action="dp-say-ok" style="margin-top:8px" ${D.items.length ? '' : 'disabled'}>É isso, salvar</button>`);
-  $('#sheet-body').querySelectorAll('.dp-alt').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = food(s.value), b = buyOf(f); Object.assign(x, {k: b.k, n: b.n, f: f.id}); dpCheckSheet(); }));
+  $('#sheet-body').querySelectorAll('.dp-alt').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = x.alt[+s.value], b = sayBuy(f); Object.assign(x, {k: b.k, n: b.n, f: f.id || null}); dpCheckSheet(); }));
 }
 function dpMerge(r) {
   for (const x of r.items) {
@@ -3695,8 +3700,8 @@ function parseMeal(text, X) {
         if ((m = MD_ZERO.exec(rest))) { eat({t: 'zero', w: m[0]}, m[0].split(' ').length); continue; }
         const s0 = stem(w[0]).replace(/[ao]$/, '');
         if (last && last.t === 'food' && s0.length > 3 && !MD_STOP.has(w[0])) { // "frango assado", "queijo prato": a variação que tem essa palavra
-          const hd = stem(normW(last.said || last.f.n).split(' ')[0]), hw = w0 => (' ' + normW(w0) + ' '), said = last.words || [hd];
-          const c = normW(last.f.n).includes(s0) ? last.f : all.filter(f => !f.oba && said.every(x => hw(f.n).includes(' ' + x)) && hw(f.n).includes(' ' + s0)).sort((a, b) => isGeneric(b) - isGeneric(a) || a.n.length - b.n.length)[0];
+          const hd = stem(normW(last.said || (last.f ? last.f.n : last.w)).split(' ')[0]), hw = w0 => (' ' + normW(w0) + ' '), said = last.words || [hd];
+          const c = last.f && normW(last.f.n).includes(s0) ? last.f : all.filter(f => !f.oba && said.every(x => hw(f.n).includes(' ' + x)) && hw(f.n).includes(' ' + s0)).sort((a, b) => isGeneric(b) - isGeneric(a) || a.n.length - b.n.length)[0];
           if (c) { last.f = c; w = w.slice(1); continue; }
         }
         if (MD_COOK.test(w[0])) { w = w.slice(1); continue; }
@@ -3783,19 +3788,19 @@ function mdCheckSheet() {
     const f = x.f && food(x.f), ids = [...new Set([...(x.f ? [x.f] : []), ...x.alt])].filter(id => food(id));
     const un = f && !(x.q > 0) ? [['un', (medOf(f).u || medOf(f).p || [f.un, plUn(f.un || '')]).slice(medOf(f).u ? 1 : 0)], ['sopa', ['colher de sopa', 'colheres de sopa']], ['fatia', ['fatia', 'fatias']], ['copo', ['copo', 'copos']], ['concha', ['concha', 'conchas']]].map(([k, l]) => [unitG(f, k), l]).filter(([g, l], j, a) => g && l[0] && a.findIndex(y => y[1][0] === l[0]) === j).slice(0, 2) : [];
     return `<div class="md-r ${f && x.q > 0 ? '' : 'need'}">${foodArt(f || {n: x.w || ''})}
-      <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>Qual ${esc(x.w || 'alimento')}?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
+      <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>${esc(fotoCap(x.w || 'alimento'))}: qual?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
       <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
       ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${x.q > 0 ? dec(x.q) : ''}" placeholder="?" aria-label="Quantidade de ${esc(f.n)} em gramas"><span>g</span><span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
       ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
       ${f && avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}).</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
   };
-  openSheet(`<h2>É isso mesmo?</h2>
+  openSheet(`<h2>É isso mesmo?</h2>${D.foto ? `<img class="ft-img sm" src="${D.foto}" alt="A foto lida">` : ''}
     ${D.items.length ? D.items.map(row).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
     ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="md-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="md-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
     ${D.zero.length ? `<div class="small muted" style="margin-top:8px">Não entra na conta: ${esc(D.zero.join(', '))}</div>` : ''}
     <div class="md-tot" id="md-tot"></div>
     <div class="field" style="margin-top:12px"><label for="md-txt">Faltou algo ou tem erro? Fale de novo</label><textarea class="input" id="md-txt" rows="2" placeholder="Eram 3 ovos. Tira a banana."></textarea></div>
-    <button class="linkish" data-action="md-more">Corrigir a lista</button>
+    <div class="row wrap" style="gap:16px"><button class="linkish" data-action="md-more">Corrigir a lista</button>${D.foto ? `<button class="linkish" data-action="ft-prato" data-meal="${esc(D.mid)}" data-add="1">Juntar outra foto</button>` : ''}</div>
     <button class="btn primary wide" id="md-ok" data-action="md-ok" style="margin-top:8px"></button>`);
   mdFoot();
   const B = $('#sheet-body');
@@ -3839,6 +3844,145 @@ function mealAct(a, el) {
       mdDraft = null; closeSheet(); render();
       toast(n === 1 ? '1 alimento adicionado' : `${n} alimentos adicionados`, () => { S.days[D.date] = {...(JSON.parse(was) || blankDay()), u: now()}; save(); render(); }); break;
     }
+  }
+}
+/* ----- foto da geladeira, do armário ou do prato (Gian 28/12) -----
+   A foto vai para a função lerFoto (pasta funcao-foto/), que pede ao Claude Haiku só os NOMES. Nunca peso nem calorias.
+   A pessoa confere na mesma tela de quem fala ou escreve. Só funciona com o acordo da foto (S.settings.foto), separado do
+   consentimento geral: quem não concorda usa o resto do app. Mudou para onde a foto vai? Suba FOTO_V. */
+const FOTO_URL = 'https://southamerica-east1-shape-app-60c03.cloudfunctions.net/lerFoto', FOTO_V = 1, FOTO_LADO = 1024;
+const fotoOk = () => ((S.settings.foto || {}).v || 0) >= FOTO_V;
+let foto = null; // {onde, mid, date, add, ctl, url, body}
+function fotoSet(v) { S.settings.foto = v; S.settings.u = now(); save(); }
+const fotoLine = () => fotoOk() ? `<div class="row" style="margin-top:8px"><div class="small muted">Leitura de alimentos por foto ligada em ${shortDateFull(S.settings.foto.at.slice(0, 10))}.</div><div class="spacer"></div><button class="btn sm" data-action="ft-off">Desligar</button></div>` : '';
+function fotoConsentSheet() {
+  sheetCtx = null;
+  openSheet(`<h2>Antes da primeira foto</h2>
+    <div class="consent">
+      <p>O app lista os alimentos que aparecem. Você confere e diz as quantidades.</p>
+      <p>Para isso, a foto sai do aparelho e é lida por inteligência artificial, o Claude, da empresa Anthropic, fora do Brasil. Ela vai sem o seu nome e sem o local onde foi tirada.</p>
+      <p>O Shape Up não guarda a foto. A Anthropic não a usa para treinar a inteligência artificial e, em regra, apaga em até 30 dias.</p>
+      <p>Evite fotografar pessoas, receitas médicas e documentos.</p>
+      <p><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a></p>
+    </div>
+    <label class="btn primary wide">Concordo e quero usar<input type="file" accept="image/*" id="ft-first" hidden></label>
+    <button class="btn soft wide" data-action="close-sheet">Agora não</button>
+    <div class="small muted">Dá para desligar em Ajustes › Dados.</div>`);
+  const i = $('#ft-first');
+  i.addEventListener('click', () => { if (!fotoOk()) fotoSet({at: new Date().toISOString(), v: FOTO_V, app: APP_V}); });
+  i.addEventListener('change', () => fotoGo(i.files[0]));
+}
+function fotoPick() {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.hidden = true;
+  document.body.append(i); // o Safari só avisa a escolha se o campo estiver na página
+  i.addEventListener('change', () => { const f = i.files[0]; i.remove(); fotoGo(f); });
+  i.addEventListener('cancel', () => i.remove());
+  i.click();
+}
+// reduz e grava de novo: a cópia que sai não leva local, data nem modelo do celular
+async function fotoShrink(file) {
+  const u = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = u; await im.decode();
+    const k = Math.min(1, FOTO_LADO / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .85);
+  } finally { URL.revokeObjectURL(u); }
+}
+async function fotoGo(file) {
+  if (!file || !foto) return;
+  const F = foto;
+  try { F.url = await fotoShrink(file); } catch { toast('Esta foto não abriu. Tente outra.'); return; }
+  if (foto === F) fotoRead(F);
+}
+async function fotoRead(F) {
+  const ctl = F.ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+  sheetCtx = {onClose: () => { if (foto === F) foto = null; ctl.abort(); if (F.add) fotoBack(F); }};
+  openSheet(`<h2>Lendo a foto</h2><img class="ft-img wait" src="${F.url}" alt="A foto escolhida"><div class="small muted" role="status">Leva alguns segundos.</div>
+    <button class="btn soft wide" data-action="close-sheet" style="margin-top:12px">Cancelar</button>`);
+  let r = null, msg = '';
+  try { r = await fotoCall(F, ctl.signal); } catch (e) { msg = e.dito || (navigator.onLine === false ? 'Sem internet agora.' : 'Não deu para ler a foto agora.'); F.fim = e.fim; }
+  clearTimeout(t);
+  if (foto !== F) return; // cancelou
+  sheetCtx = null;
+  if (r && !r.itens.length) msg = 'Não vi nenhum alimento nesta foto.';
+  if (msg) return fotoFail(F, msg, !!r);
+  foto = null;
+  if (F.onde === 'casa') {
+    if (!F.add || !dpDraft) dpDraft = {items: [], unk: []};
+    dpDraft.foto = F.url; dpMerge({items: fotoCasa(r.itens), unk: []}); dpCheckSheet();
+  } else {
+    const {items, zero} = fotoPrato(r.itens, mealDict(F.mid, F.date));
+    if (!F.add || !mdDraft) { mdDraft = {mid: F.mid, date: F.date, items: [], unk: [], zero: []}; mdDict = null; }
+    mdDraft.foto = F.url; mdMerge({items, unk: [], zero}, true); mdCheckSheet();
+  }
+  if (r.restam <= 3) toast(r.restam ? `${r.restam === 1 ? 'Resta 1 foto' : `Restam ${r.restam} fotos`} hoje` : 'Essa foi a última foto de hoje');
+}
+async function fotoCall(F, signal, again) {
+  const tok = await fbToken(again);
+  const res = await fetch(FOTO_URL, {method: 'POST', signal, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + tok}, body: JSON.stringify({data: {foto: F.url.split(',')[1], onde: F.onde}})});
+  if (res.status === 401 && !again) return fotoCall(F, signal, true);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.result) {
+    const st = (j.error || {}).status, e = new Error('foto ' + res.status);
+    if (/^(RESOURCE_EXHAUSTED|INVALID_ARGUMENT|UNAVAILABLE|UNAUTHENTICATED)$/.test(st || '') && / /.test(j.error.message)) e.dito = j.error.message;
+    e.fim = st === 'RESOURCE_EXHAUSTED'; throw e;
+  }
+  return j.result;
+}
+const fotoBack = F => F.onde === 'casa' ? dpCheckSheet() : mdCheckSheet();
+function fotoFail(F, msg, vazia) {
+  const back = F.add ? 'ft-back' : 'ft-text';
+  openSheet(`<h2>${esc(msg)}</h2>${F.fim ? '' : `<img class="ft-img" src="${F.url}" alt="A foto escolhida">`}
+    ${F.fim ? '' : `<button class="btn primary wide" data-action="${vazia ? 'ft-new' : 'ft-again'}">${vazia ? 'Tentar outra foto' : 'Tentar de novo'}</button>`}
+    <button class="btn soft wide" data-action="${back}">${F.add ? 'Voltar para a lista' : 'Falar ou escrever'}</button>`);
+}
+// "suco de laranja Tropicana" → suco de laranja. Se o começo do nome não é o alimento achado ("creme de leite" → leite), não vale
+const fotoName = n => n.replace(/\s+/g, ' ').trim(), fotoCap = n => n[0].toUpperCase() + n.slice(1);
+function fotoFoods(n, X) {
+  const p = parseMeal(n.replace(/[-–/()]+/g, ' ').replace(/ sem .*$/i, ''), X), w0 = stem(norm(n).split(/[^a-z0-9]+/)[0]);
+  if (!p.items.length && p.zero.length) return {zero: true};
+  if (p.unk.some(u => stem(norm(u).split(' ')[0]) === w0)) return {items: []};
+  return {items: / com | e /i.test(n) ? p.items : p.items.slice(0, 1)}; // "arroz com feijão" são dois; o resto é marca ou preparo
+}
+function fotoPrato(itens, X) {
+  const out = [], zero = [];
+  for (const it of itens) {
+    const n = fotoName(it.n), r = fotoFoods(n, X); if (r.zero) { zero.push(n); continue; }
+    const ou = it.ou.flatMap(o => (fotoFoods(fotoName(o), X).items || []).slice(0, 1)).flatMap(x => x.f ? [x.f] : x.alt.slice(0, 5));
+    // sem quantidade, mesmo que o nome pareça medida ("bife grelhado"): quem diz quanto é a pessoa ou o plano
+    if (r.items.some(x => x.f)) r.items.forEach((x, i) => out.push({f: x.f, q: null, alt: i ? x.alt : [...new Set([...ou, ...x.alt])], w: x.w}));
+    else out.push({f: null, q: null, alt: [...new Set([...(r.items[0] ? r.items[0].alt : []), ...ou])], w: n});
+  }
+  return {items: out, zero};
+}
+function fotoCasa(itens) {
+  const one = n0 => { // {id, …} da base ou {id: null, x, n} só com o nome
+    const n = fotoName(n0), p = parseSay(n.replace(/[-–/()]+/g, ' ')), x = p.items[0];
+    return p.items.length === 1 && !p.unk.length && !/ sem /i.test(n) ? {k: x.k, n: x.n, f: x.f, alt: x.alt} : {k: slug(n), n: fotoCap(n), f: null, alt: []};
+  };
+  const as = x => x.f ? food(x.f) : {id: null, x: x.k, n: x.n}, seen = new Set(), out = [];
+  for (const it of itens) {
+    const x = one(it.n); if (!x.k || seen.has(x.k)) continue; seen.add(x.k);
+    const alt = [as(x), ...it.ou.map(o => as(one(o))), ...x.alt].filter((f, i, a) => a.findIndex(y => sayBuy(y).k === sayBuy(f).k) === i);
+    out.push({k: x.k, n: x.n, f: x.f, s: 'tem', alt});
+  }
+  return out;
+}
+function fotoAct(a, el) {
+  const F = foto;
+  switch (a) {
+    case 'ft-casa': case 'ft-prato':
+      if (S.demo || !acct()) { toast('Entre na sua conta para usar a foto'); break; }
+      foto = {onde: a.slice(3), mid: el.dataset.meal, date: a === 'ft-prato' && el.dataset.add ? mdDraft.date : cur.date, add: !!el.dataset.add};
+      if (fotoOk()) fotoPick(); else fotoConsentSheet();
+      break;
+    case 'ft-new': fotoPick(); break;
+    case 'ft-again': fotoRead(F); break;
+    case 'ft-back': foto = null; fotoBack(F); break;
+    case 'ft-text': foto = null; if (F.onde === 'casa') { dpDraft = {items: [], unk: []}; dpSaySheet(); } else mdSaySheet(F.mid, F.date); break;
+    case 'ft-off': fotoSet(null); render(); toast('Leitura por foto desligada'); break;
   }
 }
 function despAct(a, el) {
@@ -5956,10 +6100,10 @@ function renderHome() {
   const soon = S.settings.meals.find(m => m !== late0 && mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m));
   const next = open || late0 || soon || S.settings.meals.find(m => pendingOf(m));
   const after = late0 && soon;
-  // Gian 28/12: "você abre o app, tá no hoje, tem que aparecer o botão de mais". Fica logo embaixo das calorias e
-  // vai para a refeição de agora (a pendente, ou a próxima); as Metas do dia descem e ficam mais discretas
-  const addMeal = next || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60) || S.settings.meals[S.settings.meals.length - 1];
-  const addTop = !mod('diet') || !addMeal ? '' : `<button class="btn primary wide add-top" data-action="add-food" data-meal="${addMeal.id}"><b>+</b> Adicionar comida<small>${esc(mealShort(addMeal))}</small></button>`;
+  // Gian 28/12: o + de Hoje é o da própria refeição, no alto do cartão, e ela vem logo embaixo das calorias (sem
+  // outro botão de adicionar); o "já comeu?" fica dentro dela, e as sugestões e as Metas do dia descem
+  const lastM = [...S.settings.meals].reverse().find(m => mealTime(m) != null && mealTime(m) <= nowMin) || S.settings.meals[0];
+  const askOut = ask && ![next, after].some(m => m && m.id === ask.id);
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}${gearBtn()}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
@@ -5968,15 +6112,15 @@ function renderHome() {
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
   ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t))}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
-  ${addTop}
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
 
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
-  ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
-  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after)}` : ''}
+  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
+  ${next ? mealCardHtml(t, next, true, true) : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
+  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after, false, true)}` : ''}
+  ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
   `}
@@ -7142,7 +7286,7 @@ function acctCard() {
   const a = acct() || {};
   return `<div class="small">Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
     ${a.err ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}. Tento de novo sozinho.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}`;
+    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}${fotoLine()}`;
 }
 
 /* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
@@ -7250,6 +7394,7 @@ document.addEventListener('click', ev => {
   if (demo && !a.startsWith('demo')) setTimeout(() => demoAfter(a), 0);
   if (a.startsWith('dp-')) return despAct(a, el);
   if (a.startsWith('md-')) return mealAct(a, el);
+  if (a.startsWith('ft-')) return fotoAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;

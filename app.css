@@ -1278,8 +1278,15 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-r.need .md-q .input, .md-r.need .md-alt:not(:has(~ .md-q)) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .md-r .unit-btns { margin-top: 0; }
 .md-tot { margin-top: 10px; }
+.ft-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ft-img { display: block; width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; margin-bottom: 10px; }
+.ft-img.sm { max-height: 22vh; }
+.ft-img.wait { animation: ft-wait 1.6s ease-in-out infinite alternate; }
+@keyframes ft-wait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .ft-img.wait { animation: none; } }
 /* ícones pintados das abas */
-.aba { display: block; width: 32px; height: 32px; background: url(arte/abas.webp) 0 0 / 500% 100% no-repeat; }
+.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; }
+.tabs button:not(.big) .ti { color: var(--sec-strong); }
 .tabs .ti { height: 36px; border-radius: 18px; }
 .tabs button.big .aba { width: 38px; height: 38px; }
 /* três menus embaixo e Ajustes na engrenagem do alto (28/12, sem a aba Treino) */
@@ -1287,14 +1294,16 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .tabs.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tabs.tres button.big { margin: 0 12px; }
 .gear { position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0;
-  background: var(--card); color: var(--text); }
+  background: var(--card); color: var(--sec-strong); }
 .gear .aba { width: 28px; height: 28px; }
 .gear:active { transform: scale(.94); }
-/* Hoje: adicionar comida logo no alto; Metas do dia embaixo e mais discretas */
-.btn.add-top { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; min-height: 52px; font-size: 16px; }
-.btn.add-top b { font-size: 22px; line-height: 1; font-weight: 600; }
-.btn.add-top small { font-weight: 500; opacity: .8; font-size: 14px; }
-.btn.add-top small::before { content: '·'; margin-right: 8px; }
+/* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */
+.mc-home { position: relative; }
+.mc-home .mc-t { padding-right: 48px; }
+.mc-home .mc-t .caret { display: none; }
+.mc-home > .add-b { position: absolute; top: 16px; right: 12px; }
+.all-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mc-home > .add-b, .all-done .add-b { margin: 0; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; font-size: 24px; font-weight: 500; line-height: 1; }
 .card.goals.metas-d { padding: 12px 16px; margin-top: 14px; }
 .metas-d h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
 .metas-d h2 .sub { font-size: 12px; }
@@ -1303,10 +1312,8 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .metas-d .todo { margin-bottom: 0; }
 .metas-d .td { padding: 7px 0; font-size: 14px; }
 .metas-d .td:last-child { border-bottom: 0; }
-.btn.add-top { white-space: nowrap; }
-@media (max-width: 359px) { .btn.add-top { font-size: 15px; gap: 6px; padding-left: 10px; padding-right: 10px; } .btn.add-top small { font-size: 12.5px; } .btn.add-top small::before { margin-right: 6px; } .home-head.capa h1 { font-size: 48px; } }
-.mc-art img { width: 35px; height: 35px; }
-/* nota geral da semana na Evolução (protótipo 28/12): uma cor só, a do tema */
+@media (max-width: 359px) { .home-head.capa h1 { font-size: 48px; } .mc-home .mc-t h2 { font-size: 16px; } }
+/* nota geral da semana na Evolução, de 0 a 100 (Gian 28/12): uma cor só, a do tema */
 .nota-card { display: flex; flex-direction: column; gap: 4px; }
 .nota-eb { font-size: 14px; color: var(--muted); }
 .nota-big { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--accent-strong); margin: 2px 0 4px; }
