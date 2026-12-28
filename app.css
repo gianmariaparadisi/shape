@@ -1303,3 +1303,5 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .metas-d .todo { margin-bottom: 0; }
 .metas-d .td { padding: 7px 0; font-size: 14px; }
 .metas-d .td:last-child { border-bottom: 0; }
+.btn.add-top { white-space: nowrap; }
+@media (max-width: 359px) { .btn.add-top { font-size: 15px; gap: 6px; padding-left: 10px; padding-right: 10px; } .btn.add-top small { font-size: 12.5px; } .btn.add-top small::before { margin-right: 6px; } .home-head.capa h1 { font-size: 48px; } }
