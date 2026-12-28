@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 142; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 143; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1558,7 +1558,8 @@ function mealStat(mt, pt) {
   return {cls, txt};
 }
 // card recolhível de uma refeição (usado no Diário e na tela Hoje)
-function mealCardHtml(date, m, forceOpen) {
+// home: em Hoje o + fica no alto do cartão, à vista sem rolar
+function mealCardHtml(date, m, forceOpen, home) {
   const day = getDay(date), openKey = date + ':';
   const firstPend = S.settings.meals.find(m => (S.plan.meals[m.id] || []).some(it => it.opts[0] && food(it.opts[0].f) && !(day.meals[m.id] || []).some(e => e.pl === it.id) && !skipped(day, m.id, it)));
   let html = '';
@@ -1581,13 +1582,15 @@ function mealCardHtml(date, m, forceOpen) {
     else chip = `<span class="chip-s ok">✓</span>`;
     const sumLine = ms ? macroBal(mt, pt) : `${fmt0(mt.k)}${pt.k ? ' / ' + fmt0(pt.k) : ''} kcal · P ${fmt0(mt.p)}${pt.p ? '/' + fmt0(pt.p) : ''} g`;
     const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
-    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''}">
+    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''} ${home ? 'mc-home' : ''}">
       <button class="mc-head" data-action="toggle-meal" data-meal="${m.id}" aria-expanded="${open}">
         <div class="mc-t">${mealArt(plate)}<h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
         <div class="mc-s">${sumLine}</div>
         ${pt.k ? `<div class="mc-bar ${pending.length || !ms ? 'prog' : ms.cls}"><span style="width:${pct}%"></span></div>` : ''}
       </button>`;
-    if (!forceOpen) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
+    const addB = `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
+    if (home) html += addB;
+    if (!forceOpen || home) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
     if (!open) { html += '</section>'; return html; }
     html += `<div class="mc-body" data-anim="meal:${m.id}">`;
     if (pt.k && items.length) html += `<div class="mc-macros">P ${fmt0(mt.p)}/${fmt0(pt.p)} · C ${fmt0(mt.c)}/${fmt0(pt.c)} · G ${fmt0(mt.g)}/${fmt0(pt.g)} g</div>`;
@@ -1635,7 +1638,7 @@ function mealCardHtml(date, m, forceOpen) {
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
     if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button class="adj" data-action="unadj" data-item="${it.id}" aria-label="Voltar ${esc(food(it.opts[0].f).n)}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
-    html += `<div class="meal-actions"><button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button></div></div></section>`;
+    html += `${home ? '' : `<div class="meal-actions">${addB}</div>`}</div></section>`;
   return html;
 }
 function renderDay() {
@@ -6097,10 +6100,10 @@ function renderHome() {
   const soon = S.settings.meals.find(m => m !== late0 && mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m));
   const next = open || late0 || soon || S.settings.meals.find(m => pendingOf(m));
   const after = late0 && soon;
-  // Gian 28/12: "você abre o app, tá no hoje, tem que aparecer o botão de mais". Fica logo embaixo das calorias e
-  // vai para a refeição de agora (a pendente, ou a próxima); as Metas do dia descem e ficam mais discretas
-  const addMeal = next || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60) || S.settings.meals[S.settings.meals.length - 1];
-  const addTop = !mod('diet') || !addMeal ? '' : `<button class="btn primary wide add-top" data-action="add-food" data-meal="${addMeal.id}"><b>+</b> Adicionar comida<small>${esc(mealShort(addMeal))}</small></button>`;
+  // Gian 28/12: o + de Hoje é o da própria refeição, no alto do cartão, e ela vem logo embaixo das calorias (sem
+  // outro botão de adicionar); o "já comeu?" fica dentro dela, e as sugestões e as Metas do dia descem
+  const lastM = [...S.settings.meals].reverse().find(m => mealTime(m) != null && mealTime(m) <= nowMin) || S.settings.meals[0];
+  const askOut = ask && ![next, after].some(m => m && m.id === ask.id);
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}${gearBtn()}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
@@ -6109,15 +6112,15 @@ function renderHome() {
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
   ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t))}
     ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
-  ${addTop}
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
 
 
 
 
-  ${!mod('diet') ? '' : `${ask ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
-  ${next ? mealCardHtml(t, next, true) : '<section class="card"><b>Todas as refeições de hoje registradas ✓</b></section>'}
-  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after)}` : ''}
+  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
+  ${next ? mealCardHtml(t, next, true, true) : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
+  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after, false, true)}` : ''}
+  ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
   `}

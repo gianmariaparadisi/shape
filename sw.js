@@ -1,5 +1,5 @@
 // Funciona offline: com internet busca sempre a versão nova; sem internet usa a cópia guardada.
-const CACHE = 'shape-v142';
+const CACHE = 'shape-v143';
 // leitor de tabela (Tesseract): arquivos que não mudam, ficam guardados entre versões (baixa uma vez só)
 const OCR_CACHE = 'shape-ocr-7';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'foods.js', 'taco.js', 'lanches.js', 'ibge.js', 'oba.js', 'precos.js', 'micro.js', 'medidas.js', 'arte.js', 'arte/comidas.webp', 'arte/abas.webp', 'arte/pincel.webp', 'arte/c-ajustes-d.webp', 'arte/c-ajustes-e.webp', 'arte/c-alim-d.webp', 'arte/c-alim-e.webp', 'arte/c-desp-d.webp', 'arte/c-desp-e.webp', 'arte/c-dieta-d.webp', 'arte/c-dieta-e.webp', 'arte/c-evo-d.webp', 'arte/c-evo-e.webp', 'arte/c-hoje-d.webp', 'arte/c-hoje-e.webp', 'arte/c-medidas-d.webp', 'arte/c-medidas-e.webp', 'arte/c-plano-d.webp', 'arte/c-plano-e.webp', 'arte/c-tplano-d.webp', 'arte/c-tplano-e.webp', 'arte/c-treino-d.webp', 'arte/c-treino-e.webp', 'arte/f-acai.webp', 'arte/f-banana.webp', 'arte/f-caju.webp', 'arte/f-jabuticaba.webp', 'arte/f-limao.webp', 'arte/f-maca.webp', 'arte/f-pitanga.webp', 'arte/f-uva.webp', 'fontes/square-peg.woff2', 'fontes/hanken-grotesk.woff2', 'manifest.webmanifest', 'icon.svg', 'apple-touch-icon.png'];
