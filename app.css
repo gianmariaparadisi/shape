@@ -1221,6 +1221,15 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .card > .row > .btn { flex: none; white-space: nowrap; border-radius: 999px; }
 .sw-row:not(.food) .swipe-acts { border-radius: 14px; }
 @media (max-width: 359px) { .capa > span { font-size: 46px; } }
+
+/* lista de compras que se monta sozinha: aviso em Hoje e número na aba Despensa */
+.rem.miss { padding-right: 4px; }
+.rem.miss > button.miss-t { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: var(--text); display: grid; gap: 2px; }
+.rem.miss > button.miss-x { flex: none; width: 36px; height: 36px; margin-left: -6px; border: 0; background: none; color: var(--muted); font-size: 20px; }
+.cnt { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-btn); color: var(--on-accent); font-size: 12px; line-height: 18px; font-weight: 700; text-align: center; vertical-align: 1px; }
+#subtabs button { position: relative; }
+#subtabs .cnt { position: absolute; top: -7px; right: -3px; box-shadow: 0 0 0 2px var(--bg); }
+.dp-open > span { display: flex; align-items: center; gap: 8px; }
 .sheet h2 { font-size: 20px; }
 .sheet h3 { font-size: 16px; font-weight: 650; }
 /* aviso: o texto usa a largura da tela e o botão fica ao lado, sempre alinhado */

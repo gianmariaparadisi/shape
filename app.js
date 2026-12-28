@@ -80,7 +80,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 129; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 130; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1346,7 +1346,7 @@ function render0() {
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
   const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
   const onSub = ([k, , a]) => a ? a === cur.area && (a === 'evo' || k === cur.tab) : k === cur.tab;
-  $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}</button>`).join('');
+  $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join('');
   $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
   const showDate = A.subs.length && cur.tab === 'dia';
   $('.datebar').style.display = showDate ? '' : 'none';
@@ -3091,6 +3091,7 @@ function pantrySet(k, v, base) {
   P.items[k] = {n: r.n, f: r.f || null, ...(P.items[k] || {}), ...v, u: now()};
   if (v.hide == null) delete P.items[k].hide;
   if (v.s === '') delete P.items[k].s;
+  if ('s' in v && !v.b) delete P.items[k].b; // b = {d, s}: comprado no dia d, quando estava s
   P.u = now(); compMemo = {};
   if (v.s != null && v.s !== 'fim') outBack(k);
 }
@@ -3186,8 +3187,11 @@ const shopDates = sh => Array.from({length: sh.n}, (_, i) => addDays(sh.from, i)
 const pickAt = (parts, i) => { let c = 0; for (const p of parts || []) { c += p.n; if (i < c) return p; } return parts && parts.length ? parts[parts.length - 1] : null; };
 // ao mudar uma lista já feita, as trocas dela não contam como plano: são desfeitas e refeitas ao confirmar
 const listSwap = (sh, d, it) => sh.edit && S.shop && (S.shop.undo || []).find(x => x.d === d && x.id === it.id && (getDay(d).adj || {})[it.id] === x.q);
-const effOi = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.o ?? 0 : planOi(d, it); };
-const effQ = (sh, d, it) => { const x = listSwap(sh, d, it); return x ? x.a ?? it.opts[x.o ?? 0].q : planQ(d, it); };
+// saiu do dia só porque acabou em casa (day.fim[item] = {k, a, o}, com o que havia antes): continua na conta, senão a
+// lista deixaria de pedir justamente o que falta
+const fimOf = (d, it) => { const D = getDay(d), x = (D.fim || {})[it.id]; return x && x.a !== 0 && (D.adj || {})[it.id] === x.v ? x : null; };
+const effOi = (sh, d, it) => { const z = fimOf(d, it); if (z) return it.opts[z.o ?? 0] ? z.o ?? 0 : 0; const x = listSwap(sh, d, it); return x ? x.o ?? 0 : planOi(d, it); };
+const effQ = (sh, d, it) => { const z = fimOf(d, it); if (z) return z.a ?? it.opts[effOi(sh, d, it)].q; const x = listSwap(sh, d, it); return x ? x.a ?? it.opts[x.o ?? 0].q : planQ(d, it); };
 // itens do plano no período: [{key, mid, meal, it, days: [datas]}], sem o que já foi comido, tirado ou é refeição livre
 function shopItems(sh) {
   const by = new Map();
@@ -3196,7 +3200,7 @@ function shopItems(sh) {
     for (const m of pmeals(P)) {
       if (freeOf(day, m.id)) continue;
       for (const it of P.meals[m.id] || []) {
-        if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id) || (day.adj || {})[it.id] === 0) continue;
+        if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id) || ((day.adj || {})[it.id] === 0 && !fimOf(d, it))) continue;
         const key = m.id + '|' + it.id; if (!by.has(key)) by.set(key, {key, mid: m.id, meal: m, it, days: [], its: []});
         const r = by.get(key); r.days.push(d); r.its.push(it);
       }
@@ -3212,7 +3216,9 @@ function shopNeed(sh) {
     const g = q * facOf(f); r.g += g; r.last = Math.max(r.last, ds.indexOf(d)); r.cost.push([f.id, q]);
     if (M.i) { const u = pickUnit(M, g); if (u) r.per[u.z] = (r.per[u.z] || 0) + u.n; else r.loose = 1; }
   };
-  for (const x of shopItems(sh)) x.days.forEach((d, i) => { const p = pickAt(sh.picks[x.key], i), it = x.its[i]; if (p) add(food(p.f), p.q, d); else add(food(it.opts[effOi(sh, d, it)].f), effQ(sh, d, it), d); });
+  for (const x of shopItems(sh)) x.days.forEach((d, i) => { const p = pickAt(sh.picks[x.key], i), it = x.its[i]; if (p) add(food(p.f), p.q, d); else add(food(it.opts[effOi(sh, d, it)].f), effQ(sh, d, it), d);
+    // o que a pessoa pôs no lugar do que acabou também se come naquele dia
+    if (!p && fimOf(d, it) && (getDay(d).adj || {})[it.id] > 0) add(food(it.opts[planOi(d, it)].f), planQ(d, it), d); });
   for (const d of ds) for (const arr of Object.values(getDay(d).extra || {})) for (const x of arr) add(food(x.f), x.q, d);
   for (const r of Object.values(acc)) { const c = {}; for (const [f, q] of r.cost) c[f] = (c[f] || 0) + q; r.cost = Object.entries(c); }
   return Object.values(acc);
@@ -3276,22 +3282,43 @@ function remapOi(id, map) {
   if (S.shop && S.shop.undo) S.shop.undo = S.shop.undo.map(x => x.id === id ? {...x, oi: fix(x.oi), o: x.o == null ? null : fix(x.o)} : x).filter(x => x.oi != null);
 }
 
+/* ----- a lista que se monta sozinha (Gian 28/12) -----
+   Tudo o que está acabando ou acabou, com a quantidade que o plano pede nos próximos dias. Não se guarda: sai da despensa
+   a cada vez. Uma lista feita pela pessoa, com dias e trocas, vale no lugar dela até o último dia do período. */
+const missing = () => Object.entries(pantry().items).filter(([, v]) => !v.hide && (v.s === 'fim' || v.s === 'pouco')).map(([k, v]) => ({k, ...v})).sort((a, b) => (a.s === 'pouco') - (b.s === 'pouco') || a.n.localeCompare(b.n, 'pt-BR'));
+const ownShop = () => { const sh = S.shop; return sh && sh.items.length && addDays(sh.from, sh.n - 1) >= todayISO() ? sh : null; };
+function autoShop() {
+  const t = todayISO(), P = pantry().items, sh = {auto: 1, from: t, n: (S.shop && S.shop.n) || 7, picks: {}, force: {}, got: {}};
+  for (const [k, v] of Object.entries(P)) if (v.b && v.b.d === t && v.s === 'tem' && !v.hide) sh.got[k] = v.b.s;
+  sh.items = shopNeed(sh).filter(x => x.k in sh.got || (P[x.k] && !P[x.k].hide && ['pouco', 'fim'].includes(P[x.k].s)));
+  return sh;
+}
+const curShop = () => ownShop() || autoShop();
+// marcado como comprado e que acabou de novo volta para a lista
+const isGot = (sh, k) => k in sh.got && (pantry().items[k] || {}).s === 'tem';
+const missNames = (L, max = 3) => { const n = L.map(x => esc(x.n.toLowerCase())), a = n.length > max + 1 ? [...n.slice(0, max), `mais ${n.length - max}`] : n; return a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : a[0] || ''; };
+// aviso em Hoje: fica até comprar; o × guarda até faltar alguma coisa nova
+function missCard() {
+  const L = missing(), seen = pantry().seen || []; if (!L.some(x => !seen.includes(x.k))) return '';
+  return `<section class="reminders"><div class="rem miss"><button class="miss-t" data-action="dp-open"><b>${L.length === 1 ? 'Falta comprar 1 item' : `Falta comprar ${L.length} itens`}</b><span class="small muted">${missNames(L)}</span></button><button class="btn soft sm" data-action="dp-open">Ver lista</button><button class="miss-x" data-action="dp-seen" aria-label="Dispensar aviso">×</button></div></section>`;
+}
+
 /* ----- telas ----- */
 let dpView = 'casa', dpDraft = null, dpEdit = null, dpPlan = null;
 const newShop = () => ({u: now(), from: todayISO(), n: 7, picks: {}, items: [], got: {}, force: {}, undo: []});
 const shopSpan = sh => `${sh.n} ${sh.n === 1 ? 'dia' : 'dias'} (${shortDate(sh.from)}${sh.n > 1 ? ` a ${shortDate(addDays(sh.from, sh.n - 1))}` : ''})`;
 function renderDespensa() {
   if (dpView === 'periodo') return renderShopPlan();
-  if (dpView === 'lista' && S.shop && S.shop.items.length) return renderShopList();
+  if (dpView === 'lista') { const sh = curShop(), L = shopLists(sh); if (L.buy.length || L.have.length) return renderShopList(sh, L); }
   dpView = 'casa';
-  const rows = pantryRows(), sh = S.shop, set = rows.some(x => x.s);
+  const rows = pantryRows(), sh = curShop(), own = !sh.auto, set = rows.some(x => x.s);
   const row = x => `<div class="dp-r sw-row"${swA([['dp-hide', '−', 'Tirar', 3, {k: x.k}]], x.s === 'tem' ? null : ['dp-st', '✓', 'Tenho', 1, {k: x.k, s: 'tem'}])}><button class="dp-n" data-action="dp-item" data-k="${esc(x.k)}">${esc(x.n)}</button>${stSeg('dp-st', x.k, x.s)}</div>`;
   const box = (l, t) => { const a = rows.filter(x => x.l === l); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; };
-  const L = sh && sh.items.length ? shopLists(sh) : null;
-  view.innerHTML = `<section class="card"><div class="small muted" style="margin-bottom:10px">${rows.length ? set ? '' : 'Estes são os alimentos do seu plano. Marque o que tem em casa ou descreva tudo de uma vez.' : 'Anote o que tem em casa, sem quantidade.'}</div>
+  const L = shopLists(sh), left = L.buy.length - L.done, miss = missing();
+  view.innerHTML = `${own || L.buy.length ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${left ? own ? `${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados` : missNames(miss) : 'Tudo comprado'}</div></div><span aria-hidden="true">${left ? `<b class="cnt">${left}</b>` : ''}›</span></section>` : ''}
+    <section class="card">${rows.length && set ? '' : `<div class="small muted" style="margin-bottom:10px">${rows.length ? 'Estes são os alimentos do seu plano. Marque o que tem em casa ou descreva tudo de uma vez.' : 'Anote o que tem em casa, sem quantidade.'}</div>`}
       <button class="btn primary wide" data-action="dp-say">Descrever o que tenho</button>
-      <button class="btn soft wide" data-action="dp-new" style="margin-bottom:0">${L ? 'Nova lista de compras' : 'Fazer lista de compras'}</button></section>
-    ${L ? `<section class="card dp-open" data-action="dp-list" role="button" tabindex="0"><div><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)} · ${L.done} de ${L.buy.length} comprados</div></div><span aria-hidden="true">›</span></section>` : ''}
+      <button class="btn soft wide" data-action="dp-new" style="margin-bottom:0">${own ? 'Nova lista para vários dias' : 'Fazer lista para vários dias'}</button></section>
     ${box('g', 'Geladeira')}${box('a', 'Armário e fruteira')}
     <button class="btn soft wide" data-action="dp-add">+ Adicionar</button>`;
 }
@@ -3357,26 +3384,26 @@ function dpSwapSheet() {
 // a lista: o que comprar, o que conferir em casa e o que acabou fora do plano
 function shopLists(sh) {
   const P = pantry().items, buy = [], have = [], keys = new Set(sh.items.map(x => x.k));
-  for (const x of sh.items) { const s = (P[x.k] || {}).s; (s === 'tem' && !sh.force[x.k] && !(x.k in sh.got) ? have : buy).push({...x, s}); }
-  for (const [k, v] of Object.entries(P)) if (!keys.has(k) && !v.hide && (v.s === 'pouco' || v.s === 'fim' || k in sh.got)) buy.push({k, n: v.n, f: v.f, s: v.s, free: 1});
-  return {buy, have, done: buy.filter(x => x.k in sh.got).length};
+  for (const x of sh.items) { const s = (P[x.k] || {}).s; (s === 'tem' && !sh.force[x.k] && !isGot(sh, x.k) ? have : buy).push({...x, s}); }
+  for (const [k, v] of Object.entries(P)) if (!keys.has(k) && !v.hide && (v.s === 'pouco' || v.s === 'fim' || isGot(sh, k))) buy.push({k, n: v.n, f: v.f, s: v.s, free: 1});
+  return {buy, have, done: buy.filter(x => isGot(sh, x.k)).length};
 }
 const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
-function renderShopList() {
-  const sh = S.shop, L = shopLists(sh), cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
-  const tag = x => x.k in sh.got ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
-  const row = x => { const on = x.k in sh.got, k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button><div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
+function renderShopList(sh, L) {
+  const cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
+  const tag = x => isGot(sh, x.k) ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
+  const row = x => { const on = isGot(sh, x.k), k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button><div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
   const g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k), tot = L.buy.reduce((t, x) => t + (pricesOn() ? cost(x) : 0), 0);
   view.innerHTML = `<button class="linkish dp-back" data-action="dp-home">‹ Despensa</button>
-    <section class="card"><h2>Lista de compras</h2><div class="small muted">${shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
-      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="dp-edit">Mudar dias ou trocas</button></div></section>
+    <section class="card"><h2>Lista de compras</h2><div class="small muted">${sh.auto ? `O que falta para ${shopSpan(sh)}` : shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="${sh.auto ? 'dp-new' : 'dp-edit'}">${sh.auto ? 'Lista completa' : 'Mudar dias ou trocas'}</button></div></section>
     ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r"><div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
-    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => (p.k in sh.got) - (q.k in sh.got) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
+    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => isGot(sh, p.k) - isGot(sh, q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
     <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
 }
 function shopText(sh) {
   const L = shopLists(sh), out = [`Lista de compras para ${shopSpan(sh)}`], g = x => x.free && !x.f ? 'outros' : aisleOf(food(x.f), x.k);
-  for (const [k, t] of [...AISLE, ['outros', 'Outros']]) { const a = L.buy.filter(x => g(x) === k && !(x.k in sh.got)); if (a.length) out.push('', t, ...a.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}${x.free ? '' : ': ' + buyTxt(x)}`)); }
+  for (const [k, t] of [...AISLE, ['outros', 'Outros']]) { const a = L.buy.filter(x => g(x) === k && !isGot(sh, x.k)); if (a.length) out.push('', t, ...a.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}${x.free ? '' : ': ' + buyTxt(x)}`)); }
   if (L.have.length) out.push('', 'Conferir em casa', ...L.have.map(x => `- ${x.n}${x.how ? ' ' + x.how : ''}: pelo menos ${buyTxt(x, true)}`));
   return out.join('\n');
 }
@@ -3497,7 +3524,7 @@ function dpAddSheet() {
   $('#dp-q').addEventListener('input', draw); $('#dp-q').focus();
 }
 function despAct(a, el) {
-  const k = el.dataset.k, sh = S.shop, done = () => { save(); render(); };
+  const k = el.dataset.k, sh = curShop(), done = () => { save(); render(); };
   switch (a) {
     case 'dp-st': { const r = pantryRows().find(x => x.k === k), s = r && r.s === el.dataset.s ? '' : el.dataset.s; pantrySet(k, {s}); done(); if (s === 'fim' && outNext(k).length) toast(`${r.n} acabou, mas está no plano`, () => outSheet(k, r.n), 'Trocar'); if (!$('#sheet').hidden) dpItemSheet(k); break; }
     case 'dp-item': dpItemSheet(k); break;
@@ -3520,6 +3547,8 @@ function despAct(a, el) {
       closeSheet(); done(); toast(inList ? 'Entrou na lista' : 'Anotado'); break;
     }
     case 'dp-home': dpView = 'casa'; window.scrollTo(0, 0); render(); break;
+    case 'dp-open': cur.area = 'alim'; localStorage.setItem('diario-area', cur.area); cur.tab = 'despensa'; dpView = 'lista'; window.scrollTo(0, 0); render(); break;
+    case 'dp-seen': pantry().seen = missing().map(x => x.k); S.pantry.u = now(); done(); break;
     case 'dp-list': dpView = 'lista'; window.scrollTo(0, 0); render(); break;
     case 'dp-new': shopStart(newShop()); break;
     case 'dp-edit': { // os dias que já passaram saem do começo, também das divisões
@@ -3550,7 +3579,12 @@ function despAct(a, el) {
       delete dpPlan.edit; S.shop = dpPlan; S.shop.undo = []; S.shop.items = shopNeed(S.shop); shopApply(); S.shop.u = now(); dpPlan = null; compMemo = {}; dpView = 'lista'; window.scrollTo(0, 0); done();
       if (chg) toast('As trocas já estão no diário desses dias'); break;
     }
-    case 'dp-got': if (k in sh.got) { const s = sh.got[k]; delete sh.got[k]; pantrySet(k, {s}, sh.items.find(x => x.k === k)); } else { sh.got[k] = (pantry().items[k] || {}).s || ''; pantrySet(k, {s: 'tem'}, sh.items.find(x => x.k === k)); } sh.u = now(); done(); break;
+    case 'dp-got': {
+      const it = sh.items.find(x => x.k === k), was = (pantry().items[k] || {}).s || '';
+      if (isGot(sh, k)) { const s = sh.got[k]; delete sh.got[k]; pantrySet(k, {s}, it); }
+      else { sh.got[k] = was; pantrySet(k, {s: 'tem', b: {d: todayISO(), s: was}}, it); }
+      if (!sh.auto) sh.u = now(); done(); break;
+    }
     case 'dp-force': sh.force[k] = 1; sh.u = now(); done(); break;
     case 'dp-send': {
       const t = shopText(sh);
@@ -5501,7 +5535,7 @@ function renderHome() {
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
-  ${tipCard()}${noPlanCard()}
+  ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
   ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t), shouldPlan.k > 0 ? (tot.k >= shouldPlan.k * .9 ? 'tá no ritmo ✓' : `era pra estar em ${fmt0(shouldPlan.k)} kcal`) : '', shouldPlan.k > 0 ? shouldPlan : null)}
