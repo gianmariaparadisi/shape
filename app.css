@@ -1266,7 +1266,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .opt .top-l:has(> .fa) + .delta { margin-left: 36px; }
 @media (max-width: 350px) { .plan-opt .fa { width: 24px; height: 24px; } }
 :root[data-mode=dark] .tweek.bandeiras .tw { background-blend-mode: soft-light; }
-.mc-art img { width: 35px; height: 35px; }
 /* descrever a refeição: conferência com a quantidade de cada alimento */
 .md-r { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .sheet h2 + .md-r { border-top: 0; }
