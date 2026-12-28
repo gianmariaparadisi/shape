@@ -1238,3 +1238,8 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 /* aviso: o texto usa a largura da tela e o botão fica ao lado, sempre alinhado */
 .toast { display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
 .toast button { margin: 0; padding: 0; flex: none; }
+/* desenhos em aquarela (Gian 28/12): imagens com fundo transparente; cada metade da capa presa na sua borda */
+.capa > img { position: absolute; top: 0; left: 0; width: 50%; height: 100%; object-fit: cover; object-position: left center; pointer-events: none; }
+.capa > img + img { left: auto; right: 0; object-position: right center; }
+.th-f img { width: 62px; height: 62px; }
+.mc-art img { width: 35px; height: 35px; }

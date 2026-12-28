@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 132; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 134; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1008,8 +1008,8 @@ const TH_B = [['neutro', 'Cinza', '#f4f5f4', '#ffffff', '#121412', '#1c1f1c'], [
   ['gelo', 'Gelo', '#eff3f8', '#ffffff', '#0f1318', '#1a1f27'], ['menta', 'Menta', '#edf4ee', '#ffffff', '#0e1510', '#18211a'], ['lavanda', 'Lavanda', '#f3f1f9', '#ffffff', '#131119', '#1e1a26'], ['rose', 'Rosé', '#f8f0f1', '#ffffff', '#170f11', '#231a1c']];
 const TH_PRE = [['maca', 'maca', 'rose'], ['pessego', 'pessego', 'areia'], ['banana', 'banana', 'areia'], ['lima', 'lima', 'neutro'],
   ['mirtilo', 'mirtilo', 'gelo'], ['uva', 'uva', 'lavanda']].map(([p, sc, b]) => [thName(p), p, sc, b]);
-// desenho da fruta de cada tema (FRUTAS, no arte.js)
-const fruitSvg = id => `<svg viewBox="0 0 64 64" aria-hidden="true">${FRUTAS[LOC.icons[id] || id] || ''}</svg>`;
+// desenho da fruta de cada tema (arte/f-*.webp)
+const fruitSvg = id => arteImg('f-' + (LOC.icons[id] || id));
 const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i) => v + (B[i] - v) * t)); };
@@ -1069,12 +1069,12 @@ function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 // capa do alto das telas: cor lisa, folhas e frutas só nas bordas
 // (cada metade fica presa na sua borda: em tela estreita quem perde espaço é o meio, nunca o desenho)
-const capa = (k, h) => [[0, 'xMin'], [183, 'xMax']].map(([x, a]) => `<svg aria-hidden="true" viewBox="${x} 0 183 ${h}" preserveAspectRatio="${a}YMid slice">${CENAS[k]}</svg>`).join('');
+const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes']};
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
-  return c ? `<div class="capa">${capa(c[0], 104)}<span>${c[1]}</span></div>` : '';
+  return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
@@ -1494,7 +1494,7 @@ function mealArt(list) { // [{n, p}]: nome e proteína na porção
   const top = list.reduce((a, b) => !a || b.p > a.p ? b : a, null);
   const n = top ? String(top.n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/-/g, ' ').toLowerCase() : '';
   const hit = ARTE_RX.find(([, rx]) => rx.test(n));
-  return `<span class="mc-art"><svg aria-hidden="true" viewBox="0 0 64 64">${ARTE[hit ? hit[0] : 'prato']}</svg></span>`;
+  return `<span class="mc-art">${arteImg('a-' + (hit ? hit[0] : 'prato'))}</span>`;
 }
 function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
@@ -5575,7 +5575,7 @@ function renderHome() {
   const next = (homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m))) || S.settings.meals.find(m => mealTime(m) != null && nowMin <= mealTime(m) + 60 && pendingOf(m))
     || S.settings.meals.find(m => pendingOf(m));
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje', 172)}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
