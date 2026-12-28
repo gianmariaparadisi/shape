@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 137; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 138; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -3082,7 +3082,8 @@ function measure(f, q) {
   if (M.pp && q < 8) return part(...M.pp);
   if (M.p) return part(...M.p);
   if (M.u) { const b = pickUnit(M, q * facOf(f)); return b ? unitTxt(M, b.n, b.z) : ''; }
-  if (f.u && f.un) { const [w, ...r] = f.un.split(' '), pl = /r$/.test(w) ? w + 'es' : w + 's'; return part(f.un, [pl, ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '), f.u); }
+  // f.un pode vir de um alimento compartilhado por outra pessoa: escapa, senão vira HTML no innerHTML (measure entra sem esc em mq() e na prévia)
+  if (f.u && f.un) { const [w, ...r] = f.un.split(' '), pl = /r$/.test(w) ? w + 'es' : w + 's'; return part(esc(f.un), esc([pl, ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' ')), f.u); }
   return '';
 }
 const mq = (f, q) => { const m = measure(f, q); return m ? ` <span class="med">(${m})</span>` : ''; };
