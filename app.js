@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 157; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 159; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -940,7 +940,7 @@ function demoStart() {
   closeSheet(true); $('#guide')?.remove(); guideI = -1;
   demo = {saved: JSON.stringify(S), area: cur.area, i: 0, shown: -1};
   S = demoState(); S.demo = true;
-  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; stayReset();
   document.body.classList.remove('welcome'); document.body.classList.add('demo');
   cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
 }
@@ -951,7 +951,7 @@ function demoEnd(done) {
   document.body.classList.remove('demo');
   // na tela de boas-vindas (ainda sem dados) não grava nada: senão o app pularia as boas-vindas na próxima vez
   if (S.settings.owner) { S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); }
-  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; stayReset();
   closeSheet(true); cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
   toast(done ? 'Pronto: desfiz tudo o que você fez no treino' : 'Treino encerrado: desfiz tudo');
 }
@@ -1395,6 +1395,7 @@ const artImgs = () => [...document.querySelectorAll('#cena img, #view img')];
 let lastScr = null;
 function render() {
   const pos = posSave(), imgs = artImgs();
+  if (lastScr && lastScr !== screenKey()) { const h = homeMeal; stayReset(); homeMeal = h; }
   render0();
   for (const n of artImgs()) { const i = imgs.findIndex(o => o.outerHTML === n.outerHTML); if (i >= 0) n.replaceWith(imgs.splice(i, 1)[0]); }
   posBack(pos); lastScr = screenKey();
@@ -1588,9 +1589,18 @@ function faOf(f) {
 const foodArt = (f, attrs) => faImg(faOf(f), attrs);
 // desenho da refeição (Gian 28/12): só conta o que está no prato (comido, ou planejado e ainda não tirado nem trocado);
 // vale o alimento com mais proteína. Sem desenho para ele = prato feito
-function mealArt(list) { // [{n, p}]: nome e proteína na porção
+// fio do prato: enche com as calorias comidas sobre as planejadas da refeição naquele dia (Gian 29/12); sem pct, fio vazio.
+// Anima da parte em que estava até a nova
+const artPct = {};
+function mealRing(pct, key) {
+  const v = pct >= 100 ? 100 : Math.min(95, Math.round(pct || 0)), de = artPct[key] ?? v;
+  if (key) artPct[key] = v;
+  const c = (cls, x) => `<circle class="${cls}" cx="25" cy="25" r="23" pathLength="100"${x}/>`;
+  return `<svg class="mc-ring" viewBox="0 0 50 50" aria-hidden="true">${c('t', '')}${v ? c('v' + (de !== v ? ' go' : ''), ` stroke-dasharray="${v} 100" style="--de:${de}"`) : ''}</svg>`;
+}
+function mealArt(list, pct, key) { // [{n, p}]: nome e proteína na porção
   const top = list.reduce((a, b) => !a || b.p > a.p ? b : a, null), k = top ? faOf(top) : 'generico';
-  return `<span class="mc-art">${faImg(k === 'generico' ? 'prato' : k)}</span>`;
+  return `<span class="mc-art">${mealRing(pct, key)}${faImg(k === 'generico' ? 'prato' : k)}</span>`;
 }
 function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
@@ -1602,6 +1612,11 @@ function pbar(label, val, target, unit, key, round, compact, plan) {
 }
 const openMeals = {}, openSubs = {}, moreOpen = {};
 let homeMeal = null; // Hoje: refeição aberta pelo "Já comi"
+// Gian 29/12: "Cuidado com auto-fechar refeições quando elas forem finalizadas [...] sai e você não sabe onde estão as
+// coisas". Enquanto a pessoa está na tela, o que o app abriu ou pôs ali fica: a refeição terminada continua aberta e no
+// lugar, e o item comprado não desce na lista. Só arruma de novo quando ela sai da tela e volta
+let stay = {auto: {}, home: [], got: {}};
+const stayReset = () => { homeMeal = null; stay = {auto: {}, home: [], got: {}}; };
 // quantidade do item do plano no dia (pode ter sido reduzida para equilibrar)
 // opção do item usada no ajuste do dia (o assistente usa o alimento que ele tem comido nesse item)
 const planOi = (date, it) => { const o = ((S.days[date] || {}).adjO || {})[it.id]; return o != null && it.opts[o] && food(it.opts[o].f) ? o : 0; };
@@ -1637,8 +1652,8 @@ function mealStat(mt, pt) {
   return {cls, txt};
 }
 // card recolhível de uma refeição (usado no Diário e na tela Hoje)
-// home: em Hoje o + fica no alto do cartão, à vista sem rolar
-function mealCardHtml(date, m, forceOpen, home) {
+// cartão da refeição, igual em Hoje e na Dieta (Gian 29/12): o + no alto, à vista mesmo com ela fechada
+function mealCardHtml(date, m, forceOpen) {
   const day = getDay(date), openKey = date + ':';
   const firstPend = S.settings.meals.find(m => (S.plan.meals[m.id] || []).some(it => it.opts[0] && food(it.opts[0].f) && !(day.meals[m.id] || []).some(e => e.pl === it.id) && !skipped(day, m.id, it)));
   let html = '';
@@ -1651,7 +1666,8 @@ function mealCardHtml(date, m, forceOpen, home) {
     const pt = planMealTotal(m.id);
     const st = openMeals[openKey + m.id];
     const curMeal = date === todayISO() ? (compState(date)?.next || S.settings.meals.find(x => mealTime(x) != null && nowMinutes() <= mealTime(x) + 60) || firstPend) : null;
-    const open = st != null ? st : forceOpen || !!(curMeal && curMeal.id === m.id);
+    if (curMeal) stay.auto[date] ??= curMeal.id;
+    const open = st != null ? st : forceOpen || stay.auto[date] === m.id;
     const totN = planItems.length - nSkip, doneN = totN - pending.length;
     const ms = pt.k && items.length ? mealStat(mt, pt) : null;
     let chip;
@@ -1659,17 +1675,18 @@ function mealCardHtml(date, m, forceOpen, home) {
     else if (pending.length) chip = `<span class="chip-s">${doneN}/${totN}</span>`;
     else if (ms) { const dk = Math.round(mt.k - pt.k), kc = status(mt.k, pt.k).cls; chip = `<span class="chip-s ${ms.cls}">${ms.cls === 'ok' ? 'na meta ✓' : kc === 'ok' ? 'kcal ✓' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'}</span>`; }
     else chip = `<span class="chip-s ok">✓</span>`;
-    const sumLine = ms ? macroBal(mt, pt) : `${fmt0(mt.k)}${pt.k ? ' / ' + fmt0(pt.k) : ''} kcal · P ${fmt0(mt.p)}${pt.p ? '/' + fmt0(pt.p) : ''} g`;
-    const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
-    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''} ${home ? 'mc-home' : ''}">
+    // planejado do dia: o que já comeu mais o que ainda falta, com trocas, ajustes, tirados e o que veio de outra refeição
+    const dp = [...pending.map(it => [food(it.opts[planOi(date, it)].f), planQ(date, it)]), ...((day.extra || {})[m.id] || []).map(x => [food(x.f), x.q])]
+      .reduce((t, [f, q]) => f ? addM(t, macrosOf(f, q)) : t, mt);
+    const sumLine = ms ? macroBal(mt, pt) : `${fmt0(mt.k)}${dp.k > mt.k ? ' / ' + fmt0(dp.k) : ''} kcal · P ${fmt0(mt.p)}${dp.p > mt.p ? '/' + fmt0(dp.p) : ''} g`;
+    const pct = dp.k ? mt.k / dp.k * 100 : 0;
+    html += `<section class="meal mc mc-dia ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''}">
       <button class="mc-head" data-action="toggle-meal" data-meal="${m.id}" aria-expanded="${open}">
-        <div class="mc-t">${mealArt(plate)}<h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
-        <div class="mc-s">${sumLine}</div>
-        ${pt.k ? `<div class="mc-bar ${pending.length || !ms ? 'prog' : ms.cls}"><span style="width:${pct}%"></span></div>` : ''}
+        <div class="mc-t">${mealArt(plate, pct, date + ':' + m.id)}<h2>${esc(m.name)}</h2>${chip}</div>
+        <div class="mc-s"><span>${sumLine}</span><span class="caret">▾</span></div>
       </button>`;
-    const addB = `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
-    if (home) html += addB;
-    if (!forceOpen || home) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
+    html += `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
+    { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
     if (!open) { html += '</section>'; return html; }
     html += `<div class="mc-body" data-anim="meal:${m.id}">`;
     if (pt.k && items.length) html += `<div class="mc-macros">P ${fmt0(mt.p)}/${fmt0(pt.p)} · C ${fmt0(mt.c)}/${fmt0(pt.c)} · G ${fmt0(mt.g)}/${fmt0(pt.g)} g</div>`;
@@ -1717,7 +1734,7 @@ function mealCardHtml(date, m, forceOpen, home) {
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
     if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button class="adj" data-action="unadj" data-item="${it.id}" aria-label="Voltar ${esc(food(it.opts[0].f).n)}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
-    html += `${home ? '' : `<div class="meal-actions">${addB}</div>`}</div></section>`;
+    html += '</div></section>';
   return html;
 }
 function renderDay() {
@@ -3676,6 +3693,7 @@ function shopLists(sh) {
 }
 const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
 function renderShopList(sh, L) {
+  const gotAt = k => stay.got[k] ??= isGot(sh, k) ? 1 : 0; // comprado agora fica na mesma linha; vai para o fim só na próxima visita
   const cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
   const tag = x => isGot(sh, x.k) ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
   const row = x => { const on = isGot(sh, x.k), k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button>${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
@@ -3684,7 +3702,7 @@ function renderShopList(sh, L) {
     <section class="card"><h2>Lista de compras</h2><div class="small muted">${sh.auto ? `O que falta para ${shopSpan(sh)}` : shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
       <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="${sh.auto ? 'dp-new' : 'dp-edit'}">${sh.auto ? 'Lista completa' : 'Mudar dias ou trocas'}</button></div></section>
     ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r">${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
-    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => isGot(sh, p.k) - isGot(sh, q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
+    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => gotAt(p.k) - gotAt(q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
     <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
 }
 function shopText(sh) {
@@ -4241,10 +4259,10 @@ function despAct(a, el) {
       if (inList && sh.items.some(x => x.k === b.k)) sh.force[b.k] = 1; else pantrySet(b.k, {s: inList ? 'fim' : 'tem'}, {n: b.n, f: f.id || null});
       closeSheet(); done(); toast(inList ? 'Entrou na lista' : 'Anotado'); break;
     }
-    case 'dp-home': dpView = 'casa'; window.scrollTo(0, 0); render(); break;
+    case 'dp-home': stay.got = {}; dpView = 'casa'; window.scrollTo(0, 0); render(); break;
     case 'dp-open': cur.area = 'alim'; localStorage.setItem('diario-area', cur.area); cur.tab = 'despensa'; dpView = 'lista'; window.scrollTo(0, 0); render(); break;
     case 'dp-seen': pantry().seen = missing().map(x => x.k); S.pantry.u = now(); done(); break;
-    case 'dp-list': dpView = 'lista'; window.scrollTo(0, 0); render(); break;
+    case 'dp-list': stay.got = {}; dpView = 'lista'; window.scrollTo(0, 0); render(); break;
     case 'dp-new': shopStart(newShop()); break;
     case 'dp-edit': { // os dias que já passaram saem do começo, também das divisões
       const gone = Math.min(sh.n - 1, Math.max(0, daysBetween(sh.from, todayISO()))), picks = {};
@@ -6340,8 +6358,12 @@ function renderHome() {
   const after = late0 && soon;
   // Gian 28/12: o + de Hoje é o da própria refeição, no alto do cartão, e ela vem logo embaixo das calorias (sem
   // outro botão de adicionar); o "já comeu?" fica dentro dela, e as sugestões e as Metas do dia descem
+  // as que já estavam na tela ficam onde estavam, mesmo terminadas; a próxima entra embaixo
+  for (const [i, m] of [next, after].entries()) if (m && !stay.home.some(x => x.id === m.id)) stay.home.push({id: m.id, open: !i});
+  const shown = stay.home.map(x => ({m: S.settings.meals.find(m => m.id === x.id), open: x.open})).filter(x => x.m);
   const lastM = [...S.settings.meals].reverse().find(m => mealTime(m) != null && mealTime(m) <= nowMin) || S.settings.meals[0];
-  const askOut = ask && ![next, after].some(m => m && m.id === ask.id);
+  const askOut = ask && !shown.some(x => x.m.id === ask.id);
+  const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
@@ -6355,9 +6377,8 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
-  ${next ? mealCardHtml(t, next, true, true) : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
-  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after, false, true)}` : ''}
+  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${shown.map(x => `<div class="section-title">${titleOf(x.m)}</div>${mealCardHtml(t, x.m, x.open)}`).join('')}
+  ${next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
   ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
@@ -8072,7 +8093,7 @@ document.addEventListener('click', ev => {
   if (aBtn) {
     // Gian 23/12: tocar numa aba de baixo sempre abre a primeira seção dela (Evolução abre nos gráficos)
     const a = aBtn.dataset.area;
-    cur.area = a; if (AREAS[a] && AREAS[a].subs.length) cur.sub[a] = AREAS[a].subs[0][0]; homeMeal = null;
+    cur.area = a; if (AREAS[a] && AREAS[a].subs.length) cur.sub[a] = AREAS[a].subs[0][0]; stayReset();
     localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', 'evo'); window.scrollTo(0, 0); render(); return;
   }
   const sBtn = ev.target.closest('#subtabs button');
@@ -8894,7 +8915,7 @@ document.addEventListener('visibilitychange', () => {
   // com uma folha aberta a pessoa estava no meio de algo: fica onde estava
   if (!idleBack() || !$('#sheet').hidden) return;
   localStorage.setItem('diario-visto', Date.now());
-  cur.area = 'hoje'; cur.date = todayISO(); homeMeal = null; localStorage.setItem('diario-area', 'hoje'); window.scrollTo(0, 0); render();
+  cur.area = 'hoje'; cur.date = todayISO(); stayReset(); localStorage.setItem('diario-area', 'hoje'); window.scrollTo(0, 0); render();
 });
 addEventListener('pagehide', () => localStorage.setItem('diario-visto', Date.now()));
 
