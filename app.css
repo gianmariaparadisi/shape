@@ -1309,14 +1309,16 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .dz-x { flex: none; min-height: 36px; min-width: 36px; padding: 4px 12px; margin: 0; }
 .dz-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; min-height: 36px; font: inherit; color: inherit; text-align: left; }
 .dz-s { color: var(--muted); font-size: 20px; }
-.dz-mes { display: flex; align-items: center; gap: 16px; }
-.dz-mes h2 { margin-bottom: 4px; }
-.dz-mes .dz-b { margin: 8px 0 5px; }
-.dz-fr { flex: none; width: 84px; height: 84px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; }
-.dz-fr img { width: 62px; height: 62px; }
-.dz-fr:not(.on) img { filter: grayscale(1); opacity: .38; }
-.dz-frs { display: flex; flex-wrap: wrap; gap: 14px; text-align: center; }
-.dz-frs img { width: 52px; height: 52px; display: block; margin: 0 auto 2px; }
+.dz-mes .dz-b { margin: 2px 0 8px; }
+.dz-exp { margin: 4px 6px 14px; text-align: center; }
+/* o bowl de frutas: banner da pessoa */
+.capa.bowl-b { height: auto; aspect-ratio: 366 / 252; margin-bottom: 12px; display: block; }
+.bowl { display: block; width: 100%; aspect-ratio: 366 / 224; position: relative; z-index: 1; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.bowl-t { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 14px; z-index: 1; }
+.dz-frs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dz-frs .bowl { background: var(--e-fundo); border-radius: 14px; }
+.bowl-a { background: var(--e-fundo); color: var(--e-tinta); border-radius: 20px; padding-bottom: 10px; text-align: center; margin-bottom: 14px; }
+.bowl-a .small { color: inherit; }
 .am-i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg); color: var(--text); display: grid; place-items: center; font-weight: 700; }
 .dz-cod { text-align: center; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
 /* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */

@@ -1114,6 +1114,7 @@ const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:amigos': ['desaf', 'Amigos']};
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
+  if (cur.area === 'desafios' && cur.tab === 'meus') return bowlHtml();
   return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
 }
 function themeCard() {
@@ -6897,7 +6898,7 @@ function renderFoods() {
 /* ---------- desafios (Gian 29/12) ----------
    Primeiro os individuais, "faça o primeiro isso, o primeiro aquilo" (DZ_PRIM); depois um rodízio que o app sorteia
    sozinho: 2 do dia e 1 da semana (DZ_TIPOS), com a meta subindo quando a pessoa cumpre e descendo quando não cumpre.
-   No mês, tantos desafios valem a fruta do mês. Tudo sai do que já está registrado, nada é marcado à mão.
+   Cada um põe no bowl a fruta da estação, e a meta do mês põe mais 3. Tudo sai do que já está registrado, nada é marcado à mão.
    Limites: nenhum desafio pede para comer menos, perder peso, pular refeição ou passar da meta de água ou proteína.
    S.dz = {u, ini, f: {id: dia em que cumpriu}, pul: {passo pulado}, lv: {tipo: nível}, cur: [{id, k, m, i, f, ok}],
    ult: [últimos tipos], tr (trocas), mes: {'AAAA-MM': {m: meta, n}}, am: {nome, cod, u}}. */
@@ -7001,9 +7002,91 @@ function dzSoon() {
   }, 900);
 }
 const dzPonto = () => !S.demo && !!localStorage.getItem('shape-dz-novo');
-/* a fruta do mês: as mesmas pintadas dos temas */
-const DZ_FRUTAS = [['uva', 'Uva'], ['maca', 'Maçã'], ['caju', 'Caju'], ['banana', 'Banana'], ['limao', 'Limão'], ['acai', 'Açaí'], ['pitanga', 'Pitanga'], ['jabuticaba', 'Jabuticaba']];
-const dzFruta = ym => { const [y, m] = ym.split('-').map(Number); return DZ_FRUTAS[(y * 12 + m - 1) % DZ_FRUTAS.length]; };
+/* ---------- bowl de frutas (Gian 29/12) ----------
+   O banner da pessoa: cada desafio cumprido põe uma fruta no bowl, e bater a meta do mês põe 3 de uma vez. Com BOWL_N
+   ele fica cheio, vai para a coleção e começa outro. Dá para mexer nas frutas com o dedo. A fruta é a da estação no mês
+   em que o desafio foi cumprido (calendário da CEAGESP, volumes de 2025; pitanga não está na tabela). Tudo sai de S.dz:
+   dzSeq é uma letra por fruta, de a (janeiro) a l (dezembro), na ordem em que entraram. */
+const BOWL_N = 30, BOWL_MES = 3, BW = 366, BH = 224;
+const DZ_FRUTAS = [['manga', 'mangas'], ['figo', 'figos'], ['goiaba', 'goiabas'], ['caqui', 'caquis'], ['maca', 'maçãs'], ['mexerica', 'mexericas'],
+  ['maracuja', 'maracujás'], ['morango', 'morangos'], ['jabuticaba', 'jabuticabas'], ['pitanga', 'pitangas'], ['caju', 'cajus'], ['uva', 'uvas']];
+const dzMeses = () => { const z = dzSt(); return [...new Set([...Object.keys(z.mes), ...Object.values(z.f).filter(Boolean).map(d => d.slice(0, 7))])].sort(); };
+const dzSeq = () => dzMeses().map(m => { const n = dzNoMes(m), g = (dzSt().mes[m] || {}).m; return 'abcdefghijkl'[+m.slice(5) - 1].repeat(n + (g && n >= g ? BOWL_MES : 0)); }).join('');
+const bowlAgora = q => { const B = bowlDe(q.length); return q.slice(B.ini, B.ini + B.n); };
+// o bowl de agora: quantos já encheram e quantas frutas há neste. Cheio fica à mostra até a próxima fruta
+const bowlDe = n => { const c = Math.floor(n / BOWL_N), r = n - c * BOWL_N; return n && !r ? {cheios: c, n: BOWL_N, ini: n - BOWL_N} : {cheios: c, n: r, ini: c * BOWL_N}; };
+const frutaTipo = c => 'f-' + (DZ_FRUTAS['abcdefghijkl'.indexOf(c)] || DZ_FRUTAS[0])[0];
+const bowlImg = {}; // desenhos já abertos
+function bowlArte(n, cb) { let i = bowlImg[n]; if (!i) { i = bowlImg[n] = new Image(); i.src = `arte/${n}.webp`; } if (!i.complete) i.addEventListener('load', cb, {once: true}); return i; }
+// monta o desenho de um bowl: q = as letras das frutas dele; mexe = dá para arrastar; novas = quantas caem agora
+function bowlNovo(uid, q, novas, mexe) {
+  const N = Math.min(q.length, BOWL_N), cv = document.createElement('canvas'), g = cv.getContext('2d'), k = Math.min(3, window.devicePixelRatio || 2);
+  cv.width = BW * k; cv.height = BH * k; cv.className = 'bowl'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Bowl com ${N} de ${BOWL_N} frutas`);
+  const R = 18, cx = BW / 2, bx = 124, by = 104, topo = 104, F = []; // bx, by: meia largura e fundo do vidro; topo: a borda
+  let raf = 0, quieto = 0, pega = null, fila = [];
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cai = i => { const x = cx + (dzRnd(uid + i) - 0.5) * 90, y = -R - dzRnd(i + uid) * 30; F.push({i, t: frutaTipo(q[i]), x, y, px: x, py: y, a: dzRnd(uid + i + 'a') * 6.3}); };
+  const dentro = f => {
+    const dx = f.x - cx;
+    if (f.y > topo) { const u = dx / (bx - R - 3), v = (f.y - topo) / (by - R - 4), d = Math.hypot(u, v); if (d > 1) { f.x = cx + dx / d; f.y = topo + (f.y - topo) / d; } }
+    else { const w = Math.max(26, bx - R - 3 - (topo - f.y) * 0.62); if (Math.abs(dx) > w) f.x = cx + Math.sign(dx) * w; }
+  };
+  const passo = () => {
+    let m = 0;
+    for (const f of F) {
+      const vx = (f.x - f.px) * 0.975, vy = (f.y - f.py) * 0.975; f.px = f.x; f.py = f.y;
+      if (f === pega) { f.x += (f.mx - f.x) * 0.35; f.y += (f.my - f.y) * 0.35; } else { f.x += Math.max(-9, Math.min(9, vx)); f.y += Math.max(-9, Math.min(9, vy + 0.32)); }
+    }
+    for (let q = 0; q < 6; q++) {
+      for (let a = 0; a < F.length; a++) for (let b = a + 1; b < F.length; b++) {
+        const A = F[a], C = F[b], dx = C.x - A.x, dy = C.y - A.y, d = Math.hypot(dx, dy) || 0.01, o = 2 * R - 3 - d;
+        if (o > 0) { const s = o / d * 0.5; A.x -= dx * s; A.y -= dy * s; C.x += dx * s; C.y += dy * s; }
+      }
+      F.forEach(dentro);
+    }
+    for (const f of F) { const d = f.x - f.px; m = Math.max(m, Math.hypot(d, f.y - f.py)); if (Math.abs(d) > 0.08) f.a += d / R * 0.7; }
+    quieto = m < 0.12 ? quieto + 1 : 0;
+  };
+  const pinta = () => {
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, BW, BH);
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.ellipse(cx, topo, bx - 2, by - 2, 0, 0, Math.PI); g.fill();
+    for (const f of F) { const im = bowlArte(f.t, pinta); if (!im.complete || !im.naturalWidth) continue; g.save(); g.translate(f.x, f.y); g.rotate(f.a); g.drawImage(im, -R * 1.22, -R * 1.22, R * 2.44, R * 2.44); g.restore(); }
+    const im = bowlArte('bowl', pinta); if (im.complete && im.naturalWidth) g.drawImage(im, cx - 130, topo - 14, 260, 130);
+  };
+  let espera = 0;
+  const anda = () => {
+    raf = 0; if (!cv.isConnected) return;
+    if (fila.length && --espera <= 0) { cai(fila.shift()); espera = 16; quieto = 0; }
+    passo(); pinta();
+    if (pega || fila.length || quieto < 25) raf = requestAnimationFrame(anda);
+  };
+  const acorda = () => { quieto = 0; if (!raf) raf = requestAnimationFrame(anda); };
+  // as que já estavam entram assentadas; só as novas caem
+  const nov = calmo ? 0 : Math.min(novas, N);
+  for (let i = 0; i < N - nov; i++) { cai(i); for (let s = 0; s < 22; s++) passo(); }
+  for (let s = 0; s < 160 && F.length; s++) passo();
+  for (let i = N - nov; i < N; i++) fila.push(i);
+  if (mexe) {
+    const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * BW / r.width, (e.clientY - r.top) * BH / r.height]; };
+    cv.addEventListener('pointerdown', e => { const [x, y] = pt(e); const f = [...F].reverse().find(f => Math.hypot(f.x - x, f.y - y) < R * 1.5); if (!f) return; pega = f; f.mx = x; f.my = y; try { cv.setPointerCapture(e.pointerId); } catch {} acorda(); });
+    cv.addEventListener('pointermove', e => { if (pega) { [pega.mx, pega.my] = pt(e); acorda(); } });
+    for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => { pega = null; acorda(); });
+    // com uma fruta na mão a tela não rola; fora dela, rola normal
+    cv.addEventListener('touchmove', e => { if (pega) e.preventDefault(); }, {passive: false});
+  }
+  pinta(); return {cv, acorda, F};
+}
+let bowlMeu = null;
+// põe o meu bowl no alto da aba. O mesmo canvas volta a cada redesenho, senão as frutas recomeçariam
+function bowlPoe() {
+  const el = $('#cena .bowl-b'); if (!el) return;
+  const u = S.demo ? 'demo' : amEu(), q = dzSeq(), n = q.length, ant = S.demo ? n : Math.min(n, +(localStorage.getItem('shape-frutas') ?? 0));
+  if (!bowlMeu || bowlMeu.chave !== u + q) { bowlMeu = bowlNovo(u, bowlAgora(q), n - ant, true); bowlMeu.chave = u + q; }
+  if (!S.demo) localStorage.setItem('shape-frutas', n);
+  el.prepend(bowlMeu.cv); bowlMeu.acorda();
+}
+function bowlHtml() { const B = bowlDe(dzSeq().length); return `<div class="capa bowl-b">${capa('bowl')}<div class="bowl-t">${B.n === BOWL_N ? 'Bowl cheio!' : `<b>${B.n}</b> de ${BOWL_N} frutas`}</div></div>`; }
+
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const dzBar = (v, m) => `<div class="db-t dz-b"><span style="width:${Math.min(100, v / m * 100).toFixed(1)}%"></span></div>`;
 const dzRow = (t, v, m, o = {}) => `<div class="dz-r ${v >= m ? 'ok' : ''}"><span class="td-c">${v >= m ? '✓' : ''}</span><div class="dz-m"><b>${t}</b>${m > 1 ? dzBar(v, m) : ''}${o.sub ? `<div class="small muted">${o.sub}</div>` : ''}</div>${m > 1 ? `<span class="dz-n"><b>${(o.q || String)(v)}</b> / ${(o.q || String)(m)}</span>` : ''}${o.bt || ''}</div>`;
@@ -7011,15 +7094,14 @@ function renderDesafios() {
   if (cur.tab === 'amigos') return renderAmigos();
   { const f = dzTick(); if (f.length && !S.demo) setTimeout(() => toast(f.length === 1 ? 'Desafio cumprido: ' + f[0] : f.length + ' desafios cumpridos'), 300); }
   localStorage.removeItem('shape-dz-novo');
-  const z = dzSt(), t = todayISO(), ym = t.slice(0, 7), M = z.mes[ym] || {m: dzMesMeta(t)}, n = dzNoMes(ym), [fr, frN] = dzFruta(ym), mes = MESES[+ym.slice(5) - 1];
+  const z = dzSt(), t = todayISO(), ym = t.slice(0, 7), M = z.mes[ym] || {m: dzMesMeta(t)}, n = dzNoMes(ym), q = dzSeq(), n0 = q.length, bw = bowlDe(n0), fr = DZ_FRUTAS[+ym.slice(5) - 1][1], mes = MESES[+ym.slice(5) - 1];
   const prim = dzPrim(), nF = DZ_PRIM.filter(p => z.f['p:' + p.k] != null).length;
   const at = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k], d = daysBetween(t, c.f);
     return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q, sub: T.p === 's' && !c.ok ? (d ? `faltam ${d + 1} dias` : 'último dia') : '', bt: c.ok ? '' : `<button class="linkish small dz-x" data-action="dz-outro" data-id="${c.id}" aria-label="Trocar este desafio">⇆</button>`}); };
-  const gan = Object.keys(z.mes).filter(m => m <= ym && dzNoMes(m) >= z.mes[m].m).sort();
   const dia = at.filter(c => DZ_TIPOS[c.k].p === 'd'), sem = at.filter(c => DZ_TIPOS[c.k].p === 's'), cj = amCache().c.filter(x => x.fim >= t && x.p[amEu()] != null);
-  view.innerHTML = `<section class="card dz-mes"><div class="dz-fr ${n >= M.m ? 'on' : ''}">${arteImg('f-' + fr)}</div><div class="dz-m"><h2>Desafio de ${mes}</h2>
-      <div class="small">${n >= M.m ? `${frN} de ${mes}: é sua. Você cumpriu ${n} desafios.` : `Cumpra ${M.m} desafios e ganhe a fruta do mês.`}</div>
-      ${dzBar(n, M.m)}<div class="small muted"><b>${n}</b> de ${M.m}${n >= M.m ? '' : ` · ${(d => d ? `faltam ${d + 1} dias` : 'último dia')(daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0))))}`}</div></div></section>
+  bowlPoe();
+  view.innerHTML = `${n0 ? '' : '<div class="small muted dz-exp">Cada desafio cumprido põe uma fruta no seu bowl. Em ${mes}, ${fr}.</div>'}<section class="card dz-mes"><h2>Desafio de ${mes} <span class="sub">${n >= M.m ? 'cumprido' : (d => d ? `faltam ${d + 1} dias` : 'último dia')(daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0))))}</span></h2>
+      ${dzBar(n, M.m)}<div class="small">${n >= M.m ? `Você cumpriu ${n} desafios e ganhou mais ${BOWL_MES} ${fr}.` : `<b>${n}</b> de ${M.m} desafios. Chegou lá, caem mais ${BOWL_MES} ${fr}.`}</div></section>
   ${prim.length ? `<section class="card"><h2>Primeiros passos <span class="sub">${nF} de ${nF + prim.length}</span></h2>
     ${prim.slice(0, 3).map(p => `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}
     ${at.length ? '' : '<div class="small muted" style="margin-top:8px">Logo depois, o app sorteia desafios novos todo dia.</div>'}</section>` : ''}
@@ -7027,13 +7109,14 @@ function renderDesafios() {
   ${sem.length ? `<section class="card"><h2>Esta semana</h2>${sem.map(row).join('')}</section>` : ''}
   <section class="card"><h2>Em dupla</h2>${cj.map(cjRow).join('') || `<div class="small" style="margin-bottom:10px">${amCache().l.length ? 'Escolha um amigo e somem os dias dos dois.' : 'Chame um amigo e somem os dias dos dois.'}</div>`}
     ${cj.length ? '' : `<button class="btn soft wide" style="margin:0" data-action="go" data-area="desafios" data-sub="amigos">${amCache().l.length ? 'Escolher amigo' : 'Chamar um amigo'}</button>`}</section>
-  ${gan.length ? `<section class="card"><h2>Frutas que você ganhou</h2><div class="dz-frs">${gan.map(m => `<div>${arteImg('f-' + dzFruta(m)[0])}<span class="small">${MONTHS[+m.slice(5) - 1]} ${m.slice(2, 4)}</span></div>`).join('')}</div></section>` : ''}`;
+  ${bw.cheios ? `<section class="card"><h2>Bowls que você encheu <span class="sub">${bw.cheios}</span></h2><div class="dz-frs"></div></section>` : ''}`;
+  const box = view.querySelector('.dz-frs'); if (box) for (let i = bw.cheios; i > Math.max(0, bw.cheios - 6); i--) box.append(bowlNovo(S.demo ? 'demo' : amEu(), q.slice((i - 1) * BOWL_N, i * BOWL_N), 0, false).cv);
 }
 
 /* ---------- amigos (Gian 29/12) ----------
-   O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês e a contagem do desafio em dupla.
+   O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês, o bowl de frutas e a contagem do desafio em dupla.
    Comida, peso, calorias, e-mail e o resto do diário continuam em users/{uid}, que só a própria pessoa lê.
-   Firestore (regras em firestore.rules): convites/{código} {uid, nome}; perfis/{uid} {nome, ym, n};
+   Firestore (regras em firestore.rules): convites/{código} {uid, nome}; perfis/{uid} {nome, ym, n, t: total de frutas, b: as do bowl};
    amizades/{a_b} {uids, cod}: só cria quem tem o código do outro; conjuntos/{a_b_início}: o desafio em dupla,
    cada um escreve só a própria contagem. O navegador não lê os contatos do iPhone: o convite vai pelo compartilhar. */
 var amBusy = null, amTimer = null;
@@ -7080,13 +7163,13 @@ function amSync() {
   if (amBusy) return amBusy;
   amBusy = (async () => {
     const me = amEu(), z = dzSt(), ym = todayISO().slice(0, 7), old = amCache(), am = z.am;
-    const mine = JSON.stringify([am.nome, am.cod, ym, dzNoMes(ym)]);
-    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ym, n: dzNoMes(ym)}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
+    const mine = JSON.stringify([am.nome, am.cod, ym, dzNoMes(ym), dzSeq()]);
+    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ym, n: dzNoMes(ym), t: dzSeq().length, b: bowlAgora(dzSeq())}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
     const [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
     const uids = az.map(a => a.uids.find(u => u !== me));
     const pf = uids.length ? await fsReq(':batchGet', {method: 'POST', body: {documents: uids.map(u => `${FS_DOCS}/perfis/${u}`)}}) : [];
     const P = Object.fromEntries(pf.filter(x => x.found).map(x => [x.found.name.split('/').pop(), fsO(x.found.fields)]));
-    const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0}));
+    const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0, t: +(P[u] || {}).t || 0, b: String((P[u] || {}).b || '').slice(0, 30)}));
     const vivos = [], lixo = [];
     for (const x of cj) (uids.includes(amOutro(x)) && x.fim >= addDays(todayISO(), -10) ? vivos : lixo).push(x);
     for (const x of vivos) { const v = cjMeu(x); if (x.p[me] != null && x.p[me] !== v && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
@@ -7104,7 +7187,7 @@ function amSoon(ms = 5000) { if (!amOn() || S.demo) return; clearTimeout(amTimer
 const amErr = e => e && e.status === 403 ? 'não deu para confirmar o convite' : errTxt(e);
 async function amStart(nome) {
   const z = dzSt(), cod = amCod();
-  await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7))})]);
+  await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7)), t: dzSeq().length, b: bowlAgora(dzSeq())})]);
   z.am = {nome, cod, u: now()}; dzSave(); await amSync();
 }
 async function amBusca(cod) {
@@ -7130,7 +7213,7 @@ async function amSai() {
   for (let i = 0; i < w.length; i += 400) await fsCommit(w.slice(i, i + 400));
   dzSt().am = {u: now()}; localStorage.removeItem('shape-amigos'); dzSave();
 }
-const AM_VE = 'Seus amigos veem só o seu nome, quantos desafios você cumpriu no mês e a conta do desafio em dupla. Comida, peso e o resto continuam só seus.';
+const AM_VE = 'Seus amigos veem só o seu nome, o seu bowl, quantos desafios você cumpriu no mês e a conta do desafio em dupla. Comida, peso e o resto continuam só seus.';
 function renderAmigos() {
   if (S.demo) { view.innerHTML = '<section class="card"><h2>Amigos</h2><div class="small">No dia de mentira não dá para chamar ninguém.</div></section>'; return; }
   localStorage.removeItem('shape-dz-novo');
@@ -7198,9 +7281,10 @@ async function amVe(txt) {
 function amAmigoSheet(uid) {
   const a = amCache().l.find(x => x.uid === uid); if (!a) return;
   const x = amCache().c.find(c => c.uids.includes(uid) && c.fim >= todayISO());
-  openSheet(`<h2>${esc(a.nome)}</h2>${x ? `${cjRow(x)}${x.p[amEu()] == null ? `<button class="btn primary wide" style="margin:10px 0 0" data-action="cj-sim" data-id="${esc(x.id)}">Aceitar</button>` : ''}` : `<div style="margin-bottom:10px">Escolha o desafio. Vocês têm 7 dias, e o app soma os dois.</div>
+  openSheet(`<h2>${esc(a.nome)}</h2><div class="bowl-a"><div class="small muted">${a.t ? `${bowlDe(a.t).n} de ${BOWL_N} frutas${a.t >= 2 * BOWL_N ? ` · ${bowlDe(a.t).cheios} bowls cheios` : ''}` : 'O bowl ainda está vazio'}</div></div>${x ? `${cjRow(x)}${x.p[amEu()] == null ? `<button class="btn primary wide" style="margin:10px 0 0" data-action="cj-sim" data-id="${esc(x.id)}">Aceitar</button>` : ''}` : `<div style="margin-bottom:10px">Escolha o desafio. Vocês têm 7 dias, e o app soma os dois.</div>
     ${Object.entries(CJ_TIPOS).filter(([, T]) => T.on()).map(([k, T]) => `<button class="btn soft wide" style="margin:0 0 8px" data-action="cj-novo" data-u="${esc(uid)}" data-k="${k}">${T.n}: ${T.m}${k === 'veg' ? ' diferentes' : ' dias'}</button>`).join('')}`}
     <button class="linkish small" style="margin-top:12px" data-action="am-tira" data-u="${esc(uid)}">Tirar da minha lista</button>`);
+  $('#sheet-body .bowl-a')?.prepend(bowlNovo(uid, a.b || '', 0, true).cv);
 }
 async function cjNovo(uid, k) {
   const uids = amPar(uid), ini = todayISO(), T = CJ_TIPOS[k];
@@ -7763,7 +7847,7 @@ async function wipeGo(force) {
 async function wipeLocal(keep) {
   clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
   wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
-  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last', 'shape-amigos', 'shape-dz-novo']) localStorage.removeItem(k);
+  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last', 'shape-amigos', 'shape-dz-novo', 'shape-frutas']) localStorage.removeItem(k);
   if (keep) setAcct(keep);
   if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
