@@ -1412,3 +1412,11 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub .comp-tg[aria-expanded=true] .caret { transform: rotate(180deg); }
 .hub.closed .comp-tg { margin-bottom: 0; }
 .hub > .fin { margin-bottom: 8px; }
+/* total do dia: "Meta ajustada" no canto e micronutrientes numa linha só, sem vão (Gian 29/12) */
+.ring-top { min-height: 26px; }
+.ring-top .eyebrow { margin: 0; }
+.summary .ring-top .linkish.small, .summary .mi-in > .linkish.small { margin-top: 0; }
+.summary .mi-in { margin-top: 10px; margin-bottom: -4px; }
+.kcal { position: relative; }
+.kcal > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
+@media (max-width: 359px) { .kcal > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }

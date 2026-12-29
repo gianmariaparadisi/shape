@@ -1560,12 +1560,6 @@ function status(val, target) {
   const pct = target ? val / target * 100 : 0;
   return {pct, cls: pct < 90 ? 'under' : pct <= 110 ? 'ok' : 'over'};
 }
-function statusChip(val, target, unit, round) {
-  const {cls} = status(val, target);
-  const d = val - target, f = round ? fmt0 : fmt1;
-  const txt = cls === 'ok' ? 'bateu a meta' : d < 0 ? `faltam ${f(-d)}${unit}` : `${f(d)}${unit} a mais`;
-  return `<span class="chip-s ${cls}">${txt}</span>`;
-}
 // barra do dia (Gian 28/12): fundo = nada ainda, tom claro do tema = planejado, tom escuro = comido, risco = meta.
 // Vai até 130% da meta; quando passa, só cruza o risco. plan null = sem planejado (água)
 function dayBar(val, target, plan) {
@@ -1741,6 +1735,8 @@ function mealCardHtml(date, m, forceOpen) {
     html += '</div></section>';
   return html;
 }
+// aviso discreto no canto do total, em Hoje e na Dieta; sem o "faltam X kcal", que é a conta do anel (Gian 29/12)
+const metaAjBtn = c => c.k || carryTxt(c) ? '<button class="linkish small meta-aj" data-action="carry-info">Meta ajustada</button>' : '';
 function renderDay() {
   const showD = cur.area === 'alim', showT = cur.area === 'treino', showC = cur.area === 'corpo';
   const date = cur.date;
@@ -1758,13 +1754,11 @@ function renderDay() {
   if (showD) html += `<section class="card"><h2>${ww.title}</h2>${dietWeekHtml(ww.end, date)}</section>`;
   if (showD) html += `
   <section class="card summary">
-    ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${statusChip(tot.k, planDay.k, ' kcal', true)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
+    ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${metaAjBtn(carryA)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
       <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
       <div class="spacer"></div>
     </div>`}
-    ${hasPlan ? `
-      ${carryA.k || carryTxt(carryA) ? `<div><button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button></div>` : ''}
-    ${microCardHtml(date)}` : `
+    ${hasPlan ? microCardHtml(date) : `
     <div class="macros">
       <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
       <div class="macro"><div class="lab"><i class="dot c"></i>Carboidrato</div><div class="val">${fmt1(tot.c)} g</div></div>
@@ -6401,8 +6395,7 @@ function renderHome() {
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${ringsHtml(tot, plan, plannedTotal(t))}
-    ${carryA.k ? `<button class="linkish small" data-action="carry-info">Meta ajustada pelos dias anteriores</button>` : ''}</section>`}
+  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</section>`}
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
 
 
