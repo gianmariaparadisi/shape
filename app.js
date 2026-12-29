@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 145; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 146; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -382,6 +382,8 @@ function matchSubs(it) {
   const keep = [it.opts[0]];
   for (const o of it.opts.slice(1)) {
     const f = food(o.f); if (!f) { keep.push(o); continue; }
+    // a que a pessoa escolheu pela busca, mesmo longe da meta, fica: só acerta a quantidade
+    if (o.own) { const R = {m: ref, q: it.opts[0].q, key}; o.q = swapQ(f, R) || bestQ(f, R); keep.push(o); continue; }
     const q0 = f[key] > 0 ? T / f[key] * 100 : Infinity; if (q0 > 1000) continue;
     const q = q0 >= 20 ? Math.round(q0 / 5) * 5 : Math.max(1, Math.round(q0));
     if (!subFits(key, ref, macrosOf(f, q))) continue;
@@ -546,6 +548,20 @@ function swapQ(f, ref) {
   if (ref.key === 'k' && !subFits('k', r, macrosOf(f, q))) return null;
   return rateSwap(r, macrosOf(f, q)).cls === 'bad' ? null : q;
 }
+// Qualquer alimento pode entrar no lugar de outro se a pessoa buscar (Gian 28/12: "permitir que a pessoa coloque e aí ele
+// bata os macros ao máximo"). Aqui fica a quantidade que deixa kcal e macros juntos o mais perto possível, dentro de uma
+// porção que alguém comeria. O que ficar longe as sugestões do dia compensam. As listas prontas seguem só com o que bate
+function bestQ(f, ref) {
+  if (!f || !ref || !(f.k > 0)) return null;
+  const r = ref.m, W4 = {k: 1, p: 4, c: 4, g: 9}, ks = Object.keys(W4);
+  const err = q => ks.reduce((t, x) => t + Math.abs(f[x] * q / 100 - r[x]) * W4[x], 0);
+  const lo = minAdd(f), hi = Math.max(lo, f.k < 45 ? 200 : 400);
+  // o erro é uma soma de módulos: o menor está sempre onde uma das quatro contas zera
+  const qs = ks.filter(x => f[x] > 0).map(x => r[x] / f[x] * 100).map(q => Math.min(hi, Math.max(lo, q)));
+  const q = qs.sort((a, b) => err(a) - err(b))[0];
+  return q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q));
+}
+const NOFIT_TAG = '<span class="far-tag">macros diferentes</span>';
 /* ---------- grupos de proximidade (Gian 22/12) ----------
    Troca preferida é dentro do grupo: fruta por fruta, arroz por batata/mandioca/macarrão, carne por carne ou peixe.
    Os vizinhos vêm depois, e o resto (que também bate nos macros) por último. Pelo nome; a TACO ajuda pelo grupo dela. */
@@ -616,9 +632,17 @@ function topSwaps(ref, it, n = 10) {
     const rt = rateSwap(ref.m, macrosOf(f, q));
     // parecido no perfil de macros e na densidade (arroz ↔ batata, mandioca, macarrão; não fruta ou legume)
     const dd = !vegLike(ref.m.k, rq) && f.k > 0 ? Math.abs(Math.log(f.k / dens)) * 0.35 : 0;
-    out.push({f, t: catTier(c0, foodCat(f)), s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
+    out.push({f, kn: known.has(id) || GEN_ALL.has(f.n) ? 0 : 1, t: catTier(c0, foodCat(f)), s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0)});
   }
-  return out.sort((a, b) => a.t - b.t || a.s - b.s).slice(0, n).map(x => x.f);
+  out.sort((a, b) => a.t - b.t || a.s - b.s);
+  // o mesmo grupo vem primeiro, mas não toma a lista inteira: arroz tem 13 parecidos e o pão, que também bate, nunca
+  // aparecia (Gian 28/12). Até 3 lugares do fim ficam para os vizinhos, começando pelos mais comuns
+  const near = out.filter(x => x.t === 1), keep = Math.min(3, near.length, Math.floor(n / 2)), top = out.slice(0, n);
+  if (top.filter(x => x.t === 1).length < keep) {
+    near.sort((a, b) => a.kn - b.kn || a.s - b.s);
+    return [...out.filter(x => x.t === 0).slice(0, n - keep), ...near.slice(0, keep)].map(x => x.f);
+  }
+  return top.map(x => x.f);
 }
 function deltaText(ref, cand) {
   const part = (lab, a, b, unit = 'g') => {
@@ -1620,7 +1644,7 @@ function mealCardHtml(date, m, forceOpen, home) {
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
             <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
-        if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
+        if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) + `<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}" data-entry="${e.id}">Buscar outro alimento</button>` : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
       } else {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
@@ -1629,7 +1653,7 @@ function mealCardHtml(date, m, forceOpen, home) {
             <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
-        if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Comi outra coisa</button></div>`;
+        if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Buscar outro alimento</button></div>`;
       }
       return row;
     }).join('');
@@ -1798,7 +1822,7 @@ const fillQ = (f, gap) => f && f[gap.main] > 2 ? Math.min(round5(gap[gap.main] /
 let famOpen = {}, famDraw = null;
 function pickFood(title, onPick, opts = {}) {
   famOpen = {};
-  sheetCtx = {onPick, ref: opts.ref || null, gap: opts.gap || null, sub: opts.sub || null};
+  sheetCtx = {onPick, ref: opts.ref || null, gap: opts.gap || null, sub: opts.sub || null, day: opts.day || null};
   const gap = opts.gap;
   const gapHtml = gap && ['p', 'c', 'g'].some(k => gap[k] >= 1) ? `<div class="gap-n">${['p', 'c', 'g'].map(k => `<span><i class="dot ${k}"></i>${k.toUpperCase()} ${gap[k] >= 1 ? '−' + fmt0(gap[k]) : '0'} g</span>`).join('')}</div>` : '';
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
@@ -1807,6 +1831,7 @@ function pickFood(title, onPick, opts = {}) {
     <ul class="search-list" id="food-results"></ul>
     <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline">Código de barras</button>${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
   const q = $('#food-q');
+  const refQ = f => swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref), noFit = f => sheetCtx.ref && !swapQ(f, sheetCtx.ref);
   const draw = () => {
     const t = norm(q.value.trim());
     let list;
@@ -1820,12 +1845,13 @@ function pickFood(title, onPick, opts = {}) {
       const words = t.split(/\s+/), have = new Set(list.map(f => f.id));
       for (const f of allFoods()) { if (have.has(f.id)) continue; const fm = famOf(f); if (fm && words.every(w => norm(fm + ' ' + f.n).includes(w))) list.push(f); }
     }
-    if (sheetCtx.ref) list = list.filter(f => swapQ(f, sheetCtx.ref)); // troca: só o que chega perto
+    // troca: sem busca, só o que chega perto; buscando, qualquer um, na quantidade que mais aproxima
+    if (sheetCtx.ref) list = list.filter(f => t ? refQ(f) : swapQ(f, sheetCtx.ref));
     if (sheetCtx.ref && sheetCtx.ref.f && !t && !sheetCtx.sub) { const c0 = foodCat(food(sheetCtx.ref.f)); list = list.map((f, i) => ({f, i, t: catTier(c0, foodCat(f))})).sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.f); }
     const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${avoidTag(f.id) || algTag(f)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(swapQ(f, sheetCtx.ref))} g${costTxt(f.id, swapQ(f, sheetCtx.ref))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
+    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${noFit(f) ? NOFIT_TAG : refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${noFit(f) ? NOFIT_TAG : ''}${avoidTag(f.id) || algTag(f)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ref ? `≈ ${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}` : f.u && f.fam ? `${fmt0(f.k * f.u / 100)} kcal · P ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · P ${fmt1(f.p)} /100 g`}</span></li>`;
     // agrupa variações da mesma família num drop-down
     const out = [], seen = {};
     for (const f of list.slice(0, 80)) {
@@ -1855,7 +1881,7 @@ function quantityStep(foodId, initialQ) {
   if (!f) return;
   sheetCtx.foodId = foodId;
   const g0 = sheetCtx.gap ? fillQ(f, sheetCtx.gap) : null;
-  const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
+  const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
     ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : algWarn(f) ? `<div class="small avoid-note">Verifique os alérgenos: o app não conhece a receita nem o rótulo deste alimento.</div>` : ''}
@@ -1877,7 +1903,7 @@ function quantityStep(foodId, initialQ) {
     }
     if (sheetCtx.ref) {
       const rt = rateSwap(sheetCtx.ref.m, m);
-      $('#qty-cmp').innerHTML = `<div class="small" style="margin:-4px 0 12px">Comparado a ${esc(sheetCtx.ref.label)}: <span class="rate ${rt.cls}">${rt.txt}</span><br><span class="delta">${deltaText(sheetCtx.ref.m, m)}</span></div>`;
+      $('#qty-cmp').innerHTML = `<div class="small" style="margin:-4px 0 12px">Comparado a ${esc(sheetCtx.ref.label)}: <span class="rate ${rt.cls}">${rt.txt}</span><br><span class="delta">${deltaText(sheetCtx.ref.m, m)}</span>${!swapQ(f, sheetCtx.ref) && Math.abs(q - q0) < 1 ? `<br><span class="muted">É a quantidade que mais se aproxima.${sheetCtx.day && sheetCtx.day >= todayISO() && !sugOff(sheetCtx.day) ? ' As sugestões do dia ajustam o resto.' : ''}</span>` : ''}</div>`;
     }
   };
   inp.addEventListener('input', upd);
@@ -2983,7 +3009,28 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
 function itemAutoSubs(it, n = 8) {
   const o = it.opts[0], f0 = o && food(o.f); if (!f0 || sugOff()) return [];
   const ref = {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it)};
-  return topSwaps(ref, it, Math.max(10, n)).map(f => ({f, q: swapQ(f, ref)})).filter(x => x.q > 0).slice(0, n);
+  return topSwaps(ref, it, n).map(f => ({f, q: swapQ(f, ref)})).filter(x => x.q > 0).slice(0, n);
+}
+
+// troca por um alimento que não está nas opções do item. O que já foi comido muda na hora; item cinza só fica planejado
+// (como nas trocas do plano), e o dia já conta com ele, então as sugestões ajustam a diferença. Em dia passado, marca
+function swapAny(date, meal, {item, entry}, fid, q) {
+  const before = JSON.stringify(getDay(date)), plan = !entry && date >= todayISO();
+  let pl = item;
+  editDay(date, d => {
+    const arr = (d.meals[meal] ||= []);
+    if (entry) { const i = arr.findIndex(y => y.id === entry); if (i >= 0) { pl = arr[i].pl; arr[i] = {...makeEntry(fid, q, {pl, oi: -1}), id: entry}; } return; }
+    if (d.adjO) delete d.adjO[item];
+    if (d.adjU) delete d.adjU[item];
+    if (!plan) { if (d.adj) delete d.adj[item]; arr.push(makeEntry(fid, q, {pl: item, oi: -1})); return; }
+    (d.adj ||= {})[item] = 0;
+    const ex = ((d.extra ||= {})[meal] ||= []);
+    ex.push({id: uid(), f: fid, q, rep: item, own: 1});
+  });
+  delete openSubs[`${date}:${meal}:${pl}`];
+  if (!$('#sheet').hidden) closeSheet(true);
+  compMemo = {}; render();
+  toast(entry ? 'Trocado' : plan ? 'Troca planejada. Marque quando comer' : `Marcado como comido: ${food(fid).n}`, () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); compMemo = {}; save(); render(); });
 }
 
 // quantidade com − e +, medida caseira e macros. onQ recebe os gramas (salva sozinho, meio segundo depois)
@@ -3008,7 +3055,7 @@ function pendingSheet(mealId, itemId) {
     <div class="qty-n small muted"><span>${date === todayISO() ? 'Vale só hoje' : `Vale só em ${shortDate(date)}`}</span><span id="qty-o">${planQ(date, pi) !== q0 || oi ? orig() : ''}</span></div>
     ${pi.opts.length > 1 || !sugOff(date) ? `<h3 style="margin:18px 0 8px">Trocar</h3>${planOptsHtml(pi, oi, 'eat-opt', '', `data-meal="${mealId}" data-item="${itemId}"`)}` : ''}
     ${avoidRow(f)}
-    <div class="row" style="margin-top:14px"><button class="btn" data-action="eat-other">Comi outra coisa</button><div class="spacer"></div>
+    <div class="row" style="margin-top:14px"><button class="btn" data-action="eat-other">Buscar outro alimento</button><div class="spacer"></div>
     <button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => {
     if (q === planQ(date, pi)) return;
@@ -5500,7 +5547,7 @@ function liveAdj(date) {
       const a = (d.adj || {})[it.id];
       if (a != null && a !== 0 && !handQ(d, it.id) && !(d.fim || {})[it.id] && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
     }
-    for (const x of ((d.extra || {})[m.id] || [])) extra.push([m.id, x.id]);
+    for (const x of ((d.extra || {})[m.id] || [])) if (!(x.own && x.rep)) extra.push([m.id, x.id]); // troca que a pessoa fez não é sugestão
   }
   return {adj, extra};
 }
@@ -7538,18 +7585,8 @@ document.addEventListener('click', ev => {
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
     case 'comp-skip': { const cs1 = compState(date); if (!cs1 || !cs1.next) break; editDay(date, d => { d.hubOff = cs1.next.id; }); render(); toast('Sugestões pausadas até a próxima refeição', () => { editDay(date, d => { delete d.hubOff; }); render(); }); break; }
     case 'plan-auto': {
-      const {meal, item, entry, f: fid} = el.dataset, q = +el.dataset.q;
-      if (!food(fid)) break;
-      const before = JSON.stringify(getDay(date));
-      let pl = item;
-      editDay(date, d => {
-        const arr = (d.meals[meal] ||= []);
-        if (entry) { const i = arr.findIndex(y => y.id === entry); if (i >= 0) { pl = arr[i].pl; arr[i] = {...makeEntry(fid, q, {pl: arr[i].pl, oi: -1}), id: entry}; } }
-        else arr.push(makeEntry(fid, q, {pl: item, oi: -1}));
-      });
-      delete openSubs[`${date}:${meal}:${pl}`];
-      if (!$('#sheet').hidden) closeSheet(true);
-      render(); toast(entry ? 'Trocado' : `Marcado como comido: ${food(fid).n}`, () => { S.days[date] = JSON.parse(before); save(); render(); });
+      const {meal, item, entry, f: fid} = el.dataset;
+      if (food(fid)) swapAny(date, meal, {item, entry}, fid, +el.dataset.q);
       break;
     }
     case 'auto-swap': {
@@ -7626,14 +7663,14 @@ document.addEventListener('click', ev => {
     case 'sub-toggle': { // troca: um toque adiciona já com os gramas, outro tira; a folha fica aberta
       const c = sheetCtx, it = c && c.sub, fid = el.dataset.id; if (!it) break;
       const i = it.opts.findIndex((o, k) => k && o.f === fid);
-      if (i > 0) it.opts.splice(i, 1); else it.opts.push({f: fid, q: swapQ(food(fid), c.ref) || 100});
+      if (i > 0) it.opts.splice(i, 1); else { const q = swapQ(food(fid), c.ref); it.opts.push(q ? {f: fid, q} : {f: fid, q: bestQ(food(fid), c.ref) || 100, own: 1}); }
       el.classList.toggle('on', i < 0); c.dirty = true; S.plan.u = now(); save();
       break;
     }
     case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (famDraw) famDraw(); break;
     case 'gap-add': sheetCtx.onPick(el.dataset.id, +el.dataset.q); break;
     case 'set-qty': $('#qty').value = r1(+el.dataset.q); $('#qty').dispatchEvent(new Event('input')); break;
-    case 'back-to-search': { const c = sheetCtx; pickFood('Buscar alimento', c.onPick, {ref: c.ref, gap: c.gap}); sheetCtx.confirmLabel = c.confirmLabel; sheetCtx.onClose = c.onClose; break; }
+    case 'back-to-search': { const c = sheetCtx; pickFood('Buscar alimento', c.onPick, {ref: c.ref, gap: c.gap, day: c.day}); sheetCtx.confirmLabel = c.confirmLabel; sheetCtx.onClose = c.onClose; break; }
     case 'confirm-qty': {
       const q = num($('#qty').value);
       if (!q || q <= 0) { toast('Informe a quantidade em gramas'); return; }
@@ -7849,14 +7886,13 @@ document.addEventListener('click', ev => {
       toast(oi === 0 ? 'Voltou ao principal' : 'Troca planejada. Marque quando comer', () => { editDay(date, d => { if (prev.a == null) delete (d.adj || {})[it.id]; else (d.adj ||= {})[it.id] = prev.a; if (prev.o == null) delete (d.adjO || {})[it.id]; else (d.adjO ||= {})[it.id] = prev.o; }); render(); });
       break;
     }
-    case 'eat-other': {
-      const {mealId, itemId} = el.dataset.meal ? {mealId: el.dataset.meal, itemId: el.dataset.item} : sheetCtx;
-      const it = findPlanItem(mealId, itemId), f0 = food(it.opts[0].f);
-      pickFood('O que você comeu no lugar?', (fid, q) => {
-        editDay(date, d => (d.meals[mealId] ||= []).push(makeEntry(fid, q, {pl: it.id, oi: -1})));
-        closeSheet(); render();
-      }, {ref: {m: macrosOf(f0, it.opts[0].q), f: f0.id, label: `${f0.n} ${fmt0(it.opts[0].q)} g`}});
-      sheetCtx.confirmLabel = 'Adicionar';
+    case 'eat-other': { // qualquer alimento no lugar do item do plano (ou do que já foi marcado nele)
+      const {mealId, itemId} = el.dataset.meal ? {mealId: el.dataset.meal, itemId: el.dataset.item} : sheetCtx, entry = el.dataset.entry;
+      const it = findPlanItem(mealId, itemId), o = it.opts[0], f0 = food(o.f);
+      pickFood(`Trocar ${f0.n.toLowerCase()}`, (fid, q) => swapAny(date, mealId, {item: itemId, entry}, fid, q),
+        // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
+        sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
+      sheetCtx.confirmLabel = 'Trocar';
       break;
     }
 
