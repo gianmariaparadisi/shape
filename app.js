@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 154; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 155; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1130,8 +1130,10 @@ function themeCard() {
 // ícones das abas: pincelada de uma cor só, a do tema (máscara arte/abas.webp, na ordem de ABAS). Os outros são de traço
 const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
+  mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
+  camera: '<path d="M3.5 9a2 2 0 0 1 2-2h2l1.4-2.2A1.7 1.7 0 0 1 10.3 4h3.4a1.7 1.7 0 0 1 1.4.8L16.5 7h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>',
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
-  barcode: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7.5 8v8M10 8v8M13 8v8M16.5 8v8M11.5 8v8"/>',
+  barcode: '<path d="M3.5 5v14M9.5 5v14M16 5v14"/><path stroke-width="3" stroke-linecap="butt" d="M6.6 4.1v15.8M20 4.1v15.8"/><path stroke-width="1.2" d="M12.8 5v14"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
 const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 25}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
@@ -1876,10 +1878,10 @@ function pickFood(title, onPick, opts = {}) {
   const gap = opts.gap;
   const gapHtml = gap && ['p', 'c', 'g'].some(k => gap[k] >= 1) ? `<div class="gap-n">${['p', 'c', 'g'].map(k => `<span><i class="dot ${k}"></i>${k.toUpperCase()} ${gap[k] >= 1 ? '−' + fmt0(gap[k]) : '0'} g</span>`).join('')}</div>` : '';
   openSheet(`<h2>${esc(title)}</h2>${gapHtml}
-    ${opts.say ? `<div class="ft-two"><button class="btn soft" data-action="md-open" data-meal="${esc(opts.say)}">Falar ou escrever</button><button class="btn soft" data-action="ft-prato" data-meal="${esc(opts.say)}">Foto do prato</button></div>` : ''}
+    ${opts.say ? `<div class="ft-two"><button class="btn soft" data-action="md-open" data-meal="${esc(opts.say)}" aria-label="Falar ou escrever">${icon('mic')}</button><button class="btn soft" data-action="ft-prato" data-meal="${esc(opts.say)}" aria-label="Foto do prato">${icon('camera')}</button></div>` : ''}
     <input class="input" id="food-q" placeholder="Buscar alimento… (ex.: frango, arroz)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="food-results"></ul>
-    <div class="row" style="margin-top:10px;gap:16px"><button class="linkish" data-action="new-food-inline">+ Criar alimento novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline">Código de barras</button>${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
+    <div class="row pf-new"><button class="linkish" data-action="new-food-inline">+ Criar novo</button><button class="linkish" data-action="scan-inline">Ler tabela</button><button class="linkish" data-action="code-inline" aria-label="Código de barras">${icon('barcode')}</button>${opts.sub ? '<div class="spacer"></div><button class="btn primary sm" data-action="close-sheet">Pronto</button>' : ''}</div>`);
   const q = $('#food-q');
   const refQ = f => swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref), noFit = f => sheetCtx.ref && !swapQ(f, sheetCtx.ref);
   const draw = () => {
