@@ -948,14 +948,17 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .micro details > summary::-webkit-details-marker { display: none; }
 .micro summary h2 { margin: 0; display: flex; align-items: baseline; }
 .micro details[open] summary h2 { margin-bottom: 10px; }
-.mi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.mi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 14px; padding-bottom: 6px; }
 .mi-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 13px; }
 .mi-h span { color: var(--muted); }
 .mi-h b { font-size: 13.5px; white-space: nowrap; }
 .mi-h small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
 .mi-t { position: relative; height: 7px; background: var(--bar-off, var(--line)); border-radius: 4px; margin-top: 4px; overflow: hidden; }
 .mi-t span { position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px; }
-.mi.over .mi-t .db-a { background: var(--over); }
+.mi-x { position: relative; height: 4px; margin: 2px 0 -6px; }
+.mi-x span { position: absolute; top: 0; left: 0; height: 100%; min-width: 4px; border-radius: 3px; }
+.mi-x.lim .db-a { background: var(--text); }
+.mi-x.lim .db-p { background: color-mix(in srgb, var(--text) 38%, var(--card)); }
 .mi.over .mi-h b { color: var(--warn); }
 .mi.ok .mi-h b { font-weight: 700; }
 .mi-note { margin-top: 10px; }
