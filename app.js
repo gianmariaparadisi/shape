@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 168; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 169; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -5432,7 +5432,33 @@ function dayOpts(date, cs) {
   const eat = dayTotal(getDay(date)), goal = dayGoal(date);
   addMeal.full = ['c', 'g'].filter(m => eat[m] >= goal[m] - STOL[m]);
   // sem modo "relaxado": se nada resolve de verdade, para (o resto vai para amanhã) em vez de soltar migalhas
-  return compOptions(cs.def, pend, date, cs.next.id, false, addMeal);
+  const o = compOptions(cs.def, pend, date, cs.next.id, false, addMeal);
+  return o.length ? o : fatCut(cs, pend);
+}
+// Passou muito da gordura (Gian 29/12: polpa de coco, e nenhuma sugestão de reduzir). As opções normais precisam resolver boa
+// parte do saldo, e as próximas refeições quase nunca têm tanta gordura assim: com 30 g de coco sugeria, com 50 g parava.
+// Aqui sai o que dá: menos dos itens em que a gordura é o principal, sem tirar proteína nem carbo da meta (se a proteína
+// cair, sobe um item magro que já está no plano). Um item que já mudou hoje não entra de novo, para não virar migalha
+function fatCut(cs, pend) {
+  const over = -cs.def.g; if (over < TOL.g) return [];
+  const mk = (x, d) => { const sw = x.sw || ZERO, v = {}; for (const m of ['k', 'p', 'c', 'g']) v[m] = x.f[m] * d / 100 + (sw[m] || 0); return {c: {kind: 'adj', f: x.f, it: x.it, q: x.q, oi: x.oi, meal: x.meal, sw: x.sw, lock: x.lock, pen: 1}, x: d, v}; };
+  const share = (f, m) => W[m] * f[m] / (4 * f.p + 4 * f.c + 9 * f.g || 1), ok = pend.filter(x => !x.lock && x.q > 0 && !/ômega|omega|cápsula/i.test(x.f.n));
+  // mesmos limites das outras sugestões: tira inteiro só o que é pouco (até 20 g); do resto, até 60%
+  const cuts = ok.filter(x => share(x.f, 'g') >= 0.45).map(x => mk(x, x.q < 20 ? -x.q : -Math.round(x.q * 0.6 / 5) * 5)).filter(o => o.x && o.v.g <= -1).sort((a, b) => a.v.g - b.v.g).slice(0, 6);
+  const lean = [null, ...ok.filter(x => share(x.f, 'p') >= 0.6 && share(x.f, 'g') < 0.25 && !avoided(x.f.id) && !outOf(x.f.id)).flatMap(x => { const o = []; for (let d = 5; d <= Math.min(50, x.q * 0.5); d += 5) o.push(mk(x, d)); return o; })];
+  let best = null;
+  for (let b = 1; b < 1 << cuts.length; b++) {
+    const cut = cuts.filter((_, i) => b >> i & 1); if (cut.length > 4) continue;
+    for (const l of lean) {
+      const items = l ? [...cut, l] : cut, m = items.reduce((t, o) => addM(t, o.v), ZERO);
+      const left = floorP({p: cs.def.p - m.p, c: cs.def.c - m.c, g: cs.def.g - m.g}, cs.def.kx || 0);
+      if (-m.g < STOL.g || left.g >= STOL.g) continue;
+      if (['p', 'c'].some(k => Math.abs(Math.round(left[k])) >= STOL[k] && Math.abs(left[k]) > Math.abs(cs.def[k]) + 0.5)) continue;
+      const score = -m.g - 0.7 * items.length;
+      if (!best || score > best.score) best = {score, items, m, left};
+    }
+  }
+  return best ? [best] : [];
 }
 // perto o bastante (dentro da tolerância do ✓ da refeição): não vale ficar sugerindo migalha
 const nearOk = d => ['p', 'c', 'g'].every(m => Math.abs(d[m]) < TOL[m]) && Math.abs(kcalLeft(d)) < 60;
@@ -5769,7 +5795,7 @@ function compOptions(def, pend, date, nextId, relax = false, addMeal = null) {
   return all;
 }
 // sugestões aceitas que ainda valem: reduções e adições em itens não comidos de refeições que não passaram
-// (o × "não vou comer" tem o próprio ↺ e não entra aqui)
+// (o × "não vou comer" tem o próprio ↺ e não entra aqui; o que a sugestão mandou tirar entra, marcado em d.adjS)
 function liveAdj(date) {
   const d = getDay(date), nm = date === todayISO() ? nowMinutes() : -1, cut = nm < 0 ? -1 : startCut(date);
   const open = S.settings.meals.filter(m => mealPhase(d, m, nm, cut) !== 'past');
@@ -5777,7 +5803,7 @@ function liveAdj(date) {
   for (const m of open) {
     for (const it of S.plan.meals[m.id] || []) {
       const a = (d.adj || {})[it.id];
-      if (a != null && a !== 0 && !handQ(d, it.id) && !(d.fim || {})[it.id] && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
+      if (a != null && (a !== 0 || (d.adjS || {})[it.id]) && !handQ(d, it.id) && !(d.fim || {})[it.id] && !((S.shop || {}).undo || []).some(u => u.d === date && u.id === it.id && u.q === a) && !((d.meals || {})[m.id] || []).some(e => e.pl === it.id)) adj.push(it.id);
     }
     for (const x of ((d.extra || {})[m.id] || [])) if (!(x.own && x.rep)) extra.push([m.id, x.id]); // troca que a pessoa fez não é sugestão
   }
@@ -5994,7 +6020,7 @@ function hubMacroHtml(date) {
   if (!cs) return okBadge;
   const short = m => esc(m.name.replace(/^.*·\s*/, ''));
   // sem mais o que ajustar: como o dia termina e, com "Equilibrar entre dias", para onde vai o resto
-  const fim = `<div class="daystat done"><span class="fin-l">${esteDia} termina assim</span>${finHtml(cs.def)}${S.settings.carry ? `<span class="small">A diferença entra na meta ${prox}.</span>` : ''}${undoAdj}</div>`;
+  const fim = `<div class="daystat done"><span class="fin-l">${esteDia} termina assim</span>${finHtml(cs.def)}${cs.next && cs.def.g <= -TOL.g ? `<span class="small">O que falta comer ${fut ? 'nesse dia' : 'hoje'} quase não tem gordura para tirar.</span>` : ''}${S.settings.carry ? `<span class="small">A diferença entra na meta ${prox}.</span>` : ''}${undoAdj}</div>`;
   if (!cs.next) return !dayHasFood(dd) ? '' : nearOk(cs.def) ? okBadge : fim;
   const opts = dayOpts(date, cs);
   compCache.day = opts;
@@ -7835,7 +7861,7 @@ document.addEventListener('click', ev => {
 
         for (const it of o.items) {
           if (it.c.kind === 'add') ((d.extra ||= {})[(it.c.meal || cs0.next).id] ||= []).push({id: uid(), f: it.c.f.id, q: it.x});
-          else { (d.adj ||= {})[it.c.it.id] = it.c.q + it.x; (d.adjO ||= {})[it.c.it.id] = it.c.oi; }
+          else { (d.adj ||= {})[it.c.it.id] = it.c.q + it.x; (d.adjO ||= {})[it.c.it.id] = it.c.oi; if (d.adj[it.c.it.id] === 0) (d.adjS ||= {})[it.c.it.id] = 1; }
         }
       });
       render(); toast('Sugestão aplicada', undoComp);
@@ -7985,7 +8011,7 @@ document.addEventListener('click', ev => {
     case 'unadj-all': {
       const lv = liveAdj(date), before = JSON.stringify(getDay(date));
       editDay(date, d => {
-        for (const id of lv.adj) { delete d.adj[id]; if (d.adjO) delete d.adjO[id]; }
+        for (const id of lv.adj) { delete d.adj[id]; if (d.adjO) delete d.adjO[id]; if (d.adjS) delete d.adjS[id]; }
         for (const [mid, xid] of lv.extra) d.extra[mid] = d.extra[mid].filter(x => { if (x.id !== xid) return true; if (x.rep && d.adj && d.adj[x.rep] === 0) delete d.adj[x.rep]; return false; });
       });
       render(); toast('Sugestões desfeitas', () => { S.days[date] = JSON.parse(before); save(); render(); });
@@ -8181,7 +8207,7 @@ document.addEventListener('click', ev => {
     case 'out-undo': { const c = sheetCtx; closeSheet(); if (c && c.outSnap) outUndo(c.outSnap); break; }
     case 'skip-item': {
       const id = el.dataset.item;
-      editDay(date, d => { (d.adj ||= {})[id] = 0; });
+      editDay(date, d => { (d.adj ||= {})[id] = 0; if (d.adjS) delete d.adjS[id]; });
       render();
       toast('Tirado de hoje', () => { editDay(date, d => { delete d.adj[id]; }); render(); });
       break;
