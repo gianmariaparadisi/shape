@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 146; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 151; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1331,9 +1331,9 @@ function renderWizard() {
     : wizBl ? `<div class="small" style="margin-bottom:12px">${esc(wizBl.msg)}</div>
       <button class="btn primary wide" data-action="wiz-man" data-k="diet" data-v="1">Cadastrar a dieta que já sigo</button>${wizBl.k === 'loss' ? '<button class="btn soft wide" style="margin-top:8px" data-action="wiz-start">Mudar o objetivo</button>' : ''}${nav('Pular')}`
     : ''}`;
-  else if (k === 'restr') body = `<h2>Restrições</h2>
-    <div class="small muted" style="margin-bottom:4px">Segue alguma dieta ou evita algum ingrediente? O plano e as sugestões respeitam. Se não, é só seguir.</div>
-    ${restrChips()}${nav()}`;
+  else if (k === 'restr') body = `<h2>O que você não come?</h2>
+    <div class="small muted" style="margin-bottom:4px">Por gosto, alergia ou escolha, tanto faz: sai do plano e das sugestões. Se come de tudo, é só seguir.</div>
+    ${noBox('avoid-add')}${nav()}`;
   else if (k === 'train') {
     const sp = Object.entries(st.split || {}).filter(([, v]) => v);
     const spTxt = [1, 2, 3, 4, 5, 6, 0].filter(d => (st.split || {})[d]).map(d => `${WEEKDAYS[d].slice(0, 3)} ${esc(st.split[d])}`).join(' · ');
@@ -1649,7 +1649,7 @@ function mealCardHtml(date, m, forceOpen, home) {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           ${foodArt(f, `data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}"`)}<div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
-            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoided(f.id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(f.id))}</span>` : algTag(f)}${outTag(f.id, date)}</b>
+            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoidTag(f.id) || algTag(f)}${outTag(f.id, date)}</b>
             <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
@@ -1884,7 +1884,7 @@ function quantityStep(foodId, initialQ) {
   const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
-    ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : algWarn(f) ? `<div class="small avoid-note">Verifique os alérgenos: o app não conhece a receita nem o rótulo deste alimento.</div>` : ''}
+    ${avoided(f.id) ? `<div class="small avoid-note">Está no que você não come${avoidPor(f.id)}. Dá para lançar mesmo assim.</div>` : algWarn(f) ? `<div class="small avoid-note">Verifique os alérgenos: o app não conhece a receita nem o rótulo deste alimento.</div>` : ''}
     <div class="field" style="margin-top:12px"><label for="qty">Quantidade (g)</label>
       <input class="input" id="qty" inputmode="decimal" value="${q0}"></div>
     ${f.u ? `<div class="unit-btns">${[0.5, 1, 2, 3].map(n => `<button class="btn sm" data-action="set-qty" data-q="${f.u * n}">${n.toLocaleString('pt-BR')} ${esc(f.un || 'porção')}</button>`).join('')}</div>` : ''}
@@ -2440,7 +2440,7 @@ function autoSubsHtml(subs, attrs) {
     <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
 }
-/* ---------- restrições e "não gosto": saem do gerador e das sugestões ---------- */
+/* ---------- o que a pessoa não come: sai do gerador e das sugestões ---------- */
 const avoidMap = () => S.settings.avoid || (S.settings.avoid = {});
 // Restrições por dieta, alergia e intolerância (Gian 22/12): cada alimento ganha marcas pelo nome (e pelo grupo).
 // Saem do plano gerado, das trocas e das sugestões. Alimentos de marca (Oba) e de outros usuários não dá para saber
@@ -2487,12 +2487,12 @@ function foodTags(f) {
   if (/^(o|m):/.test(f.id || '')) t.add('desconhecido');
   return (tagMemo[k] = t);
 }
-// opções de restrição: dietas, ingredientes a evitar e "não como" (Gian 23/12, cartão 3: sem nome de doença na tela;
-// as chaves e o filtro continuam os mesmos)
+// Não gosto e restrição são uma coisa só, "Não como" (Gian 28/12): uma lista, com grupos prontos e alimentos avulsos.
+// Sem nome de doença na tela (Gian 23/12, cartão 3). Quem marca um grupo de ALLERGY segue com a proteção de alergia:
+// produto de marca e alimento de outra pessoa contam como composição desconhecida.
 const RESTR = [
-  ['Dieta', [['vegetariano', 'Vegetariano (ovo-lacto)', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar']], ['vegano', 'Vegano', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar', 'ovo', 'leite', 'mel']], ['pescetariano', 'Pescetariano', ['boi', 'frango', 'porco']]]],
-  ['Ingredientes a evitar', [['gluten', 'Glúten', ['gluten']], ['lactose', 'Lactose', ['lactose']], ['leite', 'Leite e derivados', ['leite']], ['ovo', 'Ovo', ['ovo']], ['peixe', 'Peixe', ['peixe']], ['frutos_mar', 'Frutos do mar', ['frutos_mar']], ['amendoim', 'Amendoim', ['amendoim']], ['castanhas', 'Castanhas', ['castanhas']], ['soja', 'Soja', ['soja']], ['gergelim', 'Gergelim', ['gergelim']], ['sal', 'Menos sal', ['salgado']]]],
-  ['Não como', [['boi', 'Carne vermelha', ['boi']], ['porco', 'Porco', ['porco']], ['frango', 'Frango', ['frango']], ['embutido', 'Embutidos', ['embutido']], ['doce', 'Açúcar e doces', ['doce']]]],
+  ['Dieta', [['vegetariano', 'Vegetariano (ovo-lacto)', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar']], ['vegano', 'Vegano', ['boi', 'frango', 'porco', 'peixe', 'frutos_mar', 'ovo', 'leite', 'mel']], ['pescetariano', 'Pescetariano', ['boi', 'frango', 'porco']], ['sal', 'Menos sal', ['salgado']]]],
+  ['Não como', [['gluten', 'Glúten', ['gluten']], ['lactose', 'Lactose', ['lactose']], ['leite', 'Leite e derivados', ['leite']], ['ovo', 'Ovo', ['ovo']], ['peixe', 'Peixe', ['peixe']], ['frutos_mar', 'Frutos do mar', ['frutos_mar']], ['amendoim', 'Amendoim', ['amendoim']], ['castanhas', 'Castanhas', ['castanhas']], ['soja', 'Soja', ['soja']], ['gergelim', 'Gergelim', ['gergelim']], ['boi', 'Carne vermelha', ['boi']], ['porco', 'Porco', ['porco']], ['frango', 'Frango', ['frango']], ['embutido', 'Embutidos', ['embutido']], ['doce', 'Açúcar e doces', ['doce']]]],
 ];
 const RESTR_MAP = Object.fromEntries(RESTR.flatMap(([, l]) => l.map(([k, , tags]) => [k, tags])));
 const ALLERGY = new Set(['gluten', 'lactose', 'leite', 'ovo', 'peixe', 'frutos_mar', 'amendoim', 'castanhas', 'soja', 'gergelim']);
@@ -2506,10 +2506,12 @@ function restrBlocks(f) {
 }
 const avoided = id => !!(S.settings.avoid || {})[id] || restrBlocks(food(id));
 // aviso, sem impedir (Gian 23/12: mesmo restrição só avisa; a pessoa ainda pode comer)
-const avoidTag = id => avoided(id) ? `<span class="swap-tag why">evitar · ${esc(avoidWhy(id))}</span>` : '';
+const NAO_COMO = 'não como';
+const avoidTag = id => { if (!avoided(id)) return ''; const w = avoidWhy(id); return `<span class="swap-tag why">${w === NAO_COMO ? w : 'evitar · ' + esc(w)}</span>`; };
+const avoidPor = id => { const w = avoidWhy(id); return w === NAO_COMO ? '' : ` (${esc(w)})`; };
 // por que está riscado (Gian 23/12: o iogurte apareceu riscado sem dizer que era pelos gases)
 function avoidWhy(id) {
-  const a = (S.settings.avoid || {})[id]; if (a) return a === 'd' ? 'não gosto' : 'restrição';
+  const a = (S.settings.avoid || {})[id]; if (a) return NAO_COMO; // 'd' ou 'r' nos dados antigos: tanto faz
   const f = food(id); if (!f) return '';
   const t = foodTags(f);
   for (const k of restrOn()) if ((RESTR_MAP[k] || []).some(x => t.has(x)) || (ALLERGY.has(k) && t.has('desconhecido'))) { const l = RESTR.flatMap(([, l]) => l).find(x => x[0] === k); return l ? l[1].replace(/ \(.*\)$/, '').toLowerCase() : 'restrição'; }
@@ -2595,6 +2597,7 @@ const fixSig = fx => fx.map(x => `${x.it.id}:${x.kind}:${x.to ? x.to.f.id : ''}`
 function fixName(fx, P = S.plan) {
   const back = new Set(fx.filter(x => x.kind === 'back' || x.kind === 'in').map(x => x.it.id)), why = new Set(fx.filter(x => x.why).map(x => x.why));
   for (const its of [...Object.values(P.meals || {}), ...Object.values(P.gone || {})]) for (const it of its) if (it.was && !back.has(it.id)) { const w = avoidWhy(it.was.f); if (w) why.add(w); }
+  why.delete(NAO_COMO); // “Ajustado em 28/12 (não como)” não diz nada
   return `Ajustado em ${shortDate(todayISO())}${why.size ? ` (${[...why].join(', ')})` : ''}`;
 }
 function planFixSheet(fx = planFixes(), prev = null, pm = null) {
@@ -2613,17 +2616,17 @@ function planFixSheet(fx = planFixes(), prev = null, pm = null) {
     x.kind === 'back' ? `<s>${it2(x.from)}</s> → <b>volta ${it2(x.to)}</b>` : `<b>volta ${it2(x.to)}</b>`}${x.why && whys.length > 1 ? ` <span class="swap-tag why">${esc(x.why)}</span>` : ''}</div>`).join('');
   const same = (S.plan.from || '') === todayISO();
   openSheet(`<h2>Isso muda o seu plano</h2>
-    <div class="small muted" style="margin-bottom:8px">${whys.length === 1 ? `Por causa de “${esc(whys[0])}”, estes itens do plano mudam:` : whys.length ? 'Com as restrições que você marcou, estes itens do plano mudam:' : 'Sem essa restrição, o que tinha saído do plano pode voltar:'}</div>
+    <div class="small muted" style="margin-bottom:8px">${whys.length === 1 ? `${whys[0] === NAO_COMO ? 'Pelo que você não come' : `Por causa de “${esc(whys[0])}”`}, estes itens do plano mudam:` : whys.length ? 'Pelo que você não come, estes itens do plano mudam:' : 'Com essa mudança, o que tinha saído do plano pode voltar:'}</div>
     ${S.settings.fodGone ? '<div class="small" style="margin-bottom:8px">A opção de gases saiu do app. O que tinha saído por causa dela pode voltar.</div>' : ''}
     ${rows}
     <div class="plan-sum" style="margin-top:10px">${fmt0(tot.k)} → <b>${fmt0(aft.k)}</b> kcal · P ${pDrop ? `<b class="fx-low">${fmt0(aft.p)}</b> (era ${fmt0(tot.p)})` : fmt0(aft.p)} · C ${fmt0(aft.c)} · G ${fmt0(aft.g)} g</div>
-    ${big ? `<div class="fix-ban" style="display:block;margin:10px 0">${outN ? `${outN === 1 ? 'Um item fica' : `${outN} itens ficam`} sem troca que bata nos macros${pDrop || kDrop ? ', e o plano fica abaixo da sua meta' : ''}. ` : 'Muda bastante coisa. '}O melhor é gerar um plano novo, que já monta as refeições com essa restrição.</div>
+    ${big ? `<div class="fix-ban" style="display:block;margin:10px 0">${outN ? `${outN === 1 ? 'Um item fica' : `${outN} itens ficam`} sem troca que bata nos macros${pDrop || kDrop ? ', e o plano fica abaixo da sua meta' : ''}. ` : 'Muda bastante coisa. '}O melhor é gerar um plano novo, que já monta as refeições sem o que você não come.</div>
       <button class="btn primary wide" data-action="fix-gen">Gerar um plano novo</button>
       <button class="btn soft wide" style="margin-top:8px" data-action="fix-ok">Ajustar só estes itens</button>`
     : `<button class="btn primary wide" data-action="fix-ok">Aceitar e ajustar o plano</button>`}
     <div class="small muted" style="margin:6px 0 10px">${same ? `O plano de hoje passa a se chamar “${esc(fixName(fx))}”.` : `Ajustando, vira um plano novo, “${esc(fixName(fx))}”, valendo a partir de hoje (${shortDate(todayISO())}). Os dias anteriores continuam com o plano de antes.`}</div>
     <button class="btn soft wide" data-action="fix-no">Manter o plano como está</button>
-    <div class="small muted" style="margin-top:6px">${fx.some(x => x.why) ? 'A restrição continua marcada: vale para as sugestões e para o próximo plano gerado, e os itens do plano ficam com o aviso “evitar”. Dá para comer mesmo assim.' : 'O plano fica como está.'}</div>
+    <div class="small muted" style="margin-top:6px">${fx.some(x => x.why) ? 'O que você marcou continua valendo para as sugestões e para o próximo plano gerado, e os itens do plano ficam com um aviso. Dá para comer mesmo assim.' : 'O plano fica como está.'}</div>
     ${prev ? `<button class="linkish small" style="margin-top:8px" data-action="fix-undo">Desmarcar o que acabei de mudar</button>` : ''}`);
   return true;
 }
@@ -2720,9 +2723,7 @@ function prefsSheet() {
     <h3>Comida</h3>
     <div class="small muted av-lab">Na escolha dos alimentos, priorizar</div>
     <div class="seg" role="group" id="pf-prio">${PRIO_ORD.map(k => `<button class="${k === pz ? 'on' : ''}" data-action="pf-prio" data-v="${k}">${esc(GEN_PRIO.find(x => x[0] === k)[1])}</button>`).join('')}</div>
-    ${restrChips()}
-    <div class="small muted av-lab" style="margin-top:12px">Restrições e não gosto por alimento</div>
-    <div id="av-cur-pf">${avoidChips(true)}</div><button class="linkish" data-action="avoid-add-pf">+ Adicionar</button>
+    ${noBox('avoid-add-pf')}
     <h3>Como o app ajusta o dia</h3>
     ${diaryOnly() ? '' : `<label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
       <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura é compensado nos dias seguintes, até 20% da meta por dia, até zerar. Proteína é piso.</span></span></label>`}
@@ -2828,26 +2829,25 @@ function fixSoon(ms = 1600, startup = false) {
     if (fx.length && (sg !== (startup ? S.settings.fixNo : prev ? prev.sig : '') || (startup && S.settings.fodGone))) planFixSheet(fx, prev);
   }, ms);
 }
-function restrChips() {
-  const on = new Set(restrOn());
-  return RESTR.map(([lab, list]) => `<div class="small muted av-lab" style="margin-top:8px">${lab}</div><div class="chips restr">${list.map(([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="restr-tog" data-k="${k}">${l}</button>`).join('')}</div>${lab === 'Ingredientes a evitar' ? `<div class="small alg-note" style="margin-top:6px">${ALG_NOTE} O filtro vai pelo nome do alimento: confira sempre o rótulo.</div>` : ''}`).join('');
+// a lista única do que a pessoa não come: dieta, grupos prontos e alimentos avulsos. add = ação do "+ Outro alimento"
+function noBox(add) { return `<div class="no-box" data-add="${add || ''}">${noBoxIn(add)}</div>`; }
+function noBoxIn(add) {
+  const on = new Set(restrOn()), foods = Object.keys(S.settings.avoid || {}).filter(id => food(id));
+  const chip = ([k, l]) => `<button class="chip ${on.has(k) ? 'on' : ''}" data-action="restr-tog" data-k="${k}">${l}</button>`;
+  return RESTR.map(([lab, list], i) => `<div class="small muted av-lab" style="margin-top:8px">${lab}</div><div class="chips restr">${list.map(chip).join('')}${i ? `${
+    foods.map(id => `<button class="chip on av-f" data-action="avoid-del" data-f="${esc(id)}" aria-label="Tirar ${esc(food(id).n)} da lista">${esc(food(id).n)}<span aria-hidden="true">×</span></button>`).join('')}${
+    add ? `<button class="chip av-add" data-action="${add}">+ Outro alimento</button>` : ''}` : ''}</div>`).join('')
+    + `<div class="small alg-note" style="margin-top:8px">É alergia? Marque o grupo (Leite e derivados, Amendoim...), não só um alimento: assim o app avisa em tudo o que pode ter. ${ALG_NOTE} O filtro vai pelo nome do alimento: confira sempre o rótulo.</div>`;
 }
+const noBoxDraw = () => document.querySelectorAll('.no-box').forEach(b => { b.innerHTML = noBoxIn(b.dataset.add); });
 function setAvoid(fid, kind) { fixMark(); const a = avoidMap(); if (kind) a[fid] = kind; else delete a[fid]; S.settings.u = now(); compMemo = {}; save(); }
-function avoidChips(editable) {
-  const a = S.settings.avoid || {}, ids = Object.keys(a).filter(id => food(id));
-  if (!ids.length) return '<div class="small muted" style="margin:4px 0">Nenhuma ainda.</div>';
-  return `<div class="av-list">${ids.map(id => `<span class="av ${a[id]}">${esc(food(id).n)}<small>${a[id] === 'r' ? 'restrição' : 'não gosto'}</small>${editable ? `<button data-action="avoid-del" data-f="${esc(id)}" aria-label="Tirar">×</button>` : ''}</span>`).join('')}</div>`;
-}
-// busca para montar a lista (fica aberta para adicionar vários)
+// busca para pôr alimentos na lista (fica aberta para adicionar vários)
 function avoidPicker(back) {
-  const kind = (sheetCtx && sheetCtx.avKind) || 'r';
-  sheetCtx = {avKind: kind, back};
-  openSheet(`<h2>Restrições e não gosto</h2>
-    <div class="seg" role="group" style="margin-bottom:10px"><button class="${kind === 'r' ? 'on' : ''}" data-action="avoid-kind" data-k="r">Restrição</button><button class="${kind === 'd' ? 'on' : ''}" data-action="avoid-kind" data-k="d">Não gosto</button></div>
+  sheetCtx = {back, ...(back ? {} : {onClose: render})};
+  openSheet(`<h2>O que você não come</h2>
     <input class="input" id="av-q" placeholder="Buscar alimento… (ex.: abacaxi)" autocomplete="off" enterkeyhint="done">
     <ul class="search-list" id="av-res"></ul>
-    <div class="small muted av-lab">Escolhidos</div><div id="av-cur">${avoidChips(true)}</div>
-    <div class="small muted av-help" style="margin-top:6px">Restrição: nunca entra. Não gosto: o app evita. Nos dois casos sai do plano gerado e das sugestões. Fica salvo em Dieta › Plano › Revisar preferências.</div>
+    <div id="av-cur">${noBox('')}</div>
     <div class="row av-foot" style="margin-top:12px"><div class="spacer"></div><button class="btn primary" data-action="avoid-done">Pronto</button></div>`);
   const draw = () => {
     const t = norm($('#av-q').value.trim());
@@ -2857,11 +2857,11 @@ function avoidPicker(back) {
   };
   $('#av-q').addEventListener('input', draw);
 }
-// gosto e restrição do alimento, no pé das folhas de quantidade e troca (antes ficava no toque longo; Gian 28/12: nenhum toque longo)
+// "Não como", no pé das folhas de quantidade e troca (antes ficava no toque longo; Gian 28/12: nenhum toque longo)
 function avoidRow(f) {
   if (!f) return '';
   const a = (S.settings.avoid || {})[f.id], b = (k, l) => `<button class="linkish small" data-action="avoid-set" data-k="${k}">${l}</button>`;
-  return `<div class="row wrap" style="margin-top:14px;gap:8px">${a === 'd' ? '' : b('d', 'Não gosto deste')}${a === 'r' ? '' : b('r', 'É restrição')}${sheetCtx && sheetCtx.itemId && cur.date >= todayISO() && !outOf(f.id) ? `<button class="linkish small" data-action="food-out" data-f="${esc(f.id)}" data-meal="${sheetCtx.mealId}" data-item="${sheetCtx.itemId}">Acabou</button>` : ''}${a ? b('', 'Voltar a sugerir') : ''}</div>`;
+  return `<div class="row wrap" style="margin-top:14px;gap:8px">${a ? '' : b('d', 'Não como')}${sheetCtx && sheetCtx.itemId && cur.date >= todayISO() && !outOf(f.id) ? `<button class="linkish small" data-action="food-out" data-f="${esc(f.id)}" data-meal="${sheetCtx.mealId}" data-item="${sheetCtx.itemId}">Acabou</button>` : ''}${a ? b('', 'Voltar a sugerir') : ''}</div>`;
 }
 /* arrastar para o lado, em qualquer lista (Gian 28/12). Para a esquerda abre as ações; arrastando até o fim, faz a última.
    Para a direita faz direto a ação principal (comi, comprei, tenho). A linha acompanha o dedo e volta com mola.
@@ -2871,7 +2871,7 @@ const foodSw = row => {
   const d = row.dataset, f = d.fid, meal = d.meal, l = [];
   // trocar fica no toque e no ⇆; aqui entra "Acabou" (Gian 28/12)
   if (f && cur.date >= todayISO()) l.push(['food-out', '○', 'Acabou', 1, {f, meal, ...(d.item ? {item: d.item} : d.x ? {x: d.x} : {})}]);
-  if (f) l.push(['avoid-quick', '✕', 'Não gosto', 2, {f, k: 'd'}]);
+  if (f) l.push(['avoid-quick', '✕', 'Não como', 2, {f, k: 'd'}]);
   if (d.item) l.push(['skip-item', '−', 'Tirar hoje', 3, {item: d.item}]);
   else if (d.e) l.push(['entry-skip', '−', d.pl ? 'Tirar hoje' : 'Tirar', 3, {meal, id: d.e}]);
   else if (d.x) l.push(['extra-out', '−', 'Tirar hoje', 3, {meal, id: d.x}]);
@@ -3844,7 +3844,7 @@ function mdCheckSheet() {
       <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
       ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${x.q > 0 ? dec(x.q) : ''}" placeholder="?" aria-label="Quantidade de ${esc(f.n)} em gramas"><span>g</span><span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
       ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
-      ${f && avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}).</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
+      ${f && avoided(f.id) ? `<div class="small avoid-note">Está no que você não come${avoidPor(f.id)}.</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
   };
   openSheet(`<h2>É isso mesmo?</h2>${D.foto ? `<img class="ft-img sm" src="${D.foto}" alt="A foto lida">` : ''}
     ${D.items.length ? D.items.map(row).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
@@ -4437,8 +4437,7 @@ function planGenSheet0() {
     </div>
     <div class="small muted" style="margin-top:6px">Vale para o alimento principal de cada item; os outros continuam como trocas. ${GEN_PRIO.map(([, l, d]) => `<b>${l}</b>: ${d}`).join(' ')}</div>
     <div class="small muted" style="margin-top:6px">Treino com horário: o plano põe mais carbo nas refeições de 1 a 3h antes e até 2h30 depois. Se varia, deixe vazio.</div>
-    <h3>Dieta e ingredientes a evitar</h3>${restrChips()}
-    <h3>Restrições e não gosto</h3>${avoidChips(false)}<button class="linkish small" data-action="avoid-gen">Editar lista</button>
+    <h3>O que você não come</h3>${noBox('avoid-gen')}
     <h3>Estimativa</h3><div id="pg-est">${genEstHtml(g)}</div>${fonteDet('meta', 'macros')}
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="plan-gen-next">Próximo: horários</button></div>`);
   const upd = () => { const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
@@ -4561,7 +4560,7 @@ function planGenBuild() {
   const wc = m => wt[kind[m.id]] * (nearTr(m) ? 1.5 : 1), wcsum = meals.reduce((t, m) => t + wc(m), 0);
   const F = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
   const rq = q => q >= 20 ? Math.round(q / 5) * 5 : Math.round(q);
-  // tira restrições e o que a pessoa não gosta; "gerar de novo" gira a ordem para variar a opção principal
+  // tira o que a pessoa não come; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
   const prio = g.prio || 'meio';
   // a escolha da pessoa (Gian 28/12: ela decide o principal ao montar o plano) vai na frente e não gira
@@ -4753,7 +4752,7 @@ function genPreviewHtml(v, first) {
       <button class="btn soft sm" data-action="plan-gen-again">Trocar os alimentos</button>
       <button class="btn soft sm" data-action="plan-gen-times">Mudar horários</button>
       <button class="btn soft sm" data-action="plan-gen">Mudar dados</button>
-      <button class="btn soft sm" data-action="plan-gen-avoid">Restrições</button>
+      <button class="btn soft sm" data-action="plan-gen-avoid">O que não como</button>
     </div>`;
 }
 const genFood = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
@@ -4791,7 +4790,7 @@ function renderPlan() {
       <div class="pl-mac">${['p', 'c', 'g'].map(k => `<div style="--m:${MCOL[k][0]}"><b>${fmt0(tot0[k])} g</b><span>${MCOL[k][1]}</span></div>`).join('')}</div>${costLine(P)}
       ${isGenPlan(P) ? '<div class="small muted gen-note">Sugestão calculada pelo app, sem avaliação de nutricionista ou médico. Não trata doença nem substitui consulta.</div>' : ''}
       ${planMicroHtml(P)}
-      ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} nas suas restrições.` : 'Itens que saíram por uma restrição podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
+      ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} na lista do que você não come.` : 'Itens que tinham saído do plano podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
 `
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
       <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}
@@ -6577,7 +6576,7 @@ function renderFoods() {
     const list = t.length < 2 ? all.filter(f => !f.base) : all.filter(f => t.split(/\s+/).every(w => norm(f.n).includes(w)))
       .sort((a, b) => ((a.oba ? 1 : 0) - (b.oba ? 1 : 0)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
-    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA([['avoid-quick', '✕', 'Não gosto', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
+    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA([['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · P ${fmt1(f.p)} · C ${fmt1(f.c)} · G ${fmt1(f.g)}</span></li>`).join('');
   };
   $('#foods-q').addEventListener('input', e => { foodFilter = e.target.value; draw(); });
   draw();
@@ -7981,12 +7980,13 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'avoid-gen': planGenRead(); sheetCtx = null; avoidPicker('gen'); break;
-    case 'avoid-kind': sheetCtx.avKind = el.dataset.k; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break;
-    case 'avoid-pick': { const fid = el.dataset.f; setAvoid(fid, avoidMap()[fid] ? '' : sheetCtx.avKind || 'r'); el.querySelector('.nm').textContent = (avoidMap()[fid] ? '✓ ' : '') + food(fid).n; $('#av-cur').innerHTML = avoidChips(true); break; }
-    case 'avoid-del': setAvoid(el.dataset.f, ''); if ($('#av-cur')) $('#av-cur').innerHTML = avoidChips(true); else if ($('#av-cur-pf')) $('#av-cur-pf').innerHTML = avoidChips(true); else { render(); fixSoon(); } break;
+    case 'avoid-pick': { const fid = el.dataset.f; setAvoid(fid, avoidMap()[fid] ? '' : 'd'); el.querySelector('.nm').textContent = (avoidMap()[fid] ? '✓ ' : '') + food(fid).n; noBoxDraw(); break; }
+    case 'avoid-del': setAvoid(el.dataset.f, ''); noBoxDraw(); if ($('#sheet').hidden) fixSoon(); break;
     case 'avoid-done': { const back = sheetCtx && sheetCtx.back; if (back === 'prefs') prefsSheet(); else if (back === 'gen') planGenSheet(); else if (back === 'prev') { sheetCtx = sheetCtx.keep; planGenBuild(); planGenPreview(); } else { closeSheet(); render(); fixSoon(500); } break; }
-    case 'avoid-quick': { const fid = el.dataset.f, k = el.dataset.k; setAvoid(fid, k); render(); fixSoon(2500); toast(`${food(fid)?.n || 'Alimento'}: ${k === 'r' ? 'restrição' : 'não gosto'}`, () => { setAvoid(fid, ''); render(); }); break; }
-    case 'avoid-set': { const fid = sheetCtx && sheetCtx.menuF; if (!fid) break; setAvoid(fid, el.dataset.k); closeSheet(); render(); fixSoon(2500); toast(el.dataset.k === 'r' ? 'Marcado como restrição' : el.dataset.k === 'd' ? 'Anotado: não gosta' : 'Volta a ser sugerido', () => { setAvoid(fid, ''); render(); }); break; }
+    case 'avoid-quick': case 'avoid-set': {
+      const fid = el.dataset.f || (sheetCtx && sheetCtx.menuF), k = el.dataset.k; if (!fid) break;
+      const was = avoidMap()[fid] || ''; setAvoid(fid, k); if (el.dataset.action === 'avoid-set') closeSheet(); render(); fixSoon(2500);
+      toast(`${food(fid)?.n || 'Alimento'}: ${k ? 'anotado que você não come' : 'volta a ser sugerido'}`, () => { setAvoid(fid, was); render(); }); break; }
     case 'plan-edit': planEdit[el.dataset.meal] = !planEdit[el.dataset.meal]; if (planEdit[el.dataset.meal]) animKey = 'pm:' + el.dataset.meal; else { planOpen[el.dataset.meal] = true; toast('Plano salvo'); } render(); break;
     case 'plan-subs': openSubs[el.dataset.k] = !openSubs[el.dataset.k]; if (openSubs[el.dataset.k]) animKey = 'ps:' + el.dataset.k; render(); break;
     case 'plan-gen-ok': planGenerate(); break;
@@ -8086,7 +8086,7 @@ document.addEventListener('click', ev => {
       if (fx.length) planFixSheet(fx, null, {prio: v, old}); else toast(`Prioridade: ${prioLabel(v)}. Nada muda no plano de agora; vale para o próximo gerado.`);
       break;
     }
-    case 'fix-undo': { const pv = sheetCtx && sheetCtx.prev; if (!pv) break; S.settings.restr = pv.restr; S.settings.avoid = pv.avoid; S.settings.u = now(); compMemo = {}; save(); closeSheet(); render(); toast('Restrição desmarcada'); break; }
+    case 'fix-undo': { const pv = sheetCtx && sheetCtx.prev; if (!pv) break; S.settings.restr = pv.restr; S.settings.avoid = pv.avoid; S.settings.u = now(); compMemo = {}; save(); closeSheet(); render(); toast('Desmarcado'); break; }
     case 'fix-open': planFixSheet(); break;
     case 'ppk-set': { const pp = $('#pg-ppk'); if (pp) { pp.value = dec(+el.dataset.v); pp.dispatchEvent(new Event('change', {bubbles: true})); } break; }
     case 'gen-src': { const g = planGenRead(); g.kSrc = el.dataset.v; save(); $('#pg-est').innerHTML = genEstHtml(g); break; }
