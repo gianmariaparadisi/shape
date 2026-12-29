@@ -724,8 +724,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .tg-d.on { background: var(--accent-soft); color: var(--sec-strong); font-weight: 650; }
 .tg-why { padding-left: 18px; margin: 4px 0; } .tg-why li { margin-bottom: 4px; }
 .meal-actions .add-b { width: 44px; height: 40px; padding: 0; font-size: 24px; font-weight: 500; line-height: 1; border-radius: 12px; }
-.gap-n { display: flex; gap: 14px; margin: -4px 0 10px; font-weight: 650; font-size: 15px; }
-.gap-n span { display: inline-flex; align-items: center; gap: 6px; }
 .gr-w { display: flex; align-items: center; gap: 10px; }
 .gr-w .gr { flex: 1; min-width: 0; }
 .gr-w .btn { flex: none; }
@@ -955,11 +953,9 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .mi-h span { color: var(--muted); }
 .mi-h b { font-size: 13.5px; white-space: nowrap; }
 .mi-h small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
-.mi-t { height: 6px; background: var(--bg); border-radius: 4px; margin-top: 4px; overflow: hidden; }
-.mi-t span { display: block; height: 100%; border-radius: 4px; background: var(--accent-btn); }
-.mi.mid .mi-t span { opacity: .7; }
-.mi.low .mi-t span { opacity: .45; }
-.mi.over .mi-t span { background: var(--over); }
+.mi-t { position: relative; height: 7px; background: var(--bar-off, var(--line)); border-radius: 4px; margin-top: 4px; overflow: hidden; }
+.mi-t span { position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px; }
+.mi.over .mi-t .db-a { background: var(--over); }
 .mi.over .mi-h b { color: var(--warn); }
 .mi.ok .mi-h b { font-weight: 700; }
 .mi-note { margin-top: 10px; }
@@ -1393,3 +1389,32 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .proj-chart .proj-meta { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
 .proj-chart .proj-hoje { stroke: var(--line); stroke-width: 1; }
 .proj-card .nota-num small { margin-left: 4px; }
+.md-r .unit-btns .btn { font-size: 14px; padding: 7px 11px; }
+.md-r .unit-btns .btn.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-btn); color: var(--sec-strong); font-weight: 650; }
+
+/* v159: letra do macro na cor dele e como o dia termina (Gian 29/12: menos texto, mais visual) */
+.lm { display: inline-block; font-style: normal; font-weight: 700; font-size: .82em; line-height: 1.5; min-width: 1.5em; text-align: center; border-radius: 5px; color: var(--text); }
+.lm.p { background: color-mix(in srgb, var(--prot) 30%, var(--card)); } .lm.c { background: color-mix(in srgb, var(--carb) 30%, var(--card)); } .lm.g { background: color-mix(in srgb, var(--fat) 34%, var(--card)); }
+.fin-l { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin: 2px 0 6px; }
+.fin { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.fin > span { display: block; background: var(--bg); border-radius: 12px; padding: 7px 9px; }
+.fin small { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.fin b { display: block; font-size: 14px; font-weight: 700; line-height: 1.35; }
+.fin .ok b { color: var(--accent-strong); }
+.daystat.done .linkish { margin-top: 8px; }
+.daystat.done > .small { margin-top: 8px; }
+.mi-hub .mi-s + .mi-s { margin-top: 18px; }
+.mi-do { margin: 8px 0 6px; }
+.gap-f { margin-bottom: 12px; }
+.fo-btn { display: block; margin: 4px auto 20px; }
+.selo { display: flex; width: max-content; align-items: center; gap: 6px; margin-top: 9px; padding: 3px 11px 3px 4px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+.selo i { width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.selo.cheio { background: var(--accent-btn); color: #fff; } .selo.cheio i { background: #fff; color: var(--accent-btn); }
+.selo.meio { background: var(--card); color: var(--muted); } .selo.meio i { box-sizing: border-box; border: 2px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.hub .comp-tg { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 32px; }
+.hub .comp-tg .hub-t { margin: 0; }
+.hub-n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--sec-strong); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+.hub .comp-tg .caret { margin-left: auto; color: var(--faint); font-size: 13px; transition: transform .2s; }
+.hub .comp-tg[aria-expanded=true] .caret { transform: rotate(180deg); }
+.hub.closed .comp-tg { margin-bottom: 0; }
+.hub > .fin { margin-bottom: 8px; }
