@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 156; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 160; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -189,6 +189,13 @@ function dayMicro(date) {
   const r = microSum(list); r.supp = suppMicro(d);
   for (const [k, x] of Object.entries(r.supp)) r.v[k] += x;
   return (miDayMemo[date] = r);
+}
+// planejado do dia = comido + o que falta comer (toEat) + suplementos da lista ainda não marcados. Dia que já acabou: só o comido
+function plannedMicro(date) {
+  const r = dayMicro(date), p = microSum(toEat(date)), K = r.K + p.K, d = S.days[date] || {}, supp = {...r.supp};
+  const v = Object.fromEntries(MK.map(k => [k, r.v[k] + p.v[k]]));
+  if (date >= todayISO() && mod('supps')) for (const n of supps()) if (!(d.supp || {})[n]) for (const [k, x] of Object.entries(suppDose(n))) { v[k] += x; supp[k] = (supp[k] || 0) + x; }
+  return {v, supp, K, cov: Object.fromEntries(MK.map(k => [k, K ? (r.cov[k] * r.K + p.cov[k] * p.K) / K : 0]))};
 }
 // média nos N dias antes de date (só dias que já acabaram, com comida e com dado para 60% das kcal)
 function microAvg(date, k, N = MINFO[k][2]) {
@@ -1099,7 +1106,7 @@ function applyTheme() {
     '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
     // barra do dia: planejado no tom claro, comido no escuro (no modo escuro, a cor cheia)
     '--line': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .18), '--ring': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .14),
-    '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
+    '--bar-off': mixC(card, dark ? '#ffffff' : '#141414', dark ? .16 : .15), '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
     // gráficos com mais de uma linha: tons da principal
     '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
   };
@@ -5402,23 +5409,23 @@ const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day
 // planejado do dia = comido + o que ainda falta comer, com trocas, sugestões aceitas e itens tirados.
 // É a mesma conta do saldo das sugestões (compState): refeição que passou vale o que foi comido, a que espera o
 // "Já comeu?" vale como planejada. Dia que já acabou: só o comido
-function plannedTotal(date) {
-  const t = todayISO(), day = getDay(date);
-  if (date < t) return dayTotal(day);
+const plannedTotal = date => toEat(date).reduce((t, x) => addM(t, macrosOf(x.f, x.q)), dayTotal(getDay(date)));
+// o que ainda falta comer no dia: [{f, q}] (a mesma lista serve para os macros e para os micronutrientes)
+function toEat(date) {
+  const t = todayISO(), day = getDay(date), out = [];
+  if (date < t) return out;
   const fut = date > t, nm = fut ? -1 : nowMinutes(), cut = fut ? -1 : startCut(date);
-  let tot = ZERO;
   for (const m of S.settings.meals) {
-    if (notStarted(day, m, cut)) { tot = addM(tot, planMealTotal(m.id)); continue; }
-    tot = addM(tot, mealTotal(day, m.id));
-    if (mealPhase(day, m, nm, cut) === 'past') continue;
+    const early = notStarted(day, m, cut);
+    if (!early && mealPhase(day, m, nm, cut) === 'past') continue;
     for (const it of S.plan.meals[m.id] || []) {
       if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id)) continue;
-      const a = (day.adj || {})[it.id];
-      tot = addM(tot, a != null ? macrosOf(food(it.opts[planOi(date, it)].f), a) : macrosOf(food(it.opts[0].f), it.opts[0].q));
+      const a = early ? null : (day.adj || {})[it.id];
+      out.push(a != null ? {f: food(it.opts[planOi(date, it)].f), q: a} : {f: food(it.opts[0].f), q: it.opts[0].q});
     }
-    for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) tot = addM(tot, macrosOf(f, x.q)); }
+    if (!early) for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) out.push({f, q: x.q}); }
   }
-  return tot;
+  return out;
 }
 function compState(date) {
   const t = todayISO();
@@ -5786,22 +5793,24 @@ function microLine(P) {
   const ks = MORD.filter(k => k !== 'na' && k !== 'vd'), ok = ks.filter(k => r.v[k] >= G[k] * 0.95), low = ks.filter(k => r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.95);
   return `Micronutrientes: ${ok.length} de ${ks.length} na meta${low.length ? `; abaixo: ${low.map(k => `${miLow(k)} (${fmt0(r.v[k] / G[k] * 100)}%)`).join(', ')}` : ''}.${r.v.na > G.na ? ` Sódio acima do limite (${fmt0(r.v.na)} mg, sem o sal de cozinha).` : ''}`;
 }
-function microRows(r, G) {
+// barra cheia = meta. Mesmas cores dos macros (Gian 29/12): cinza = não vai bater, porque não está planejado; tom claro =
+// planejado do dia; tom escuro = comido. Sem p (tela do plano), só o tom escuro
+function microRows(r, G, p) {
   return MORD.map(k => {
-    const v = r.v[k], g = G[k], lim = k === 'na', pct = g ? v / g * 100 : 0, none = r.cov[k] < 0.5 && !(r.supp || {})[k];
-    const cls = none ? 'none' : lim ? (pct > 100 ? 'over' : 'ok') : pct >= 100 ? 'ok' : pct >= 70 ? 'mid' : 'low';
-    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t"><span style="width:${none ? 0 : Math.min(100, pct)}%"></span></div></div>`;
+    const v = r.v[k], g = G[k], lim = k === 'na', none = (p || r).cov[k] < 0.5 && !((p || r).supp || {})[k];
+    const w = x => none || !g ? 0 : Math.min(100, x / g * 100), cls = none ? 'none' : lim ? (v > g ? 'over' : 'ok') : v >= g ? 'ok' : '';
+    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t">${p ? `<span class="db-p" style="width:${w(Math.max(p.v[k], v))}%"></span>` : ''}<span class="db-a" style="width:${w(v)}%"></span></div></div>`;
   }).join('');
 }
+// Gian 29/12: no dia só as barras; explicação e fonte ficam no Plano (planMicroHtml)
 // Gian 23/12: uma linha logo abaixo dos macros do dia, com cara de botão; tocar abre a lista ali mesmo
 function microCardHtml(date) {
   if (sugOff(date)) return '';
-  const r = dayMicro(date), G = microGoals();
-  if (!r.K && !Object.keys(r.supp).length) return '';
-  const cov = r.cov.fe, nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
+  const r = dayMicro(date), G = microGoals(), p = plannedMicro(date);
+  if (!p.K && !Object.keys(p.supp).length) return '';
+  const nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
   return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
-    <div class="mi-grid">${microRows(r, G)}</div>
-    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias. ` : ''}Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>${fonteDet('micro')}
+    <div class="mi-grid">${microRows(r, G, p)}</div>
   </details>`;
 }
 function planMicroHtml(P) {
@@ -5810,7 +5819,7 @@ function planMicroHtml(P) {
   const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
   return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
     <div class="mi-grid" style="margin-top:8px">${microRows(r, G)}</div>
-    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos.</div>${fonteDet('micro')}</details>`;
+    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos. Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>${fonteDet('micro')}</details>`;
 }
 // refeições do dia que ainda dá para mudar: hoje, as que não passaram; dia adiante, todas
 function microOpenMeals(date) {
