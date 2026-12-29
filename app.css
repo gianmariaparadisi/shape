@@ -1432,12 +1432,9 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub-seg { display: flex; margin-bottom: 12px; }
 .hub-seg button { flex: 1; min-height: 38px; }
 .hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }
-/* micronutrientes: só uma setinha no meio, embaixo dos anéis (Gian 29/12) */
+/* micronutrientes: nome em cinza claro, sem fundo, embaixo dos anéis (Gian 29/12, opção C) */
 .summary .mi-in { margin-top: 8px; text-align: center; }
-.summary .mi-in > summary { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 44px; height: 24px; padding: 0; }
-.summary .mi-in > summary::before { content: ''; position: absolute; inset: -10px -8px; }
-.summary .mi-in > summary::after { content: '▾'; }
-.summary .mi-in[open] > summary::after { content: '▴'; }
-.summary .mi-in .mi-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.summary .mi-in > summary { display: inline-block; position: relative; background: none; color: var(--faint); font-weight: 500; }
+.summary .mi-in > summary::before { content: ''; position: absolute; inset: -9px -14px; }
 .summary .mi-in .mi-grid { text-align: left; }
 @media (max-width: 359px) { .mi-grid { grid-template-columns: 1fr; } }
