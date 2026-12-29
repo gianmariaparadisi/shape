@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 158; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 159; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -3326,9 +3326,9 @@ const myMeds = f => ((S.settings.med || {})[f.id] || []).filter(x => x.one && x.
 // a medida em que a pessoa conta este alimento (null = gramas), lembrada em settings.qun
 const unOf = f => { const n = f && (S.settings.qun || {})[f.id]; return n ? unitsOf(f).find(u => u.one === n) || null : null; };
 const unSet = (f, one) => { const M = S.settings.qun ||= {}; if (one === 'g') delete M[f.id]; else M[f.id] = one; S.settings.u = now(); save(); };
-const unVal = (f, q) => { const u = unOf(f); return q > 0 ? dec(u ? Math.round(q / u.g * 10) / 10 : r1(q)) : ''; };
+const unVal = (f, q, u = unOf(f)) => { return q > 0 ? dec(u ? Math.round(q / u.g * 10) / 10 : r1(q)) : ''; };
 // a mesma escolha em linha apertada (plano, conferência da refeição): uma lista ao lado do número
-const unSel = (f, attrs) => { const c = unOf(f); return `<select class="input un-sel" ${attrs} aria-label="Contar ${esc(f.n)} em"><option value="g">gramas</option>${unitsOf(f).map(u => `<option value="${esc(u.one)}" ${c && c.one === u.one ? 'selected' : ''}>${esc(u.one)} (${dec(mdRound(u.g))} g)</option>`).join('')}<option value="+">Criar medida…</option></select>`; };
+const unSel = (f, attrs, c = unOf(f)) => { return `<select class="input un-sel" ${attrs} aria-label="Contar ${esc(f.n)} em"><option value="g">gramas</option>${unitsOf(f).map(u => `<option value="${esc(u.one)}" ${c && c.one === u.one ? 'selected' : ''}>${esc(u.one)} (${dec(mdRound(u.g))} g)</option>`).join('')}<option value="+">Criar medida…</option></select>`; };
 const medForm = () => `<div class="med-new"><div class="grid2"><div class="field"><label for="mn-n">Nome da medida</label><input class="input" id="mn-n" maxlength="24" placeholder="fatia, pote, minha caneca" autocomplete="off"></div><div class="field"><label for="mn-g">Quanto pesa (g)</label><input class="input" id="mn-g" inputmode="decimal"></div></div><button class="btn soft sm" id="mn-ok">Criar medida</button></div>`;
 // lê o formulário, guarda e devolve o nome; '' se faltou algo
 function medAdd(f) {
@@ -3995,7 +3995,7 @@ function parseMeal(text, X) {
 // quantidade do item e se ele é um dos previstos no plano da refeição
 function mdResolve(x) {
   const {mid, date} = mdDraft, f = x.f && food(x.f), day = getDay(date);
-  x.pl = null; x.fromPlan = false; if (!x.hand) x.q = x.q0 ?? null;
+  x.pl = null; x.fromPlan = false; if (!x.hand) { x.q = x.q0 ?? null; x.un = x.ant = null; }
   if (!f) return x;
   const used = new Set([...(day.meals[mid] || []).map(e => e.pl), ...mdDraft.items.filter(y => y !== x && y.pl).map(y => y.pl)]);
   let best = null;
@@ -4007,7 +4007,7 @@ function mdResolve(x) {
   }
   if (best) { x.pl = best.it.id; x.oi = best.oi; }
   if (x.hand) return x;
-  if (x.said) { const u = x.said.n > 0 ? unitG(f, x.said.un, x.said.z) : null; x.q = u ? mdRound(u * x.said.n) : null; }
+  if (x.said) { const u = x.said.n > 0 ? unitG(f, x.said.un, x.said.z) : null; x.q = u ? mdRound(u * x.said.n) : null; const v = u && unitsOf(f).find(v => Math.abs(v.g - u) <= 0.01 * u); x.un = x.said.un === 'g' || x.said.un === 'kg' ? 'g' : v ? v.one : null; }
   else if (x.q == null && best) { x.q = best.q; x.fromPlan = true; }
   return x;
 }
@@ -4033,19 +4033,37 @@ function mdSaySheet(mid, date) {
     <button class="btn primary wide" data-action="md-read" style="margin-top:10px">Conferir</button>`);
   $('#md-txt').focus();
 }
+// a medida em que cada linha da conferência está contada: a tocada ou dita (x.un), senão a lembrada do alimento
+const mdUn = x => { const f = food(x.f); return !x.un ? unOf(f) : unitsOf(f).find(u => u.one === x.un) || null; };
+// os atalhos "1 fatia, 2 fatias": duas medidas, de tipos diferentes, com a que está em uso sempre entre elas. Ficam na
+// tela depois do toque (Gian 29/12: "continuarem ali"); tocar de novo no que está marcado volta ao que era antes
+function mdShort(x) {
+  const us = unitsOf(food(x.f)), c = mdUn(x), L = [];
+  for (const k of new Set(us.map(u => u.k))) { const g = us.filter(u => u.k === k); L.push(c && c.k === k ? c : g.find(u => !u.sz) || g.find(u => u.sz === 'médi') || g[0]); }
+  const S2 = L.slice(0, 2); if (c && !S2.includes(c)) S2[S2.length - 1] = c;
+  return S2;
+}
+function mdSet(x, n, one) {
+  const f = food(x.f), u = unitsOf(f).find(v => v.one === one), c = mdUn(x); if (!u) return;
+  if (x.ant && c && c.one === one && Math.abs(x.q - n * u.g) < 0.06 * u.g) { const a = x.ant; unSet(f, a.qun); Object.assign(x, a.x, {ant: null}); return; }
+  x.ant ||= {qun: (unOf(f) || {one: 'g'}).one, x: {q: x.q, un: x.un, hand: x.hand, fromPlan: x.fromPlan}};
+  Object.assign(x, {q: r1(n * u.g), un: one, hand: true, fromPlan: false}); unSet(f, one);
+}
 function mdCheckSheet() {
   sheetCtx = null;
   const D = mdDraft, need = D.items.filter(x => !x.f || !(x.q > 0)).length, tot = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO);
   const row = (x, i) => {
     const f = x.f && food(x.f), ids = [...new Set([...(x.f ? [x.f] : []), ...x.alt])].filter(id => food(id));
-    const un = f && !(x.q > 0) ? [['un', (medOf(f).u || medOf(f).p || [f.un, plUn(f.un || '')]).slice(medOf(f).u ? 1 : 0)], ['sopa', ['colher de sopa', 'colheres de sopa']], ['fatia', ['fatia', 'fatias']], ['copo', ['copo', 'copos']], ['concha', ['concha', 'conchas']]].map(([k, l]) => [unitG(f, k), l]).filter(([g, l], j, a) => g && l[0] && a.findIndex(y => y[1][0] === l[0]) === j).slice(0, 2) : [];
+    const un = f ? mdShort(x) : [], cu = f && mdUn(x);
     return `<div class="md-r ${f && x.q > 0 ? '' : 'need'}">${foodArt(f || {n: x.w || ''})}
       <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>${esc(fotoCap(x.w || 'alimento'))}: qual?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
       <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
-      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${unVal(f, x.q)}" placeholder="?" aria-label="Quantidade de ${esc(f.n)}">${unSel(f, `data-i="${i}"`)}<span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
-      ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
+      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${unVal(f, x.q, cu)}" placeholder="?" aria-label="Quantidade de ${esc(f.n)}">${unSel(f, `data-i="${i}"`, cu)}<span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
+      ${un.length ? `<div class="unit-btns">${un.flatMap(u => [1, 2].map(n => { const on = !!cu && cu.one === u.one && Math.abs(x.q - n * u.g) < 0.06 * u.g; return `<button class="btn sm ${on ? 'on' : ''}" data-action="md-set" data-i="${i}" data-n="${n}" data-un="${esc(u.one)}" aria-pressed="${on}">${n} ${esc(n > 1 ? u.many : u.one)}</button>`; })).join('')}</div>` : ''}
       ${f && avoided(f.id) ? `<div class="small avoid-note">Está no que você não come${avoidPor(f.id)}.</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
   };
+  // já estava aberta: continua no mesmo lugar da rolagem (a foto só ganha altura quando carrega)
+  const y = $('#md-tot') ? [$('#sheet').scrollTop, $('#sheet-body').scrollTop] : null;
   openSheet(`<h2>É isso mesmo?</h2>${D.foto ? `<img class="ft-img sm" src="${D.foto}" alt="A foto lida">` : ''}
     ${D.items.length ? D.items.map(row).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
     ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="md-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="md-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
@@ -4055,16 +4073,17 @@ function mdCheckSheet() {
     <div class="row wrap" style="gap:16px"><button class="linkish" data-action="md-more">Corrigir a lista</button>${D.foto ? `<button class="linkish" data-action="ft-prato" data-meal="${esc(D.mid)}" data-add="1">Juntar outra foto</button>` : ''}</div>
     <button class="btn primary wide" id="md-ok" data-action="md-ok" style="margin-top:8px"></button>`);
   mdFoot();
-  const B = $('#sheet-body');
+  const B = $('#sheet-body'), im = B.querySelector('.ft-img'), stay = () => { if (y) { $('#sheet').scrollTop = y[0]; B.scrollTop = y[1]; } };
+  stay(); if (y && im) im.addEventListener('load', stay, {once: true});
   B.querySelectorAll('.md-alt').forEach(s => s.addEventListener('change', () => {
     const i = +s.dataset.i, x = D.items[i];
-    if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true}); mdResolve(x); });
-    if (!s.value) return; x.f = s.value; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
+    if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true, un: null, ant: null}); mdResolve(x); });
+    if (!s.value) return; x.f = s.value; x.un = x.ant = null; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
   }));
-  B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const f = food(D.items[+s.dataset.i].f); if (s.value === '+') return medSheet(f, mdCheckSheet); unSet(f, s.value); mdCheckSheet(); }));
-  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = unOf(food(x.f)); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
+  B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = food(x.f); if (s.value === '+') return medSheet(f, () => { x.un = null; mdCheckSheet(); }); x.un = s.value; x.ant = null; unSet(f, s.value); mdCheckSheet(); }));
+  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = mdUn(x); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.ant = null; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); r.querySelectorAll('.unit-btns .btn').forEach(b => { const on = !!u && b.dataset.un === u.one && Math.abs(x.q - +b.dataset.n * u.g) < 0.06 * u.g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); mdFoot(); }));
 }
-const mdNote = x => { const f = food(x.f); return x.q > 0 ? [unOf(f) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
+const mdNote = x => { const f = food(x.f); return x.q > 0 ? [mdUn(x) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
 function mdFoot() {
   const D = mdDraft, bad = D.items.filter(x => !x.f || !(x.q > 0)).length, t = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO), b = $('#md-ok');
   $('#md-tot').innerHTML = t.k ? `<b>${fmt0(t.k)} kcal</b> · P ${fmt0(t.p)} · C ${fmt0(t.c)} · G ${fmt0(t.g)} g` : '';
@@ -4087,7 +4106,7 @@ function mealAct(a, el) {
       mdMerge(parseMeal(t, mdDict ||= mealDict(D.mid, D.date)), a === 'md-more'); mdCheckSheet(); break;
     }
     case 'md-del': D.items.splice(i, 1); D.items.forEach(mdResolve); mdCheckSheet(); break;
-    case 'md-set': Object.assign(D.items[i], {q: +el.dataset.q, hand: true}); mdCheckSheet(); break;
+    case 'md-set': mdSet(D.items[i], +el.dataset.n, el.dataset.un); mdCheckSheet(); break;
     case 'md-unk-del': D.unk.splice(i, 1); mdCheckSheet(); break;
     case 'md-find': mdFind(D.unk[i], (fid, q) => { D.unk.splice(i, 1); const x = {f: fid, q, hand: true, alt: [], w: ''}; D.items.push(x); mdResolve(x); }); break;
     case 'md-ok': {

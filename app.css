@@ -1387,3 +1387,5 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .proj-chart .proj-meta { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
 .proj-chart .proj-hoje { stroke: var(--line); stroke-width: 1; }
 .proj-card .nota-num small { margin-left: 4px; }
+.md-r .unit-btns .btn { font-size: 14px; padding: 7px 11px; }
+.md-r .unit-btns .btn.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-btn); color: var(--sec-strong); font-weight: 650; }
