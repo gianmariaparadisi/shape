@@ -1313,8 +1313,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .capa.est-b { height: auto; aspect-ratio: 366 / 252; margin: 0; display: block; }
 .estp { display: block; width: 100%; aspect-ratio: 366 / 252; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .est-t { text-align: center; font-size: 14px; margin-top: 8px; }
-.dz-frs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.dz-frs .estp, .est-a .estp { background: var(--e-fundo); border-radius: 14px; overflow: hidden; }
+.est-a .estp { background: var(--e-fundo); border-radius: 14px; overflow: hidden; }
 .mes-p { display: grid; gap: 10px; }
 .mes-p > * { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 14px; }
 .mes-p > button { border-radius: 20px; background: var(--accent-soft); color: var(--sec-strong); }

@@ -21,6 +21,8 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('ler convite sem login', await req('', '/convites/ABCD2345'), false);
   eq('listar convites', await req('bia', ':runQuery', q('convites')), false);
   eq('perfil próprio', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), true);
+  eq('perfil com 72 na estampa', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(72)})), true);
+  eq('perfil com 73', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(73)})), false);
   eq('perfil de outro', await wr('bia', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), false);
   eq('perfil com peso', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll', peso: 60})), false);
   eq('ler perfil sem ser amigo', await req('bia', '/perfis/ana'), false);

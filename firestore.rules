@@ -23,7 +23,7 @@ service cloud.firestore {
       allow get: if logado() && (uid == eu() || exists(doc('amizades', parId(uid, eu()))));
       allow create, update: if logado() && uid == eu() && perfOk();
       allow delete: if logado() && uid == eu();
-      function perfOk() { let d = request.resource.data; return d.keys().hasOnly(['nome', 'ym', 'n', 't', 'b', 'at']) && nomeOk(d.nome) && d.ym is string && d.ym.size() == 7 && d.n is int && d.n >= 0 && d.n < 1000 && d.t is int && d.t >= 0 && d.t < 1000000 && d.b is string && d.b.size() <= 30 && d.at == request.time; }
+      function perfOk() { let d = request.resource.data; return d.keys().hasOnly(['nome', 'ym', 'n', 't', 'b', 'at']) && nomeOk(d.nome) && d.ym is string && d.ym.size() == 7 && d.n is int && d.n >= 0 && d.n < 1000 && d.t is int && d.t >= 0 && d.t < 1000000 && d.b is string && d.b.size() <= 72 && d.at == request.time; }
     }
     // amizade: só cria quem mostra o convite do outro; qualquer um dos dois desfaz
     match /amizades/{id} {
