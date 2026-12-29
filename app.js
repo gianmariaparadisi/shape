@@ -5849,8 +5849,7 @@ function microCardHtml(date) {
   if (!microOn() || sugOff(date)) return '';
   const r = dayMicro(date), G = microGoals(), p = plannedMicro(date);
   if (!p.K && !Object.keys(p.supp).length) return '';
-  const nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
-  return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
+  return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small"><span class="mi-l">Micronutrientes</span></summary>
     <div class="mi-grid">${microRows(r, G, p)}</div>
   </details>`;
 }
