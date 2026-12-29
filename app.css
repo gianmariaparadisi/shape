@@ -1340,3 +1340,20 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .nota-dot.quase { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .nota-det .small { margin: 8px 0 0; line-height: 1.4; }
 .nota-big.nota-wait { font-size: 22px; color: var(--text); }
+
+/* contar em gramas ou na medida (fatia, colher, unidade) */
+.qty-u { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.qty-u .chip { font-size: 14px; padding: 7px 12px; }
+.qty-u .chip small { font-size: 12px; opacity: .75; }
+.qty-u .chip.add { background: none; border-style: dashed; }
+.med-new { margin: 12px 0; }
+#mn-ok { margin-top: 10px; }
+#mn-del { margin-top: 10px; }
+.input.un-sel { width: auto; max-width: 112px; min-width: 0; flex: none; padding: 6px 8px; font-size: 14px; text-overflow: ellipsis; }
+.md-q .input.un-sel { width: auto; max-width: 150px; text-align: left; }
+.plan-opt:has(.un-sel) { flex-wrap: wrap; padding: 8px 0; }
+.plan-opt.sub:has(.un-sel) { padding-left: 14px; }
+.plan-opt:has(.un-sel) .nm { flex: 1 1 calc(100% - 110px); }
+.plan-opt:has(.un-sel) .plan-q { order: 2; margin-left: 40px; }
+.plan-opt:has(.un-sel) .un-sel { order: 3; width: 170px; max-width: 170px; }
+.plan-opt.sub:has(.un-sel) .plan-q { margin-left: 48px; }

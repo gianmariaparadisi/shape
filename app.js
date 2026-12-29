@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 148; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 149; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -114,9 +114,9 @@ for (const f of (window.SNACK_FOODS || [])) {
   if (!BASE[id]) BASE[id] = {id, n: f.n, k: r(f.k), p: r(f.p), c: r(f.c), g: r(f.g), u: f.u, un: f.un, base: true, fam: f.fam, lan: true};
 }
 // IBGE (POF 2008-2009): preparações (cozido, frito, molho…) agrupadas por alimento
-for (const [n, fam, k, p, c, g] of (window.IBGE_FOODS || [])) {
+for (const [n, fam, k, p, c, g, ms] of (window.IBGE_FOODS || [])) {
   const id = 'b:' + slug(n);
-  if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: null, un: '', base: true, ibge: true, fam: fam || undefined};
+  if (!BASE[id]) BASE[id] = {id, n, k, p, c, g, u: null, un: '', base: true, ibge: true, ms: ms || '', fam: fam || undefined};
 }
 // TACO completa: entra na busca sem sobrescrever os alimentos do plano
 for (const [n, grp, k, p, c, g] of (window.TACO_FOODS || [])) {
@@ -568,7 +568,7 @@ const NOFIT_TAG = '<span class="far-tag">macros diferentes</span>';
 const CAT_RX = [
   ['doce', /^(chocolate|bombom|brigadeiro|doce de|geleia|goiabada|sorvete|picole|bolo|pudim|mousse|mel\b|melado|acucar|achocolatado|biscoito recheado|bala\b|pacoca|rapadura|nutella|creme de avela|cocada|marmelada|arroz doce|chantilly|leite condensado|wafer|cookie|barra de cereal)/],
   ['bebida', /^(suco|refrigerante|cerveja|vinho|cafe\b|cha\b|agua|energetico|isotonico|kombucha|refresco|bebida (?!lactea))/],
-  ['proteina_po', /^(whey|albumina|caseina|proteina (isolada|em po|do soro|vegetal)|blend proteico)/],
+  ['proteina_po', /^(whey|albumina|caseina|proteina (isolada|em po|do soro|vegetal|de ervilha)|blend proteico)/],
   ['carne', /texturizada|^(carne de soja|hamburguer de soja|hamburguer vegetal|tofu)/],
   ['frios', /^(peito de peru|presunto|blanquet|rosbife|salame|mortadela|apresuntado|lombo canadense|pastrami|salsicha|linguica)/],
   ['peixe', /^(file de )?(tilapia|salmao|atum|sardinha|merluza|pescada|bacalhau|camarao|peixe|cacao|truta|linguado|polvo|lula|robalo|anchova|corvina|dourado|pintado|tambaqui|badejo|namorado|mexilhao|ostra|marisco|kani|surimi)/],
@@ -1881,22 +1881,18 @@ function quantityStep(foodId, initialQ) {
   if (!f) return;
   sheetCtx.foodId = foodId;
   const g0 = sheetCtx.gap ? fillQ(f, sheetCtx.gap) : null;
-  const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref) : null) ?? g0 ?? (f.u || 100);
+  const q0 = initialQ ?? (sheetCtx.ref ? swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref) : null) ?? g0 ?? ((unOf(f) || {}).g || f.u || (unitsOf(f)[0] || {}).g || 100);
   openSheet(`<h2>${esc(f.n)}</h2>
     <div class="small muted">Por 100 g: ${fmt0(f.k)} kcal · P ${fmt1(f.p)} g · C ${fmt1(f.c)} g · G ${fmt1(f.g)} g</div>
     ${avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}). Dá para lançar mesmo assim.</div>` : algWarn(f) ? `<div class="small avoid-note">Verifique os alérgenos: o app não conhece a receita nem o rótulo deste alimento.</div>` : ''}
-    <div class="field" style="margin-top:12px"><label for="qty">Quantidade (g)</label>
-      <input class="input" id="qty" inputmode="decimal" value="${q0}"></div>
-    ${f.u ? `<div class="unit-btns">${[0.5, 1, 2, 3].map(n => `<button class="btn sm" data-action="set-qty" data-q="${f.u * n}">${n.toLocaleString('pt-BR')} ${esc(f.un || 'porção')}</button>`).join('')}</div>` : ''}
-    <div class="preview" id="qty-prev"></div>
+    <div style="margin-top:12px">${qtyBox(f, q0)}</div>
     <div id="qty-cmp"></div>
     <div class="row"><button class="btn" data-action="back-to-search">Voltar</button><div class="spacer"></div>
     <button class="btn primary" data-action="confirm-qty">${esc(sheetCtx.confirmLabel || 'Adicionar')}</button></div>`);
   const inp = $('#qty');
   const upd = () => {
-    const q = num(inp.value) || 0;
-    const m = macrosOf(f, q);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>${measure(f, q) ? `<div class="med-l">cerca de ${measure(f, q)}</div>` : ''}`;
+    const q = qtyG(), m = macrosOf(f, q);
+    qtyPrev(f, m, q);
     if (sheetCtx.gap && !sheetCtx.ref) {
       const g = sheetCtx.gap, left = ['p', 'c', 'g'].map(k => [k, g[k] - m[k]]).filter(([, v]) => Math.abs(v) >= 2);
       $('#qty-cmp').innerHTML = `<div class="small" style="margin:-4px 0 12px">${left.length ? 'Depois disso: ' + left.map(([k, v]) => v > 0 ? `faltam ${fmt0(v)} g ${MAC_NAME[k]}` : `<span class="pend">+${fmt0(-v)} g ${MAC_NAME[k]}</span>`).join(' · ') : 'Fecha a refeição ✓'}</div>`;
@@ -1907,6 +1903,7 @@ function quantityStep(foodId, initialQ) {
     }
   };
   inp.addEventListener('input', upd);
+  qtyUnits(f, initialQ == null && !sheetCtx.ref);
   upd();
   setTimeout(() => { inp.focus(); inp.select(); }, 50);
 }
@@ -3034,14 +3031,53 @@ function swapAny(date, meal, {item, entry}, fid, q) {
 }
 
 // quantidade com − e +, medida caseira e macros. onQ recebe os gramas (salva sozinho, meio segundo depois)
-const qtyBox = q => `<div class="field"><label for="qty">Quantidade (g)</label><div class="step qty-s"><button class="btn" data-qstep="-1" aria-label="Menos">−</button><input class="input" id="qty" inputmode="decimal" value="${dec(q)}"><button class="btn" data-qstep="1" aria-label="Mais">+</button></div></div><div class="preview" id="qty-prev"></div>`;
+// O campo conta em gramas ou na medida escolhida (fatia, colher, unidade: Gian 28/12, "Queijo tá sem fatia"); quem lê usa
+// qtyG(), sempre em gramas. Trocar de medida não muda a quantidade: ela só muda quando a pessoa mexe no número.
+// A medida escolhida fica lembrada para aquele alimento (settings.qun)
+const qtyChips = f => `<button class="chip" data-qun="g">gramas</button>${unitsOf(f).map(u => `<button class="chip" data-qun="${esc(u.one)}">${esc(u.one)} <small>${dec(mdRound(u.g))} g</small></button>`).join('')}${f ? '<button class="chip add" data-qun="+">+ medida</button>' : ''}`;
+const qtyBox = (f, q) => `<div class="field"><label for="qty" id="qty-l">Quantidade (g)</label><div class="step qty-s"><button class="btn" data-qstep="-1" aria-label="Menos">−</button><input class="input" id="qty" inputmode="decimal" data-g="${r1(q)}" value="${dec(r1(q))}"><button class="btn" data-qstep="1" aria-label="Mais">+</button></div>
+  <div class="chips qty-u" id="qty-u" role="group" aria-label="Contar em">${qtyChips(f)}</div><div id="qty-new"></div></div><div class="preview" id="qty-prev"></div>`;
+function qtyG() {
+  const i = $('#qty'); if (!i) return 0;
+  if (i.dataset.g) return +i.dataset.g;
+  const v = num(i.value) || 0; return i.dataset.ug ? r1(v * +i.dataset.ug) : v;
+}
+function qtyPrev(f, m, q) {
+  const ms = $('#qty').dataset.ug ? `${dec(r1(q))} g` : measure(f, q) && `cerca de ${measure(f, q)}`;
+  $('#qty-prev').innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>${ms ? `<div class="med-l">${ms}</div>` : ''}`;
+}
+// liga o − e +, e as medidas do campo de quantidade
+// loose: a quantidade ainda é a sugerida pelo app, então a medida escolhida começa num número inteiro
+function qtyUnits(f, loose) {
+  const inp = $('#qty'), box = inp.closest('.field'), fire = () => inp.dispatchEvent(new Event('input'));
+  const use = name => {
+    const u = unitsOf(f).find(x => x.one === name), q = qtyG();
+    if (u) inp.dataset.ug = u.g; else delete inp.dataset.ug;
+    inp.dataset.g = q; inp.value = dec(u ? Math.round(q / u.g * 10) / 10 : r1(q));
+    $('#qty-l').textContent = u ? `Quantidade (${u.many})` : 'Quantidade (g)';
+    box.querySelectorAll('[data-qun]').forEach(b => { const on = b.dataset.qun === (u ? u.one : 'g'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('#qty-new').innerHTML = u && u.mine ? `<button class="linkish small" id="mn-del">Apagar a medida “${esc(u.one)}”</button>` : '';
+  };
+  const pick = name => { const u = loose && unitsOf(f).find(x => x.one === name); if (u) inp.dataset.g = r1(Math.max(1, Math.round(qtyG() / u.g)) * u.g); use(name); unSet(f, name); qtyPrev(f, macrosOf(f, qtyG()), qtyG()); };
+  // antes dos outros: mexeu no número, vale o que está escrito
+  inp.addEventListener('input', () => { delete inp.dataset.g; loose = false; }, true);
+  box.addEventListener('click', ev => {
+    const c = ev.target.closest('[data-qun]'), b = ev.target.closest('[data-qstep]');
+    if (c && c.dataset.qun === '+') { const n = $('#qty-new'); n.innerHTML = $('#mn-n') ? '' : medForm(); if ($('#mn-n')) $('#mn-n').focus(); return; }
+    if (c) return pick(c.dataset.qun);
+    if (ev.target.id === 'mn-ok') { const one = medAdd(f); if (one) { $('#qty-u').innerHTML = qtyChips(f); pick(one); } return; }
+    if (ev.target.id === 'mn-del') { const u = unOf(f); if (u) S.settings.med[f.id] = myMeds(f).filter(x => x.one !== u.one); $('#qty-u').innerHTML = qtyChips(f); return pick('g'); }
+    if (!b) return;
+    const v = num(inp.value) || 0, d = +b.dataset.qstep, st = inp.dataset.ug ? (v + d * 0.5 < 2 ? 0.5 : 1) : v > 40 ? 10 : v > 10 ? 5 : 1, min = inp.dataset.ug ? 0.5 : 1;
+    inp.value = dec(Math.max(min, Math.round((v + st * d) * 10) / 10)); fire();
+  });
+  use((unOf(f) || {one: 'g'}).one);
+}
 function qtyBind(f, onQ) {
-  const inp = $('#qty'), prev = $('#qty-prev'); let tmr = 0;
-  const draw = () => { const q = num(inp.value) || 0, m = macrosOf(f, q), ms = measure(f, q); prev.innerHTML = `<div><b>${fmt0(m.k)}</b><span>kcal</span></div><div><b>${fmt1(m.p)}</b><span>proteína</span></div><div><b>${fmt1(m.c)}</b><span>carbo</span></div><div><b>${fmt1(m.g)}</b><span>gordura</span></div>${ms ? `<div class="med-l">cerca de ${ms}</div>` : ''}`; };
-  const upd = () => { draw(); clearTimeout(tmr); const q = num(inp.value) || 0; if (q > 0) tmr = setTimeout(() => onQ(q), 450); };
-  inp.addEventListener('input', upd);
-  inp.closest('.step').addEventListener('click', ev => { const b = ev.target.closest('[data-qstep]'); if (!b) return; const q = num(inp.value) || 0, st = q > 40 ? 10 : q > 10 ? 5 : 1; inp.value = dec(Math.max(1, Math.round((q + st * +b.dataset.qstep) * 10) / 10)); upd(); });
-  draw();
+  const inp = $('#qty'); let tmr = 0;
+  const draw = () => qtyPrev(f, macrosOf(f, qtyG()), qtyG());
+  inp.addEventListener('input', () => { draw(); clearTimeout(tmr); const q = qtyG(); if (q > 0) tmr = setTimeout(() => onQ(q), 450); });
+  qtyUnits(f); draw();
 }
 // alimento planejado, ainda não comido: mudar a quantidade só nesse dia (Gian 28/12) ou trocar
 function pendingSheet(mealId, itemId) {
@@ -3051,7 +3087,7 @@ function pendingSheet(mealId, itemId) {
   sheetCtx = {mealId, itemId, menuF: f.id};
   const orig = () => `<button class="linkish small" data-action="unadj" data-item="${itemId}">${oi ? 'Voltar ao plano' : `Voltar para ${fmt0(q0)} g`}</button>`;
   openSheet(`<h2>${esc(f.n)}</h2>
-    ${qtyBox(planQ(date, pi) || q0)}
+    ${qtyBox(f, planQ(date, pi) || q0)}
     <div class="qty-n small muted"><span>${date === todayISO() ? 'Vale só hoje' : `Vale só em ${shortDate(date)}`}</span><span id="qty-o">${planQ(date, pi) !== q0 || oi ? orig() : ''}</span></div>
     ${pi.opts.length > 1 || !sugOff(date) ? `<h3 style="margin:18px 0 8px">Trocar</h3>${planOptsHtml(pi, oi, 'eat-opt', '', `data-meal="${mealId}" data-item="${itemId}"`)}` : ''}
     ${avoidRow(f)}
@@ -3071,7 +3107,7 @@ function extraSheet(mealId, id) {
   const date = cur.date, get = d => ((d.extra || {})[mealId] || []).find(x => x.id === id), x = get(getDay(date)), f = x && food(x.f);
   if (!f) return;
   sheetCtx = {menuF: f.id};
-  openSheet(`<h2>${esc(f.n)}</h2>${qtyBox(x.q)}${avoidRow(f)}
+  openSheet(`<h2>${esc(f.n)}</h2>${qtyBox(f, x.q)}${avoidRow(f)}
     <div class="row" style="margin-top:14px"><button class="btn danger" data-action="extra-out" data-meal="${mealId}" data-id="${id}">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => { if (!get(getDay(date)) || get(getDay(date)).q === q) return; editDay(date, d => { get(d).q = q; }); compMemo = {}; render(); });
 }
@@ -3102,25 +3138,25 @@ function editEntrySheet(mealId, entryId) {
   const ef = food(e.f);
   openSheet(`<h2>${esc(e.n)}</h2>
     ${ef ? brandSelHtml(ef) : ''}
-    <div class="field"><label for="qty">Quantidade (g)</label><input class="input" id="qty" inputmode="decimal" value="${e.q}"></div>
-    <div class="preview" id="qty-prev"></div>
+    ${qtyBox(ef, e.q)}
     ${swaps}
     ${avoidRow(ef)}
     <div class="row" style="margin-top:12px"><button class="btn danger" data-action="del-entry">Remover</button>
     <div class="spacer"></div><span class="small muted" id="autosave">salva sozinho</span><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   let tmr;
   const upd = () => {
-    const q = num($('#qty').value) || 0;
+    const q = qtyG();
     const mm = macrosOf(e, q);
     clearTimeout(tmr);
     if (q > 0) tmr = setTimeout(() => { editDay(cur.date, d => { const x = (d.meals[mealId] || []).find(y => y.id === entryId); if (x) x.q = q; }); render(); const a = $('#autosave'); if (a) a.textContent = 'salvo ✓'; }, 500);
-    $('#qty-prev').innerHTML = `<div><b>${fmt0(mm.k)}</b><span>kcal</span></div><div><b>${fmt1(mm.p)}</b><span>proteína</span></div><div><b>${fmt1(mm.c)}</b><span>carbo</span></div><div><b>${fmt1(mm.g)}</b><span>gordura</span></div>${measure(ef, q) ? `<div class="med-l">cerca de ${measure(ef, q)}</div>` : ''}`;
+    qtyPrev(ef, mm, q);
   };
   $('#qty').addEventListener('input', upd);
+  qtyUnits(ef);
   const bs = $('#brand');
   if (bs) bs.addEventListener('change', () => {
     const nf = food(bs.value); if (!nf) return;
-    const q = num($('#qty').value) || e.q;
+    const q = qtyG() || e.q;
     editDay(cur.date, d => { const x = (d.meals[mealId] || []).find(y => y.id === entryId); if (x) Object.assign(x, {f: nf.id, n: nf.n, k: nf.k, p: nf.p, c: nf.c, g: nf.g, q}); });
     render(); editEntrySheet(mealId, entryId); toast('Trocado para ' + nf.n);
   });
@@ -3148,17 +3184,73 @@ function pickUnit(M, g) {
   return best;
 }
 const unitTxt = (M, n, z) => { const [g, one, many] = M.u, pl = n >= 2; return `${nTxt(n)} ${pl ? many : one}${M.x ? '' : ` ${z === 2 ? 'grande' : SIZES[z] + g}${pl ? 's' : ''}`}`; };
-const plUn = s => { const [w, ...r] = s.split(' '); return [/r$/.test(w) ? w + 'es' : w + 's', ...r.map(x => /^(de|sopa|chá|sobremesa)$/.test(x) ? x : x + 's')].join(' '); };
+const plUn = s => { const [w, ...r] = s.split(' '), p = x => /^p[ãa]o$/.test(x) ? 'pães' : /ão$/.test(x) ? x.slice(0, -2) + 'ões' : /m$/.test(x) ? x.slice(0, -1) + 'ns' : /[rz]$/.test(x) ? x + 'es' : /s$/.test(x) ? x : x + 's'; let k = 1; return [p(w), ...r.map(x => { if (/^(de|da|do|com|sem|para|\d.*)$/.test(x)) k = 0; return k ? p(x) : x; })].join(' '); };
+// todas as medidas em que dá para contar este alimento: [{one, many, g}], a principal primeiro. As próprias (medidas.js,
+// foods.js, a porção do rótulo) e as do IBGE, dele ou de um alimento igual ou da mesma família
+const MUN = window.MED_UN || {}, RAW_ONLY = /\b(cr[uo]a?s?|crus|cruas)\b/, msMemo = {};
+function msOf(f) {
+  if (!f) return [];
+  const key = f.id + '|' + f.n; if (msMemo[key]) return msMemo[key];
+  let s = f.ms;
+  if (s == null) {
+    const n = normW(f.n), x = f.lan || !/^b:/.test(f.id) && !(window.MED_MARCA || /^$/).test(n) ? null : (window.MED_FAM || []).find(([rx]) => rx.test(n));
+    s = !x || x[2] && RAW_ONLY.test(n) ? '' : x[1];
+  }
+  return (msMemo[key] = s.split(' ').filter(Boolean).map(w => { const [, c, g] = /^([a-z]+)([\d.]+)$/.exec(w); return {one: MUN[c][0], many: MUN[c][1], g: +g}; }));
+}
+function unitsOf(f) {
+  if (!f) return [];
+  const M = medOf(f), egg = eggOf(f), out = myMeds(f).map(x => ({one: x.one, many: x.many || plUn(x.one), g: x.g, k: 'meu:' + x.one, mine: 1})), nMine = out.length;
+  const add = (one, many, g, own) => { const k = unKey(one) || (own ? 'un' : one), sz = /pequen|médi|grande|americano|café/.exec(one); if (g > 0 && !out.some(x => x.k === k && (!sz || !x.sz || x.sz === sz[0]) || !own && (Math.abs(x.g - g) < 0.01 * g || x.k === 'un' && k === 'unidade' || x.k === 'sopa' && /sobremesa|chá/.test(one) && g >= x.g))) out.push({one, many, g, k, sz: sz && sz[0]}); };
+  if (M.ov) add(M.u[1], M.u[2], M.ov, 1);
+  else if (M.u) M.s.forEach((s, z) => { if (s) { const one = unitTxt(M, 1, z).slice(2), many = unitTxt(M, 2, z).slice(2); out.push({one, many, g: r1(s / facOf(f)), k: 'un', sz: SIZES[z]}); } });
+  if (M.p) add(...M.p, 1);
+  if (M.pp) add(...M.pp, 1);
+  const own = f.u && f.un && !M.u && [f.un, plUn(f.un), f.u];
+  if (own && f.un !== 'porção') add(...own, 1);
+  for (const x of msOf(f)) if (!(M.u && /^unidade/.test(x.one))) add(x.one, x.many, x.g);
+  if (own && f.un === 'porção') add(...own);
+  if (egg) out.splice(nMine + 1, 0, ...egg.map(([one, many, g]) => ({one, many, g, k: 'un'})));
+  if (isLiq(f) && !out.some(x => x.k === 'copo')) add('copo de 200 ml', 'copos de 200 ml', MD_ML.copo);
+  return out.slice(0, nMine + (egg ? 6 : 5));
+}
+// tamanhos do ovo de galinha (medidas.js); o de marca já é de um tamanho só
+const eggOf = f => { const n = normW(f.n); return !f.oba && /^ovos?\b/.test(n) && !/codorna|pascoa|chocolate|clara|gema|\bpo\b/.test(n) ? window.OVO_TAM : null; };
+// medidas que a pessoa criou para um alimento: settings.med[id] = [{one, many, g}]
+const myMeds = f => ((S.settings.med || {})[f.id] || []).filter(x => x.one && x.g > 0);
+// a medida em que a pessoa conta este alimento (null = gramas), lembrada em settings.qun
+const unOf = f => { const n = f && (S.settings.qun || {})[f.id]; return n ? unitsOf(f).find(u => u.one === n) || null : null; };
+const unSet = (f, one) => { const M = S.settings.qun ||= {}; if (one === 'g') delete M[f.id]; else M[f.id] = one; S.settings.u = now(); save(); };
+const unVal = (f, q) => { const u = unOf(f); return q > 0 ? dec(u ? Math.round(q / u.g * 10) / 10 : r1(q)) : ''; };
+// a mesma escolha em linha apertada (plano, conferência da refeição): uma lista ao lado do número
+const unSel = (f, attrs) => { const c = unOf(f); return `<select class="input un-sel" ${attrs} aria-label="Contar ${esc(f.n)} em"><option value="g">gramas</option>${unitsOf(f).map(u => `<option value="${esc(u.one)}" ${c && c.one === u.one ? 'selected' : ''}>${esc(u.one)} (${dec(mdRound(u.g))} g)</option>`).join('')}<option value="+">Criar medida…</option></select>`; };
+const medForm = () => `<div class="med-new"><div class="grid2"><div class="field"><label for="mn-n">Nome da medida</label><input class="input" id="mn-n" maxlength="24" placeholder="fatia, pote, minha caneca" autocomplete="off"></div><div class="field"><label for="mn-g">Quanto pesa (g)</label><input class="input" id="mn-g" inputmode="decimal"></div></div><button class="btn soft sm" id="mn-ok">Criar medida</button></div>`;
+// lê o formulário, guarda e devolve o nome; '' se faltou algo
+function medAdd(f) {
+  const one = $('#mn-n').value.replace(/[<>&"'`]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(), g = num($('#mn-g').value);
+  if (!one || !(g > 0) || one === 'g' || one === '+' || /^gramas?$/.test(one)) { toast('Escreva o nome e o peso em gramas'); return ''; }
+  const L = (S.settings.med ||= {})[f.id] ||= [], o = L.find(x => x.one === one);
+  if (o) o.g = g; else L.push({one, many: plUn(one), g});
+  unSet(f, one); return one;
+}
+function medSheet(f, back) {
+  sheetCtx = null;
+  openSheet(`<h2>Criar medida</h2><div class="small muted" style="margin-bottom:10px">${esc(f.n)}. Ela passa a aparecer sempre que você escolher a quantidade deste alimento.</div>${medForm()}`);
+  $('#mn-ok').onclick = () => { if (medAdd(f)) back(); };
+}
 function measure(f, q) {
   if (!f || !(q > 0)) return '';
-  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, one, many); };
+  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, esc(one), esc(many)); }; // nome de medida pode vir de outra pessoa: sai escapado
+  const mine = unOf(f), mt = mine && part(mine.one, mine.many, mine.g);
+  if (mt) return mt;
   if (M.ov) return part(M.u[1], M.u[2], M.ov);
   if (M.pp && q < 8) return part(...M.pp);
   if (M.p) return part(...M.p);
   if (M.u) { const b = pickUnit(M, q * facOf(f)); return b ? unitTxt(M, b.n, b.z) : ''; }
-  // f.un pode vir de um alimento compartilhado por outra pessoa: escapa, senão vira HTML no innerHTML (measure entra sem esc em mq() e na prévia)
-  if (f.u && f.un) return part(esc(f.un), esc(plUn(f.un)), f.u);
-  return '';
+  if (f.u && f.un && f.un !== 'porção') return part(f.un, plUn(f.un), f.u);
+  // a primeira que dá um número fácil de contar; senão, a primeira que serve
+  const us = unitsOf(f).map(u => ({n: q / u.g, t: part(u.one, u.many, u.g)})).filter(x => x.t);
+  return (us.find(x => x.n >= 0.75 && x.n <= 12) || us[0] || {t: ''}).t;
 }
 const mq = (f, q) => { const m = measure(f, q); return m ? ` <span class="med">(${m})</span>` : ''; };
 
@@ -3643,20 +3735,21 @@ const MD_UN = [[/^(g|gr|grs|gramas?)\b/, 'g'], [/^(kg|kgs|quilos?|kilos?)\b/, 'k
   [/^colher(es)? (de )?sopa\b/, 'sopa'], [/^colher(es)? (de )?sobremesa\b/, 'sobremesa'], [/^colher(es)? (de )?cha\b/, 'cha'], [/^colher(es)? (de )?servir\b/, 'servir'], [/^colher(es)?\b/, 'colher'],
   [/^conchas?\b/, 'concha'], [/^xicaras?( de cha)?\b/, 'xicara'], [/^copos?( americanos?)?\b/, 'copo'], [/^fatias?\b/, 'fatia'], [/^files?\b/, 'file'], [/^bifes?\b/, 'bife'], [/^pegador(es)?\b/, 'pegador'], [/^rodelas?\b/, 'rodela'],
   [/^pedacos?\b/, 'pedaco'], [/^latas?\b/, 'lata'], [/^latinhas?\b/, 'lata'], [/^(potes?|potinhos?)\b/, 'pote'], [/^(scoops?|dosador(es)?|doses?)\b/, 'scoop'], [/^capsulas?\b/, 'capsula'], [/^bolas?\b/, 'bola'], [/^tacas?\b/, 'taca'],
-  [/^prato fundo\b/, 'fundo'], [/^(pratos?|pratinhos?)\b/, 'prato'], [/^(porcao|porcoes)\b/, 'porcao'], [/^(punhados?|garrafas?|pacotes?|caixas?|potao|tigelas?|barras?|quadradinhos?|pitadas?|fio|sache|saches)\b/, 'outra'], [/^(unidades?|un)\b/, 'un']];
+  [/^prato fundo\b/, 'fundo'], [/^(pratos?|pratinhos?)\b/, 'prato'], [/^(porcao|porcoes)\b/, 'porcao'], [/^punhados?\b/, 'punhado'], [/^folhas?\b/, 'folha'], [/^espigas?\b/, 'espiga'], [/^gomos?\b/, 'gomo'], [/^postas?\b(?! (branca|vermelha))/, 'posta'], [/^escumadeiras?\b/, 'escumadeira'], [/^quadradinhos?\b/, 'quadradinho'], [/^barras?\b/, 'barra'], [/^(garrafas?|pacotes?|caixas?|potao|tigelas?|pitadas?|fio|sache|saches)\b/, 'outra'], [/^(unidades?|un)\b/, 'un']];
 const unKey = s => { const t = normW(s), u = MD_UN.find(([rx]) => rx.test(t)); return u ? u[1] : /^(ovos?|claras?|lanches?|pecas?|sanduiches?|cookies?|folha)/.test(t) ? 'un' : ''; };
 const MD_ML = {xicara: 200, copo: 200, fundo: 250, sopa: 10, cha: 5}; // Anvisa, RDC 359/2003, item 3.1
 const isLiq = f => medOf(f).l === 1 || (/^(leite|cafe|cha|suco|agua|cerveja|vinho|refrigerante|vitamina|iogurte liquido|bebida)\b|\bsuco\b/.test(normW(f.n)) && !/\b(po|condensado|torrado|concentrado|farinha)\b/.test(normW(f.n)));
 // quanto pesa uma medida deste alimento; null quando não há fonte
 function unitG(f, un, z) {
-  const M = medOf(f), L = [M.p, M.pp, f.u && f.un ? [f.un, '', f.u] : null, M.b].filter(Boolean).map(x => [unKey(x[0]), x[2]]), get = k => (L.find(x => x[0] === k) || [])[1];
+  const M = medOf(f), L = [M.p, M.pp, f.u && f.un ? [f.un, '', f.u] : null, M.b, ...msOf(f).filter(x => !(M.u && /^unidade/.test(x.one)) && !/^copo|pequen|de café/.test(x.one)).map(x => [x.one, '', x.g])].filter(Boolean).map(x => [unKey(x[0]), x[2]]), get = k => (L.find(x => x[0] === k) || [])[1];
   const dens = M.l && /azeite|oleo/.test(f.id) ? 0.92 : 1;
   if (un === 'g' || un === 'kg') return un === 'g' ? 1 : 1000;
   if (un === 'ml' || un === 'l') return (un === 'ml' ? 1 : 1000) * dens;
   if (un === 'un' || !un) {
+    const eg = z != null && eggOf(f); if (eg) return eg[z][2];
     if (M.ov) return M.ov;
     if (M.u) { const s = M.s[z ?? 1] || (z == null ? M.s[2] || M.s[0] : 0); return s ? s / facOf(f) : null; }
-    for (const k of ['un', 'fatia', 'file', 'bife', 'bola', 'capsula', 'lata', 'pote', ...(/^cafe\b/.test(normW(f.n)) ? ['xicara'] : [])]) if (get(k)) return get(k);
+    for (const k of ['un', 'folha', 'espiga', 'fatia', 'file', 'bife', 'bola', 'capsula', 'lata', 'pote', ...(/^cafe\b/.test(normW(f.n)) ? ['xicara'] : [])]) if (get(k)) return get(k);
     // castanha, morango, uva: a medida é o próprio alimento
     return M.p && normW(f.n).startsWith(normW(M.p[0]).slice(0, 5)) ? M.p[2] : null;
   }
@@ -3741,14 +3834,14 @@ function parseMeal(text, X) {
         if (un && !bif && (N || un[1].length > 2)) { // "150 g", "3 colheres de sopa", "filé de frango"
           const um = un[0].exec(v.join(' ')), plural = /s$/.test(um[0].split(' ')[0]); v = v.slice(um[0].split(' ').length); ug = un[1];
           let n = N ? N.n : plural ? null : 1; if (N && v[0] === 'e' && /^mei[oa]$/.test(v[1] || '')) { n += 0.5; v = v.slice(2); }
-          let z = null; while (v[0] && /^(pequen|medi[oa]|grand|chei|ras[oa]|bem$|gord)/.test(v[0])) { z = v[0][0] === 'p' ? 0 : v[0][0] === 'm' ? 1 : /^gran/.test(v[0]) ? 2 : z; v = v.slice(1); }
+          let z = null; while (v[0] && /^(pequen|medi[oa]|grand|jumbo|chei|ras[oa]|bem$|gord)/.test(v[0])) { z = v[0][0] === 'p' ? 0 : v[0][0] === 'm' ? 1 : /^gran/.test(v[0]) ? 2 : v[0] === 'jumbo' ? 4 : z; v = v.slice(1); }
           const de = /^(de|do|da|dos|das)$/.test(v[0] || ''); T.push({t: 'qty', n, un: ug, z, de}); w = de ? v.slice(1) : v; continue;
         }
         if (N) {
           if (v[0] === 'ou' && numAt(v.slice(1))) { eat({t: 'qty', n: null}, N.len + 1 + numAt(v.slice(1)).len); continue; } // "2 ou 3": a pessoa decide
           eat({t: 'qty', n: N.n}, N.len); continue;
         }
-        if ((m = /^(pequen|medi[oa]|grand)/.exec(w[0]))) { eat({t: 'size', z: m[1][0] === 'p' ? 0 : m[1][0] === 'm' ? 1 : 2}, 1); continue; }
+        if ((m = /^(pequen|medi[oa]|grand|jumbo)/.exec(w[0]))) { eat({t: 'size', z: m[1][0] === 'p' ? 0 : m[1][0] === 'm' ? 1 : m[1][0] === 'j' ? 4 : 2}, 1); continue; }
         if (longF && !(longF.len === 1 && last && last.t === 'food' && MD_COOK.test(w[0]))) { eat(longF, longF.len); continue; }
         if ((m = MD_ZERO.exec(rest))) { eat({t: 'zero', w: m[0]}, m[0].split(' ').length); continue; }
         const s0 = stem(w[0]).replace(/[ao]$/, '');
@@ -3843,7 +3936,7 @@ function mdCheckSheet() {
     return `<div class="md-r ${f && x.q > 0 ? '' : 'need'}">${foodArt(f || {n: x.w || ''})}
       <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>${esc(fotoCap(x.w || 'alimento'))}: qual?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
       <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
-      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${x.q > 0 ? dec(x.q) : ''}" placeholder="?" aria-label="Quantidade de ${esc(f.n)} em gramas"><span>g</span><span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
+      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${unVal(f, x.q)}" placeholder="?" aria-label="Quantidade de ${esc(f.n)}">${unSel(f, `data-i="${i}"`)}<span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
       ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
       ${f && avoided(f.id) ? `<div class="small avoid-note">Está nas suas restrições (${esc(avoidWhy(f.id))}).</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
   };
@@ -3862,9 +3955,10 @@ function mdCheckSheet() {
     if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true}); mdResolve(x); });
     if (!s.value) return; x.f = s.value; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
   }));
-  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; x.q = num(n.value) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
+  B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const f = food(D.items[+s.dataset.i].f); if (s.value === '+') return medSheet(f, mdCheckSheet); unSet(f, s.value); mdCheckSheet(); }));
+  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = unOf(food(x.f)); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
 }
-const mdNote = x => { const f = food(x.f); return x.q > 0 ? [measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).map(esc).join(' · ') : 'quanto?'; };
+const mdNote = x => { const f = food(x.f); return x.q > 0 ? [unOf(f) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
 function mdFoot() {
   const D = mdDraft, bad = D.items.filter(x => !x.f || !(x.q > 0)).length, t = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO), b = $('#md-ok');
   $('#md-tot').innerHTML = t.k ? `<b>${fmt0(t.k)} kcal</b> · P ${fmt0(t.p)} · C ${fmt0(t.c)} · G ${fmt0(t.g)} g` : '';
@@ -4247,7 +4341,7 @@ const FONTES = [
     'Calorias e nutrientes vêm da TACO, das tabelas do IBGE e da USDA. Produtos de marca vêm do rótulo ou do Open Food Facts. Os da comunidade, de quem os criou.',
     'As trocas dão a mesma quantidade do nutriente principal do item. As sugestões do dia procuram o que falta para a meta. Essas duas são regras do app.',
     'O app só oferece comida fácil de achar no Brasil, ou que você já come. Mirtilo, framboesa e outros continuam na busca.'],
-    ['TACO, 4ª edição, NEPA/Unicamp, 2011', 'IBGE, Tabelas de composição nutricional dos alimentos consumidos no Brasil (POF 2008-2009), 2011', 'USDA, FoodData Central', 'Open Food Facts, licença ODbL']]];
+    ['TACO, 4ª edição, NEPA/Unicamp, 2011', 'IBGE, Tabelas de composição nutricional dos alimentos consumidos no Brasil (POF 2008-2009), 2011', 'IBGE, Tabela de medidas referidas para os alimentos consumidos no Brasil (POF 2008-2009), 2011', 'Ministério da Agricultura, Portaria SDA/MAPA 1.179/2024 (tamanho dos ovos)', 'USDA, FoodData Central', 'Open Food Facts, licença ODbL']]];
 const fonteOf = k => FONTES.find(x => x[0] === k);
 const fonteBody = ([, , how, refs]) => `${how.map(x => `<div class="fo-l">${esc(x)}</div>`).join('')}<div class="fo-refs"><b>Fontes</b>${refs.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
 // "De onde vem", fechado, junto do cálculo (fica aberto entre as telas, como os outros detalhes)
@@ -4834,8 +4928,8 @@ function renderPlan() {
         if (!f) return `<div class="plan-opt ${i ? 'sub' : ''}"><span class="nm muted">(alimento apagado)</span><button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}">×</button></div>`;
         const om = macrosOf(f, o.q), f0 = food(it.opts[0].f), nr = i && f0 ? subNear(f0, f) : false;
         return `<div class="plan-opt sw-row ${i ? 'sub' : ''} ${nr ? 'near' : ''}"${swA([['plan-del-opt', '−', 'Apagar', 3, {meal: m.id, item: it.id, oi: i}]], i ? ['plan-main', '✓', 'Principal', 1, {meal: m.id, item: it.id, oi: i}] : null)}>${foodArt(f)}
-          <div class="nm" ${i ? `data-action="plan-main" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" role="button" aria-label="Tornar ${esc(f.n)} a opção principal"` : ''}><b>${esc(f.n)}</b>${i && f0 && !nr ? ' ' + FAR_TAG : ''}<br><span class="delta">${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
-          <input class="input plan-q" inputmode="decimal" data-plan-q="${m.id}|${it.id}|${i}" value="${dec(o.q)}" aria-label="Gramas"><span class="muted small">g</span>
+          <div class="nm" ${i ? `data-action="plan-main" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" role="button" aria-label="Tornar ${esc(f.n)} a opção principal"` : ''}><b>${esc(f.n)}</b>${i && f0 && !nr ? ' ' + FAR_TAG : ''}<br><span class="delta">${unOf(f) ? `${fmt0(o.q)} g · ` : ''}${fmt0(om.k)} kcal · P ${fmt1(om.p)} · C ${fmt1(om.c)} · G ${fmt1(om.g)}${costTxt(f.id, o.q)}</span></div>
+          <input class="input plan-q" inputmode="decimal" data-plan-q="${m.id}|${it.id}|${i}" value="${unVal(f, o.q)}" aria-label="Quantidade">${unSel(f, `data-un-f="${esc(f.id)}"`)}
           <button class="x-btn" data-action="plan-del-opt" data-meal="${m.id}" data-item="${it.id}" data-oi="${i}" aria-label="Remover">×</button></div>`;
       }).join('') + `<button class="linkish small" data-action="plan-add-sub" data-meal="${m.id}" data-item="${it.id}">+ troca</button></div>`;
     }
@@ -7670,10 +7764,9 @@ document.addEventListener('click', ev => {
     }
     case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (famDraw) famDraw(); break;
     case 'gap-add': sheetCtx.onPick(el.dataset.id, +el.dataset.q); break;
-    case 'set-qty': $('#qty').value = r1(+el.dataset.q); $('#qty').dispatchEvent(new Event('input')); break;
     case 'back-to-search': { const c = sheetCtx; pickFood('Buscar alimento', c.onPick, {ref: c.ref, gap: c.gap, day: c.day}); sheetCtx.confirmLabel = c.confirmLabel; sheetCtx.onClose = c.onClose; break; }
     case 'confirm-qty': {
-      const q = num($('#qty').value);
+      const q = qtyG();
       if (!q || q <= 0) { toast('Informe a quantidade em gramas'); return; }
       sheetCtx.onPick(sheetCtx.foodId, q);
       break;
@@ -7730,7 +7823,7 @@ document.addEventListener('click', ev => {
 
     case 'edit-entry': editEntrySheet(el.dataset.meal, el.dataset.id); break;
     case 'save-entry': {
-      const q = num($('#qty').value);
+      const q = qtyG();
       if (!q || q <= 0) { toast('Informe a quantidade'); return; }
       const {mealId, entryId} = sheetCtx;
       editDay(date, d => { const e = d.meals[mealId].find(x => x.id === entryId); if (e) e.q = q; });
@@ -8222,8 +8315,9 @@ document.addEventListener('change', ev => {
     S.plan.u = now(); rotatePlans(); cur.planV = P.id; save(); render(); toast('Salvo'); return;
   }
   if (t.dataset.mod) { (S.settings.mods ||= {})[t.dataset.mod] = t.checked; S.settings.u = now(); save(); render(); if (S.settings.wiz == null) toast(t.checked ? 'Ligado' : 'Desligado: some das telas'); return; }
+  if (t.dataset.unF) { const f = food(t.dataset.unF); if (t.value === '+') { t.value = (unOf(f) || {one: 'g'}).one; medSheet(f, () => { closeSheet(); render(); }); } else { unSet(f, t.value); render(); } return; }
   if (t.dataset.planQ != null) {
-    const [mid, iid, oi] = t.dataset.planQ.split('|'), it = (editPlan().meals[mid] || []).find(x => x.id === iid), q = parseFloat(t.value.replace(',', '.'));
+    const [mid, iid, oi] = t.dataset.planQ.split('|'), it = (editPlan().meals[mid] || []).find(x => x.id === iid), pu = it && it.opts[+oi] && unOf(food(it.opts[+oi].f)), q = r1(parseFloat(t.value.replace(',', '.')) * (pu ? pu.g : 1));
     if (it && it.opts[+oi] && q > 0) {
       // mudou a principal: cada troca volta a bater com ela no macro do grupo (carbo do arroz, proteína da tilápia…)
       const q0 = it.opts[+oi].q, scale = +oi === 0 && q0 > 0 && q !== q0 && it.opts.length > 1 ? q / q0 : 0;
