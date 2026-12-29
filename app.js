@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 159; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 161; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -189,6 +189,13 @@ function dayMicro(date) {
   const r = microSum(list); r.supp = suppMicro(d);
   for (const [k, x] of Object.entries(r.supp)) r.v[k] += x;
   return (miDayMemo[date] = r);
+}
+// planejado do dia = comido + o que falta comer (toEat) + suplementos da lista ainda não marcados. Dia que já acabou: só o comido
+function plannedMicro(date) {
+  const r = dayMicro(date), p = microSum(toEat(date)), K = r.K + p.K, d = S.days[date] || {}, supp = {...r.supp};
+  const v = Object.fromEntries(MK.map(k => [k, r.v[k] + p.v[k]]));
+  if (date >= todayISO() && mod('supps')) for (const n of supps()) if (!(d.supp || {})[n]) for (const [k, x] of Object.entries(suppDose(n))) { v[k] += x; supp[k] = (supp[k] || 0) + x; }
+  return {v, supp, K, cov: Object.fromEntries(MK.map(k => [k, K ? (r.cov[k] * r.K + p.cov[k] * p.K) / K : 0]))};
 }
 // média nos N dias antes de date (só dias que já acabaram, com comida e com dado para 60% das kcal)
 function microAvg(date, k, N = MINFO[k][2]) {
@@ -942,7 +949,7 @@ function demoStart() {
   closeSheet(true); $('#guide')?.remove(); guideI = -1;
   demo = {saved: JSON.stringify(S), area: cur.area, i: 0, shown: -1};
   S = demoState(); S.demo = true;
-  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; stayReset();
   document.body.classList.remove('welcome'); document.body.classList.add('demo');
   cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
 }
@@ -953,7 +960,7 @@ function demoEnd(done) {
   document.body.classList.remove('demo');
   // na tela de boas-vindas (ainda sem dados) não grava nada: senão o app pularia as boas-vindas na próxima vez
   if (S.settings.owner) { S.settings.demoSeen = 1; S.settings.guided = 1; S.settings.u = now(); save(); }
-  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; homeMeal = null;
+  carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; stayReset();
   closeSheet(true); cur.area = 'hoje'; cur.date = todayISO(); scrollTo(0, 0); render();
   toast(done ? 'Pronto: desfiz tudo o que você fez no treino' : 'Treino encerrado: desfiz tudo');
 }
@@ -1099,7 +1106,7 @@ function applyTheme() {
     '--over': mixC(P, dark ? '#ffffff' : '#000000', .35), '--gym': P,
     // barra do dia: planejado no tom claro, comido no escuro (no modo escuro, a cor cheia)
     '--line': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .18), '--ring': mixC(card, dark ? '#ffffff' : P, dark ? .12 : .14),
-    '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
+    '--bar-off': mixC(card, dark ? '#ffffff' : '#141414', dark ? .16 : .15), '--bar-plan': mixC(card, P, .42), '--bar-ate': dark ? P : mixC(P, '#000000', .18),
     // gráficos com mais de uma linha: tons da principal
     '--series-1': acc, '--series-2': mixC(P, txt, .55), '--series-3': mixC(P, card, .45), '--series-4': mixC(card, txt, .45),
   };
@@ -1399,6 +1406,7 @@ const artImgs = () => [...document.querySelectorAll('#cena img, #view img')];
 let lastScr = null;
 function render() {
   const pos = posSave(), imgs = artImgs();
+  if (lastScr && lastScr !== screenKey()) { const h = homeMeal; stayReset(); homeMeal = h; }
   render0();
   for (const n of artImgs()) { const i = imgs.findIndex(o => o.outerHTML === n.outerHTML); if (i >= 0) n.replaceWith(imgs.splice(i, 1)[0]); }
   posBack(pos); lastScr = screenKey();
@@ -1592,9 +1600,18 @@ function faOf(f) {
 const foodArt = (f, attrs) => faImg(faOf(f), attrs);
 // desenho da refeição (Gian 28/12): só conta o que está no prato (comido, ou planejado e ainda não tirado nem trocado);
 // vale o alimento com mais proteína. Sem desenho para ele = prato feito
-function mealArt(list) { // [{n, p}]: nome e proteína na porção
+// fio do prato: enche com as calorias comidas sobre as planejadas da refeição naquele dia (Gian 29/12); sem pct, fio vazio.
+// Anima da parte em que estava até a nova
+const artPct = {};
+function mealRing(pct, key) {
+  const v = pct >= 100 ? 100 : Math.min(95, Math.round(pct || 0)), de = artPct[key] ?? v;
+  if (key) artPct[key] = v;
+  const c = (cls, x) => `<circle class="${cls}" cx="25" cy="25" r="23" pathLength="100"${x}/>`;
+  return `<svg class="mc-ring" viewBox="0 0 50 50" aria-hidden="true">${c('t', '')}${v ? c('v' + (de !== v ? ' go' : ''), ` stroke-dasharray="${v} 100" style="--de:${de}"`) : ''}</svg>`;
+}
+function mealArt(list, pct, key) { // [{n, p}]: nome e proteína na porção
   const top = list.reduce((a, b) => !a || b.p > a.p ? b : a, null), k = top ? faOf(top) : 'generico';
-  return `<span class="mc-art">${faImg(k === 'generico' ? 'prato' : k)}</span>`;
+  return `<span class="mc-art">${mealRing(pct, key)}${faImg(k === 'generico' ? 'prato' : k)}</span>`;
 }
 function pbar(label, val, target, unit, key, round, compact, plan) {
   if (!target) return '';
@@ -1606,6 +1623,11 @@ function pbar(label, val, target, unit, key, round, compact, plan) {
 }
 const openMeals = {}, openSubs = {}, moreOpen = {};
 let homeMeal = null; // Hoje: refeição aberta pelo "Já comi"
+// Gian 29/12: "Cuidado com auto-fechar refeições quando elas forem finalizadas [...] sai e você não sabe onde estão as
+// coisas". Enquanto a pessoa está na tela, o que o app abriu ou pôs ali fica: a refeição terminada continua aberta e no
+// lugar, e o item comprado não desce na lista. Só arruma de novo quando ela sai da tela e volta
+let stay = {auto: {}, home: [], got: {}};
+const stayReset = () => { homeMeal = null; stay = {auto: {}, home: [], got: {}}; };
 // quantidade do item do plano no dia (pode ter sido reduzida para equilibrar)
 // opção do item usada no ajuste do dia (o assistente usa o alimento que ele tem comido nesse item)
 const planOi = (date, it) => { const o = ((S.days[date] || {}).adjO || {})[it.id]; return o != null && it.opts[o] && food(it.opts[o].f) ? o : 0; };
@@ -1634,8 +1656,8 @@ function mealStat(mt, pt) {
   return {cls, txt};
 }
 // card recolhível de uma refeição (usado no Diário e na tela Hoje)
-// home: em Hoje o + fica no alto do cartão, à vista sem rolar
-function mealCardHtml(date, m, forceOpen, home) {
+// cartão da refeição, igual em Hoje e na Dieta (Gian 29/12): o + no alto, à vista mesmo com ela fechada
+function mealCardHtml(date, m, forceOpen) {
   const day = getDay(date), openKey = date + ':';
   const firstPend = S.settings.meals.find(m => (S.plan.meals[m.id] || []).some(it => it.opts[0] && food(it.opts[0].f) && !(day.meals[m.id] || []).some(e => e.pl === it.id) && !skipped(day, m.id, it)));
   let html = '';
@@ -1648,7 +1670,8 @@ function mealCardHtml(date, m, forceOpen, home) {
     const pt = planMealTotal(m.id);
     const st = openMeals[openKey + m.id];
     const curMeal = date === todayISO() ? (compState(date)?.next || S.settings.meals.find(x => mealTime(x) != null && nowMinutes() <= mealTime(x) + 60) || firstPend) : null;
-    const open = st != null ? st : forceOpen || !!(curMeal && curMeal.id === m.id);
+    if (curMeal) stay.auto[date] ??= curMeal.id;
+    const open = st != null ? st : forceOpen || stay.auto[date] === m.id;
     const totN = planItems.length - nSkip, doneN = totN - pending.length;
     const ms = pt.k && items.length ? mealStat(mt, pt) : null;
     let chip;
@@ -1656,17 +1679,18 @@ function mealCardHtml(date, m, forceOpen, home) {
     else if (pending.length) chip = `<span class="chip-s">${doneN}/${totN}</span>`;
     else if (ms) { const dk = Math.round(mt.k - pt.k), kc = status(mt.k, pt.k).cls; chip = `<span class="chip-s ${ms.cls}">${ms.cls === 'ok' ? 'na meta ✓' : kc === 'ok' ? 'quase na meta' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'}</span>`; }
     else chip = `<span class="chip-s ok">✓</span>`;
-    const sumLine = `${fmt0(mt.k)}${pt.k ? ' / ' + fmt0(pt.k) : ''} kcal`;
-    const pct = pt.k ? Math.min(100, mt.k / pt.k * 100) : 0;
-    html += `<section class="meal mc ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''} ${home ? 'mc-home' : ''}">
+    // planejado do dia: o que já comeu mais o que ainda falta, com trocas, ajustes, tirados e o que veio de outra refeição
+    const dp = [...pending.map(it => [food(it.opts[planOi(date, it)].f), planQ(date, it)]), ...((day.extra || {})[m.id] || []).map(x => [food(x.f), x.q])]
+      .reduce((t, [f, q]) => f ? addM(t, macrosOf(f, q)) : t, mt);
+    const sumLine = `${fmt0(mt.k)}${dp.k > mt.k ? ' / ' + fmt0(dp.k) : ''} kcal`;
+    const pct = dp.k ? mt.k / dp.k * 100 : 0;
+    html += `<section class="meal mc mc-dia ${open ? 'open' : ''} ${!pending.length && items.length ? 'complete' : ''}">
       <button class="mc-head" data-action="toggle-meal" data-meal="${m.id}" aria-expanded="${open}">
-        <div class="mc-t">${mealArt(plate)}<h2>${esc(m.name)}</h2>${chip}<span class="caret">▾</span></div>
-        <div class="mc-s">${sumLine}</div>
-        ${pt.k ? `<div class="mc-bar ${pending.length || !ms ? 'prog' : ms.cls}"><span style="width:${pct}%"></span></div>` : ''}
+        <div class="mc-t">${mealArt(plate, pct, date + ':' + m.id)}<h2>${esc(m.name)}</h2>${chip}</div>
+        <div class="mc-s"><span>${sumLine}</span><span class="caret">▾</span></div>
       </button>`;
-    const addB = `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
-    if (home) html += addB;
-    if (!forceOpen || home) { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
+    html += `<button class="btn soft add-b" data-action="add-food" data-meal="${m.id}" aria-label="Adicionar alimento">+</button>`;
+    { const am = askMeal(date); if (am && am.id === m.id) html += askHtml(date, m); }
     if (!open) { html += '</section>'; return html; }
     html += `<div class="mc-body" data-anim="meal:${m.id}">`;
     if (pt.k && items.length) html += `<div class="mc-macros">${LM.p} ${fmt0(mt.p)} / ${fmt0(pt.p)} · ${LM.c} ${fmt0(mt.c)} / ${fmt0(pt.c)} · ${LM.g} ${fmt0(mt.g)} / ${fmt0(pt.g)} g</div>`;
@@ -1714,7 +1738,7 @@ function mealCardHtml(date, m, forceOpen, home) {
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
     }
     if (skipList.length) html += `<div class="skipped">Tirado de hoje: ${skipList.map(it => `<button class="adj" data-action="unadj" data-item="${it.id}" aria-label="Voltar ${esc(food(it.opts[0].f).n)}">${esc(food(it.opts[0].f).n)} ↺</button>`).join(' ')}</div>`;
-    html += `${home ? '' : `<div class="meal-actions">${addB}</div>`}</div></section>`;
+    html += '</div></section>';
   return html;
 }
 function renderDay() {
@@ -3303,9 +3327,9 @@ const myMeds = f => ((S.settings.med || {})[f.id] || []).filter(x => x.one && x.
 // a medida em que a pessoa conta este alimento (null = gramas), lembrada em settings.qun
 const unOf = f => { const n = f && (S.settings.qun || {})[f.id]; return n ? unitsOf(f).find(u => u.one === n) || null : null; };
 const unSet = (f, one) => { const M = S.settings.qun ||= {}; if (one === 'g') delete M[f.id]; else M[f.id] = one; S.settings.u = now(); save(); };
-const unVal = (f, q) => { const u = unOf(f); return q > 0 ? dec(u ? Math.round(q / u.g * 10) / 10 : r1(q)) : ''; };
+const unVal = (f, q, u = unOf(f)) => { return q > 0 ? dec(u ? Math.round(q / u.g * 10) / 10 : r1(q)) : ''; };
 // a mesma escolha em linha apertada (plano, conferência da refeição): uma lista ao lado do número
-const unSel = (f, attrs) => { const c = unOf(f); return `<select class="input un-sel" ${attrs} aria-label="Contar ${esc(f.n)} em"><option value="g">gramas</option>${unitsOf(f).map(u => `<option value="${esc(u.one)}" ${c && c.one === u.one ? 'selected' : ''}>${esc(u.one)} (${dec(mdRound(u.g))} g)</option>`).join('')}<option value="+">Criar medida…</option></select>`; };
+const unSel = (f, attrs, c = unOf(f)) => { return `<select class="input un-sel" ${attrs} aria-label="Contar ${esc(f.n)} em"><option value="g">gramas</option>${unitsOf(f).map(u => `<option value="${esc(u.one)}" ${c && c.one === u.one ? 'selected' : ''}>${esc(u.one)} (${dec(mdRound(u.g))} g)</option>`).join('')}<option value="+">Criar medida…</option></select>`; };
 const medForm = () => `<div class="med-new"><div class="grid2"><div class="field"><label for="mn-n">Nome da medida</label><input class="input" id="mn-n" maxlength="24" placeholder="fatia, pote, minha caneca" autocomplete="off"></div><div class="field"><label for="mn-g">Quanto pesa (g)</label><input class="input" id="mn-g" inputmode="decimal"></div></div><button class="btn soft sm" id="mn-ok">Criar medida</button></div>`;
 // lê o formulário, guarda e devolve o nome; '' se faltou algo
 function medAdd(f) {
@@ -3672,6 +3696,7 @@ function shopLists(sh) {
 }
 const buyName = x => esc(x.n) + (x.how ? ` ${x.how}` : '');
 function renderShopList(sh, L) {
+  const gotAt = k => stay.got[k] ??= isGot(sh, k) ? 1 : 0; // comprado agora fica na mesma linha; vai para o fim só na próxima visita
   const cost = r => (r.cost || []).reduce((t, [f, q]) => t + (costOf(f, q) || 0), 0);
   const tag = x => isGot(sh, x.k) ? '' : x.s === 'pouco' ? '<span class="chip">acabando</span>' : '';
   const row = x => { const on = isGot(sh, x.k), k = keepTxt(x), c = pricesOn() ? cost(x) : 0; return `<div class="dp-r buy sw-row ${on ? 'done' : ''}"${swA(on ? [] : [['dp-st', '✓', 'Já tenho', 2, {k: x.k, s: 'tem'}]], ['dp-got', on ? '↺' : '✓', on ? 'Desmarcar' : 'Comprei', on ? 2 : 1, {k: x.k}])}><button class="check ${on ? 'on' : ''}" data-action="dp-got" data-k="${esc(x.k)}" aria-label="Comprei ${esc(x.n)}">${on ? '✓' : ''}</button>${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b> ${tag(x)}<div class="small muted">${x.free ? 'fora do plano' : buyTxt(x)}${c ? ` · ${fmtR(c)}` : ''}</div>${k && !on ? `<div class="small dp-w">${k}</div>` : ''}</div></div>`; };
@@ -3680,7 +3705,7 @@ function renderShopList(sh, L) {
     <section class="card"><h2>Lista de compras</h2><div class="small muted">${sh.auto ? `O que falta para ${shopSpan(sh)}` : shopSpan(sh)}${tot ? ` · cerca de ${fmtR(tot, 0)}` : ''}. Os tamanhos são aproximados.</div>
       <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn primary" data-action="dp-send">Enviar lista</button><button class="btn soft" data-action="${sh.auto ? 'dp-new' : 'dp-edit'}">${sh.auto ? 'Lista completa' : 'Mudar dias ou trocas'}</button></div></section>
     ${L.have.length ? `<section class="card"><h2>Você já tem: confira</h2>${L.have.map(x => `<div class="dp-r">${foodArt({n: x.n})}<div class="dp-t"><b>${buyName(x)}</b><div class="small muted">Verifique se tem pelo menos ${buyTxt(x, true)}</div></div><button class="btn soft sm" data-action="dp-force" data-k="${esc(x.k)}">Comprar</button></div>`).join('')}</section>` : ''}
-    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => isGot(sh, p.k) - isGot(sh, q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
+    ${[...AISLE, ['outros', 'Outros']].map(([k, t]) => { const a = L.buy.filter(x => g(x) === k).sort((p, q) => gotAt(p.k) - gotAt(q.k) || p.n.localeCompare(q.n, 'pt-BR')); return a.length ? `<section class="card"><h2>${t}</h2>${a.map(row).join('')}</section>` : ''; }).join('')}
     <button class="btn soft wide" data-action="dp-add">+ Outro item</button>`;
 }
 function shopText(sh) {
@@ -3971,7 +3996,7 @@ function parseMeal(text, X) {
 // quantidade do item e se ele é um dos previstos no plano da refeição
 function mdResolve(x) {
   const {mid, date} = mdDraft, f = x.f && food(x.f), day = getDay(date);
-  x.pl = null; x.fromPlan = false; if (!x.hand) x.q = x.q0 ?? null;
+  x.pl = null; x.fromPlan = false; if (!x.hand) { x.q = x.q0 ?? null; x.un = x.ant = null; }
   if (!f) return x;
   const used = new Set([...(day.meals[mid] || []).map(e => e.pl), ...mdDraft.items.filter(y => y !== x && y.pl).map(y => y.pl)]);
   let best = null;
@@ -3983,7 +4008,7 @@ function mdResolve(x) {
   }
   if (best) { x.pl = best.it.id; x.oi = best.oi; }
   if (x.hand) return x;
-  if (x.said) { const u = x.said.n > 0 ? unitG(f, x.said.un, x.said.z) : null; x.q = u ? mdRound(u * x.said.n) : null; }
+  if (x.said) { const u = x.said.n > 0 ? unitG(f, x.said.un, x.said.z) : null; x.q = u ? mdRound(u * x.said.n) : null; const v = u && unitsOf(f).find(v => Math.abs(v.g - u) <= 0.01 * u); x.un = x.said.un === 'g' || x.said.un === 'kg' ? 'g' : v ? v.one : null; }
   else if (x.q == null && best) { x.q = best.q; x.fromPlan = true; }
   return x;
 }
@@ -4009,19 +4034,37 @@ function mdSaySheet(mid, date) {
     <button class="btn primary wide" data-action="md-read" style="margin-top:10px">Conferir</button>`);
   $('#md-txt').focus();
 }
+// a medida em que cada linha da conferência está contada: a tocada ou dita (x.un), senão a lembrada do alimento
+const mdUn = x => { const f = food(x.f); return !x.un ? unOf(f) : unitsOf(f).find(u => u.one === x.un) || null; };
+// os atalhos "1 fatia, 2 fatias": duas medidas, de tipos diferentes, com a que está em uso sempre entre elas. Ficam na
+// tela depois do toque (Gian 29/12: "continuarem ali"); tocar de novo no que está marcado volta ao que era antes
+function mdShort(x) {
+  const us = unitsOf(food(x.f)), c = mdUn(x), L = [];
+  for (const k of new Set(us.map(u => u.k))) { const g = us.filter(u => u.k === k); L.push(c && c.k === k ? c : g.find(u => !u.sz) || g.find(u => u.sz === 'médi') || g[0]); }
+  const S2 = L.slice(0, 2); if (c && !S2.includes(c)) S2[S2.length - 1] = c;
+  return S2;
+}
+function mdSet(x, n, one) {
+  const f = food(x.f), u = unitsOf(f).find(v => v.one === one), c = mdUn(x); if (!u) return;
+  if (x.ant && c && c.one === one && Math.abs(x.q - n * u.g) < 0.06 * u.g) { const a = x.ant; unSet(f, a.qun); Object.assign(x, a.x, {ant: null}); return; }
+  x.ant ||= {qun: (unOf(f) || {one: 'g'}).one, x: {q: x.q, un: x.un, hand: x.hand, fromPlan: x.fromPlan}};
+  Object.assign(x, {q: r1(n * u.g), un: one, hand: true, fromPlan: false}); unSet(f, one);
+}
 function mdCheckSheet() {
   sheetCtx = null;
   const D = mdDraft, need = D.items.filter(x => !x.f || !(x.q > 0)).length, tot = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO);
   const row = (x, i) => {
     const f = x.f && food(x.f), ids = [...new Set([...(x.f ? [x.f] : []), ...x.alt])].filter(id => food(id));
-    const un = f && !(x.q > 0) ? [['un', (medOf(f).u || medOf(f).p || [f.un, plUn(f.un || '')]).slice(medOf(f).u ? 1 : 0)], ['sopa', ['colher de sopa', 'colheres de sopa']], ['fatia', ['fatia', 'fatias']], ['copo', ['copo', 'copos']], ['concha', ['concha', 'conchas']]].map(([k, l]) => [unitG(f, k), l]).filter(([g, l], j, a) => g && l[0] && a.findIndex(y => y[1][0] === l[0]) === j).slice(0, 2) : [];
+    const un = f ? mdShort(x) : [], cu = f && mdUn(x);
     return `<div class="md-r ${f && x.q > 0 ? '' : 'need'}">${foodArt(f || {n: x.w || ''})}
       <select class="input md-alt" data-i="${i}" aria-label="Alimento">${f ? '' : `<option value="" selected>${esc(fotoCap(x.w || 'alimento'))}: qual?</option>`}${ids.map(id => `<option value="${esc(id)}" ${id === x.f ? 'selected' : ''}>${esc(food(id).n)}</option>`).join('')}<option value="?">Buscar outro…</option></select>
       <button class="x-btn" data-action="md-del" data-i="${i}" aria-label="Tirar ${esc(f ? f.n : x.w)}">×</button>
-      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${unVal(f, x.q)}" placeholder="?" aria-label="Quantidade de ${esc(f.n)}">${unSel(f, `data-i="${i}"`)}<span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
-      ${un.length ? `<div class="unit-btns">${un.flatMap(([g, l]) => [1, 2].map(n => `<button class="btn sm" data-action="md-set" data-i="${i}" data-q="${mdRound(g * n)}">${n} ${esc(l[n - 1])}</button>`)).join('')}</div>` : ''}
+      ${f ? `<div class="md-q"><input class="input" inputmode="decimal" data-i="${i}" value="${unVal(f, x.q, cu)}" placeholder="?" aria-label="Quantidade de ${esc(f.n)}">${unSel(f, `data-i="${i}"`, cu)}<span class="md-m small muted">${mdNote(x)}</span></div>` : ''}
+      ${un.length ? `<div class="unit-btns">${un.flatMap(u => [1, 2].map(n => { const on = !!cu && cu.one === u.one && Math.abs(x.q - n * u.g) < 0.06 * u.g; return `<button class="btn sm ${on ? 'on' : ''}" data-action="md-set" data-i="${i}" data-n="${n}" data-un="${esc(u.one)}" aria-pressed="${on}">${n} ${esc(n > 1 ? u.many : u.one)}</button>`; })).join('')}</div>` : ''}
       ${f && avoided(f.id) ? `<div class="small avoid-note">Está no que você não come${avoidPor(f.id)}.</div>` : f && algWarn(f) ? '<div class="small avoid-note">Verifique os alérgenos deste alimento.</div>' : ''}</div>`;
   };
+  // já estava aberta: continua no mesmo lugar da rolagem (a foto só ganha altura quando carrega)
+  const y = $('#md-tot') ? [$('#sheet').scrollTop, $('#sheet-body').scrollTop] : null;
   openSheet(`<h2>É isso mesmo?</h2>${D.foto ? `<img class="ft-img sm" src="${D.foto}" alt="A foto lida">` : ''}
     ${D.items.length ? D.items.map(row).join('') : '<div class="small muted" style="margin-bottom:8px">Nenhum alimento reconhecido ainda.</div>'}
     ${D.unk.map((x, i) => `<div class="dp-unk"><div>Não entendi: <b>${esc(x)}</b></div><div class="row wrap" style="gap:8px"><button class="btn sm" data-action="md-find" data-i="${i}">Procurar</button><button class="btn sm" data-action="md-unk-del" data-i="${i}">Ignorar</button></div></div>`).join('')}
@@ -4031,16 +4074,17 @@ function mdCheckSheet() {
     <div class="row wrap" style="gap:16px"><button class="linkish" data-action="md-more">Corrigir a lista</button>${D.foto ? `<button class="linkish" data-action="ft-prato" data-meal="${esc(D.mid)}" data-add="1">Juntar outra foto</button>` : ''}</div>
     <button class="btn primary wide" id="md-ok" data-action="md-ok" style="margin-top:8px"></button>`);
   mdFoot();
-  const B = $('#sheet-body');
+  const B = $('#sheet-body'), im = B.querySelector('.ft-img'), stay = () => { if (y) { $('#sheet').scrollTop = y[0]; B.scrollTop = y[1]; } };
+  stay(); if (y && im) im.addEventListener('load', stay, {once: true});
   B.querySelectorAll('.md-alt').forEach(s => s.addEventListener('change', () => {
     const i = +s.dataset.i, x = D.items[i];
-    if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true}); mdResolve(x); });
-    if (!s.value) return; x.f = s.value; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
+    if (s.value === '?') return mdFind(x.w || (x.f ? food(x.f).n : ''), (fid, q) => { Object.assign(x, {f: fid, q, hand: true, un: null, ant: null}); mdResolve(x); });
+    if (!s.value) return; x.f = s.value; x.un = x.ant = null; x.hand = x.hand && x.q > 0; mdResolve(x); mdCheckSheet();
   }));
-  B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const f = food(D.items[+s.dataset.i].f); if (s.value === '+') return medSheet(f, mdCheckSheet); unSet(f, s.value); mdCheckSheet(); }));
-  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = unOf(food(x.f)); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
+  B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const x = D.items[+s.dataset.i], f = food(x.f); if (s.value === '+') return medSheet(f, () => { x.un = null; mdCheckSheet(); }); x.un = s.value; x.ant = null; unSet(f, s.value); mdCheckSheet(); }));
+  B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = mdUn(x); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.ant = null; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); r.querySelectorAll('.unit-btns .btn').forEach(b => { const on = !!u && b.dataset.un === u.one && Math.abs(x.q - +b.dataset.n * u.g) < 0.06 * u.g; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); mdFoot(); }));
 }
-const mdNote = x => { const f = food(x.f); return x.q > 0 ? [unOf(f) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
+const mdNote = x => { const f = food(x.f); return x.q > 0 ? [mdUn(x) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
 function mdFoot() {
   const D = mdDraft, bad = D.items.filter(x => !x.f || !(x.q > 0)).length, t = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO), b = $('#md-ok');
   $('#md-tot').innerHTML = t.k ? `<b>${fmt0(t.k)} kcal</b> · ${LM.p} ${fmt0(t.p)} · ${LM.c} ${fmt0(t.c)} · ${LM.g} ${fmt0(t.g)} g` : '';
@@ -4063,7 +4107,7 @@ function mealAct(a, el) {
       mdMerge(parseMeal(t, mdDict ||= mealDict(D.mid, D.date)), a === 'md-more'); mdCheckSheet(); break;
     }
     case 'md-del': D.items.splice(i, 1); D.items.forEach(mdResolve); mdCheckSheet(); break;
-    case 'md-set': Object.assign(D.items[i], {q: +el.dataset.q, hand: true}); mdCheckSheet(); break;
+    case 'md-set': mdSet(D.items[i], +el.dataset.n, el.dataset.un); mdCheckSheet(); break;
     case 'md-unk-del': D.unk.splice(i, 1); mdCheckSheet(); break;
     case 'md-find': mdFind(D.unk[i], (fid, q) => { D.unk.splice(i, 1); const x = {f: fid, q, hand: true, alt: [], w: ''}; D.items.push(x); mdResolve(x); }); break;
     case 'md-ok': {
@@ -4237,10 +4281,10 @@ function despAct(a, el) {
       if (inList && sh.items.some(x => x.k === b.k)) sh.force[b.k] = 1; else pantrySet(b.k, {s: inList ? 'fim' : 'tem'}, {n: b.n, f: f.id || null});
       closeSheet(); done(); toast(inList ? 'Entrou na lista' : 'Anotado'); break;
     }
-    case 'dp-home': dpView = 'casa'; window.scrollTo(0, 0); render(); break;
+    case 'dp-home': stay.got = {}; dpView = 'casa'; window.scrollTo(0, 0); render(); break;
     case 'dp-open': cur.area = 'alim'; localStorage.setItem('diario-area', cur.area); cur.tab = 'despensa'; dpView = 'lista'; window.scrollTo(0, 0); render(); break;
     case 'dp-seen': pantry().seen = missing().map(x => x.k); S.pantry.u = now(); done(); break;
-    case 'dp-list': dpView = 'lista'; window.scrollTo(0, 0); render(); break;
+    case 'dp-list': stay.got = {}; dpView = 'lista'; window.scrollTo(0, 0); render(); break;
     case 'dp-new': shopStart(newShop()); break;
     case 'dp-edit': { // os dias que já passaram saem do começo, também das divisões
       const gone = Math.min(sh.n - 1, Math.max(0, daysBetween(sh.from, todayISO()))), picks = {};
@@ -5399,23 +5443,23 @@ const notStarted = (day, m, cut) => cut >= 0 && mealTime(m) + 60 <= cut && !(day
 // planejado do dia = comido + o que ainda falta comer, com trocas, sugestões aceitas e itens tirados.
 // É a mesma conta do saldo das sugestões (compState): refeição que passou vale o que foi comido, a que espera o
 // "Já comeu?" vale como planejada. Dia que já acabou: só o comido
-function plannedTotal(date) {
-  const t = todayISO(), day = getDay(date);
-  if (date < t) return dayTotal(day);
+const plannedTotal = date => toEat(date).reduce((t, x) => addM(t, macrosOf(x.f, x.q)), dayTotal(getDay(date)));
+// o que ainda falta comer no dia: [{f, q}] (a mesma lista serve para os macros e para os micronutrientes)
+function toEat(date) {
+  const t = todayISO(), day = getDay(date), out = [];
+  if (date < t) return out;
   const fut = date > t, nm = fut ? -1 : nowMinutes(), cut = fut ? -1 : startCut(date);
-  let tot = ZERO;
   for (const m of S.settings.meals) {
-    if (notStarted(day, m, cut)) { tot = addM(tot, planMealTotal(m.id)); continue; }
-    tot = addM(tot, mealTotal(day, m.id));
-    if (mealPhase(day, m, nm, cut) === 'past') continue;
+    const early = notStarted(day, m, cut);
+    if (!early && mealPhase(day, m, nm, cut) === 'past') continue;
     for (const it of S.plan.meals[m.id] || []) {
       if (!it.opts[0] || !food(it.opts[0].f) || (day.meals[m.id] || []).some(e => e.pl === it.id)) continue;
-      const a = (day.adj || {})[it.id];
-      tot = addM(tot, a != null ? macrosOf(food(it.opts[planOi(date, it)].f), a) : macrosOf(food(it.opts[0].f), it.opts[0].q));
+      const a = early ? null : (day.adj || {})[it.id];
+      out.push(a != null ? {f: food(it.opts[planOi(date, it)].f), q: a} : {f: food(it.opts[0].f), q: it.opts[0].q});
     }
-    for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) tot = addM(tot, macrosOf(f, x.q)); }
+    if (!early) for (const x of (day.extra || {})[m.id] || []) { const f = food(x.f); if (f) out.push({f, q: x.q}); }
   }
-  return tot;
+  return out;
 }
 function compState(date) {
   const t = todayISO();
@@ -5782,22 +5826,24 @@ function microLine(P) {
   const ks = MORD.filter(k => k !== 'na' && k !== 'vd'), ok = ks.filter(k => r.v[k] >= G[k] * 0.95), low = ks.filter(k => r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.95);
   return `Micronutrientes: ${ok.length} de ${ks.length} na meta${low.length ? `; abaixo: ${low.map(k => `${miLow(k)} (${fmt0(r.v[k] / G[k] * 100)}%)`).join(', ')}` : ''}.${r.v.na > G.na ? ` Sódio acima do limite (${fmt0(r.v.na)} mg, sem o sal de cozinha).` : ''}`;
 }
-function microRows(r, G) {
+// barra cheia = meta. Mesmas cores dos macros (Gian 29/12): cinza = não vai bater, porque não está planejado; tom claro =
+// planejado do dia; tom escuro = comido. Sem p (tela do plano), só o tom escuro
+function microRows(r, G, p) {
   return MORD.map(k => {
-    const v = r.v[k], g = G[k], lim = k === 'na', pct = g ? v / g * 100 : 0, none = r.cov[k] < 0.5 && !(r.supp || {})[k];
-    const cls = none ? 'none' : lim ? (pct > 100 ? 'over' : 'ok') : pct >= 100 ? 'ok' : pct >= 70 ? 'mid' : 'low';
-    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t"><span style="width:${none ? 0 : Math.min(100, pct)}%"></span></div></div>`;
+    const v = r.v[k], g = G[k], lim = k === 'na', none = (p || r).cov[k] < 0.5 && !((p || r).supp || {})[k];
+    const w = x => none || !g ? 0 : Math.min(100, x / g * 100), cls = none ? 'none' : lim ? (v > g ? 'over' : 'ok') : v >= g ? 'ok' : '';
+    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t">${p ? `<span class="db-p" style="width:${w(Math.max(p.v[k], v))}%"></span>` : ''}<span class="db-a" style="width:${w(v)}%"></span></div></div>`;
   }).join('');
 }
+// Gian 29/12: no dia só as barras; explicação e fonte ficam no Plano (planMicroHtml)
 // Gian 23/12: uma linha logo abaixo dos macros do dia, com cara de botão; tocar abre a lista ali mesmo
 function microCardHtml(date) {
   if (sugOff(date)) return '';
-  const r = dayMicro(date), G = microGoals();
-  if (!r.K && !Object.keys(r.supp).length) return '';
-  const cov = r.cov.fe, nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
+  const r = dayMicro(date), G = microGoals(), p = plannedMicro(date);
+  if (!p.K && !Object.keys(p.supp).length) return '';
+  const nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
   return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
-    <div class="mi-grid">${microRows(r, G)}</div>
-    <div class="small muted mi-note">${cov < 0.95 ? `Sem dados para ${fmt0((1 - cov) * 100)}% das calorias. ` : ''}Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div>${fonteDet('micro')}
+    <div class="mi-grid">${microRows(r, G, p)}</div>
   </details>`;
 }
 function planMicroHtml(P) {
@@ -5806,7 +5852,7 @@ function planMicroHtml(P) {
   const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
   return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
     <div class="mi-grid" style="margin-top:8px">${microRows(r, G)}</div>
-    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos.</div>${fonteDet('micro')}</details>`;
+    <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos. Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div></details>`;
 }
 // refeições do dia que ainda dá para mudar: hoje, as que não passaram; dia adiante, todas
 function microOpenMeals(date) {
@@ -5903,9 +5949,9 @@ function microHubHtml(date) {
   const used = new Set(), usedF = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); const add = sw ? null : microAdd(date, n.k, n.need, known, usedF); if (add) add.opts.forEach(o => usedF.add(o.f.id)); return {...n, sw, add}; });
   compCache.micro = list;
   const G = microGoals(), short = m => esc(m.name.replace(/^.*·\s*/, ''));
-  return `<div class="comp hub mi-hub" data-anim="comp:mi"><div class="comp-h"><span class="hub-t">Micronutrientes</span></div>
+  return `<div class="comp hub mi-hub ${hubOpen('mi') ? '' : 'closed'}" data-anim="comp:mi">${hubHead('mi', 'Micronutrientes', list.length)}${!hubOpen('mi') ? '</div>' : `
     ${list.map((x, i) => { const u = MINFO[x.k][1], nl = miLow(x.k);
-      const head = `<div class="mi low"><div class="mi-h"><span>${MINFO[x.k][0]}</span><b>${fmt0(x.pct * 100)}%<small> da meta · média de ${x.n} dias</small></b></div><div class="mi-t"><span style="width:${Math.min(100, x.pct * 100)}%"></span></div></div>`;
+      const head = `<div class="mi low"><div class="mi-h"><span>${MINFO[x.k][0]}</span><b>${fmt0(x.pct * 100)}%<small> da meta · média de ${x.n} dias</small></b></div><div class="mi-t"><span class="db-a" style="width:${Math.min(100, x.pct * 100)}%"></span></div></div>`;
       const vegB12 = x.k === 'b12' && restrOn().includes('vegano') ? '<div class="small muted">No vegano, a B12 só vem de suplemento ou alimento fortificado: vale falar com o nutricionista.</div>' : '';
       if (!x.sw && x.add) return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">Acrescentar no ${short(x.add.m)}</div>
         ${x.add.opts.map((o, j) => `<button class="comp-o" data-action="micro-add" data-i="${i}" data-j="${j}"><span><b>+ ${esc(o.f.n)} ${fmt0(o.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl} · ${fmt0(o.kc)} kcal</small></button>`).join('')}
@@ -5915,7 +5961,7 @@ function microHubHtml(date) {
       return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">No ${short(m)}, trocar <s>${esc(p.f.n)} ${fmt0(p.q)} g</s> por</div>
         ${opts.map((o, j) => `<button class="comp-o" data-action="micro-swap" data-i="${i}" data-j="${j}"><span><b>${esc(o.c.f.n)} ${fmt0(o.c.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl}${subNear(p.f, o.c.f) ? '' : ' · outro tipo'}</small></button>`).join('')}
         <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`; }).join('')}
-    <div class="comp-f"><button class="linkish small" data-action="micro-off">Agora não</button></div></div>`;
+    <div class="comp-f"><button class="linkish small" data-action="micro-off">Agora não</button></div></div>`}`;
 }
 function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'hq') return S.settings.meals.some(m => planMealTotal(m.id).k) || Object.values((S.days[date] || {}).meals || {}).some(a => a && a.length) ? hqCardHtml() : ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; return hubMacroHtml(date) + microHubHtml(date); }
 function hubMacroHtml(date) {
@@ -5936,7 +5982,7 @@ function hubMacroHtml(date) {
   // nada mais resolve hoje (já comeu a mais e não sobra de onde tirar): para de sugerir. Com "Equilibrar entre dias"
   // ligado, o resto entra na meta de amanhã
   if (!opts.length) return nearOk(cs.def) ? okBadge : fim;
-  const open = compOpen.day ?? true, more = compMore.day;
+  const open = hubOpen('day'), more = compMore.day;
   const itemTxt = it => it.c.kind === 'add' ? `+ ${esc(it.c.f.n)} <b>${fmt0(it.x)} g</b>` : `${esc(it.c.f.n)} <s class="muted">${fmt0(it.c.q)} g</s> → <b>${it.c.q + it.x ? fmt0(it.c.q + it.x) + ' g' : 'tirar'}</b>`;
   // itens agrupados pela refeição onde entram
   const optTxt = o => S.settings.meals.map(m => [m, o.items.filter(it => (it.c.meal ? it.c.meal.id : cs.next.id) === m.id)]).filter(x => x[1].length)
@@ -5945,13 +5991,17 @@ function hubMacroHtml(date) {
   // na tela Hoje só a primeira (Gian 23/12: a caixa ocupava muito espaço)
   const nFull = opts.filter(o => o.full).length, nVis = cur.area === 'hoje' ? 1 : Math.min(3, nFull || opts.length);
   return `<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
-    <button class="comp-h comp-tg" data-action="comp-toggle" aria-expanded="${open}"><span class="hub-t">Sugestões do dia <span class="caret">${open ? '▴' : '▾'}</span></span><span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}</button>
-    ${open ? `
+    ${hubHead('day', 'Sugestões do dia', Math.min(3, nFull || opts.length))}
+    ${open ? `<span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}
     ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span><span class="selo ${o.full ? 'cheio' : 'meio'}"><i aria-hidden="true">${o.full ? '✓' : ''}</i>${o.full ? 'Meta fechada' : 'Meta parcial'}</span></button>`).join('')}
     <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
     <button class="linkish small" data-action="comp-skip">Agora não</button>${undoAdj}</div>` : ''}</div>`;
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
+// caixas de sugestão fechadas por padrão (Gian 29/12: "para a pessoa ver que tem, mas sem ocupar tanto espaço"): título,
+// quantas são e a setinha. No dia de mentira já vêm abertas, porque o passo aponta para a sugestão
+const hubOpen = k => compOpen[k] ?? !!demo;
+const hubHead = (k, t, n) => `<button class="comp-h comp-tg" data-action="comp-toggle" data-k="${k}" aria-expanded="${hubOpen(k)}"><span class="hub-t">${t}</span><span class="hub-n" aria-label="${n} ${n === 1 ? 'sugestão' : 'sugestões'}">${n}</span><span class="caret">▾</span></button>`;
 // como o dia termina, por macro (Gian 29/12: "P 0 · C +2 · G −9 g" não dizia se era o que falta, o que sobra ou o efeito de
 // aceitar). Fica só no alto da caixa; cada sugestão leva um selo, "Meta fechada" ou "Meta parcial" (Gian 29/12: "não precisa detalhar")
 const finTxt = (def, m) => { const d = Math.round(def[m]); return Math.abs(d) < STOL[m] ? '' : d > 0 ? `faltam ${d} g` : `${-d} g a mais`; };
@@ -6342,8 +6392,12 @@ function renderHome() {
   const after = late0 && soon;
   // Gian 28/12: o + de Hoje é o da própria refeição, no alto do cartão, e ela vem logo embaixo das calorias (sem
   // outro botão de adicionar); o "já comeu?" fica dentro dela, e as sugestões e as Metas do dia descem
+  // as que já estavam na tela ficam onde estavam, mesmo terminadas; a próxima entra embaixo
+  for (const [i, m] of [next, after].entries()) if (m && !stay.home.some(x => x.id === m.id)) stay.home.push({id: m.id, open: !i});
+  const shown = stay.home.map(x => ({m: S.settings.meals.find(m => m.id === x.id), open: x.open})).filter(x => x.m);
   const lastM = [...S.settings.meals].reverse().find(m => mealTime(m) != null && mealTime(m) <= nowMin) || S.settings.meals[0];
-  const askOut = ask && ![next, after].some(m => m && m.id === ask.id);
+  const askOut = ask && !shown.some(x => x.m.id === ask.id);
+  const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}${gearBtn()}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
@@ -6357,9 +6411,8 @@ function renderHome() {
 
 
 
-  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}<div class="section-title">${open ? 'O que você comeu?' : late0 ? 'Ficou pendente' : 'Próxima refeição'}</div>
-  ${next ? mealCardHtml(t, next, true, true) : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
-  ${after ? `<div class="section-title">Próxima refeição</div>${mealCardHtml(t, after, false, true)}` : ''}
+  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${shown.map(x => `<div class="section-title">${titleOf(x.m)}</div>${mealCardHtml(t, x.m, x.open)}`).join('')}
+  ${next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
   ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
 
@@ -7716,7 +7769,7 @@ document.addEventListener('click', ev => {
   if (aBtn) {
     // Gian 23/12: tocar numa aba de baixo sempre abre a primeira seção dela (Evolução abre nos gráficos)
     const a = aBtn.dataset.area;
-    cur.area = a; if (AREAS[a] && AREAS[a].subs.length) cur.sub[a] = AREAS[a].subs[0][0]; homeMeal = null;
+    cur.area = a; if (AREAS[a] && AREAS[a].subs.length) cur.sub[a] = AREAS[a].subs[0][0]; stayReset();
     localStorage.setItem('diario-area', cur.area); localStorage.setItem('diario-evo-last', 'evo'); window.scrollTo(0, 0); render(); return;
   }
   const sBtn = ev.target.closest('#subtabs button');
@@ -7869,7 +7922,7 @@ document.addEventListener('click', ev => {
     case 'add-supp': supps().push('Novo suplemento'); S.settings.u = now(); save(); render(); break;
     case 'del-supp': supps().splice(+el.dataset.i, 1); S.settings.u = now(); save(); render(); break;
     case 'comp-more': compMore.day = !compMore.day; render(); break;
-    case 'comp-toggle': compOpen.day = !(compOpen.day ?? true); if (compOpen.day) animKey = 'comp:day'; render(); break;
+    case 'comp-toggle': { const k = el.dataset.k; compOpen[k] = !hubOpen(k); if (compOpen[k]) animKey = 'comp:' + k; render(); break; }
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
     case 'comp-skip': { const cs1 = compState(date); if (!cs1 || !cs1.next) break; editDay(date, d => { d.hubOff = cs1.next.id; }); render(); toast('Sugestões pausadas até a próxima refeição', () => { editDay(date, d => { delete d.hubOff; }); render(); }); break; }
     case 'plan-auto': {
@@ -8537,7 +8590,7 @@ document.addEventListener('visibilitychange', () => {
   // com uma folha aberta a pessoa estava no meio de algo: fica onde estava
   if (!idleBack() || !$('#sheet').hidden) return;
   localStorage.setItem('diario-visto', Date.now());
-  cur.area = 'hoje'; cur.date = todayISO(); homeMeal = null; localStorage.setItem('diario-area', 'hoje'); window.scrollTo(0, 0); render();
+  cur.area = 'hoje'; cur.date = todayISO(); stayReset(); localStorage.setItem('diario-area', 'hoje'); window.scrollTo(0, 0); render();
 });
 addEventListener('pagehide', () => localStorage.setItem('diario-visto', Date.now()));
 

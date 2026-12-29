@@ -424,9 +424,6 @@ table.assess th .linkish { font-weight: 700; color: var(--accent-strong); }
 .mc-t .caret { color: var(--faint); font-size: 12px; transition: transform .2s; }
 .mc.open .mc-t .caret { transform: rotate(180deg); }
 .mc-s { font-size: 13px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mc-bar { height: 4px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden; }
-.mc-bar span { display: block; height: 100%; background: var(--accent-btn); border-radius: 3px; }
-.mc-bar.over span { background: var(--over); }
 .mc-body { padding: 0 10px 12px; }
 .mc-macros { font-size: 12.5px; color: var(--muted); margin: 0 4px 8px; }
 .mc .food { margin-bottom: 6px; padding: 11px 10px 11px 14px; border-radius: 12px; }
@@ -654,7 +651,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
   .tabs .ti { transition: background-color .25s, color .25s, transform .15s; }
   .tabs button:active .ti, .btn:active, .check:active, .chip:active { transform: scale(.95); }
   .btn, .check, .chip { transition: transform .12s, background-color .2s, border-color .2s; }
-  .bar > span, .db-t span, .mc-bar span { transition: width .45s cubic-bezier(.2, .8, .2, 1); }
+  .bar > span, .db-t span { transition: width .45s cubic-bezier(.2, .8, .2, 1); }
 }
 @keyframes v-fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
@@ -956,11 +953,9 @@ body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 .mi-h span { color: var(--muted); }
 .mi-h b { font-size: 13.5px; white-space: nowrap; }
 .mi-h small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
-.mi-t { height: 6px; background: var(--bg); border-radius: 4px; margin-top: 4px; overflow: hidden; }
-.mi-t span { display: block; height: 100%; border-radius: 4px; background: var(--accent-btn); }
-.mi.mid .mi-t span { opacity: .7; }
-.mi.low .mi-t span { opacity: .45; }
-.mi.over .mi-t span { background: var(--over); }
+.mi-t { position: relative; height: 7px; background: var(--bar-off, var(--line)); border-radius: 4px; margin-top: 4px; overflow: hidden; }
+.mi-t span { position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px; }
+.mi.over .mi-t .db-a { background: var(--over); }
 .mi.over .mi-h b { color: var(--warn); }
 .mi.ok .mi-h b { font-weight: 700; }
 .mi-note { margin-top: 10px; }
@@ -1190,8 +1185,12 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .bandeiras .tw.today i { background: rgba(255,255,255,.4); }
 .bandeiras .tw.today i.on, .bandeiras .tw.today i.p { background: #fff; }
 /* refeição servida em prato esmaltado: branco, com o fio na cor do tema */
-.mc-art { background: #f3e9da; box-shadow: inset 0 0 0 2.5px var(--accent-btn), inset 0 0 0 6px #fffdf8; width: 50px; height: 50px; }
-.mc-art svg { width: 33px; height: 33px; }
+.mc-art { position: relative; background: #f3e9da; box-shadow: inset 0 0 0 7px #fffdf8; width: 50px; height: 50px; }
+.mc-art .mc-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.mc-ring .t { stroke: color-mix(in srgb, var(--accent-btn) 24%, #fffdf8); }
+.mc-ring .v { stroke: var(--accent-btn); }
+@media (prefers-reduced-motion: no-preference) { .mc-ring .go { animation: mc-ring .5s cubic-bezier(.2, .8, .2, 1); } }
+@keyframes mc-ring { from { stroke-dasharray: var(--de) 100; } }
 /* água: uma pincelada que vai enchendo; as pontas têm a marca das cerdas */
 .gr-w .db-t { height: 20px; background: none; box-shadow: none; margin: 3px 0 2px; }
 .gr-w .db-t::before { content: ''; position: absolute; inset: 0; background: var(--accent-soft) url(arte/pincel.webp) 0 -40px / 180px 180px; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' preserveAspectRatio='none'%3E%3Cpath d='M12 2.500C8 1.800 5 2.800 3.500 4.500L5.500 5.200 1 7.600 4.200 8.600 .4 11 4.400 12 2 14.600 6 14.800C7 16.800 9 17.400 12 17.500z'/%3E%3C/svg%3E") 0 0 / 12px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2.500L7 2.900 5.500 4.400 10.500 5.200 7.500 6.900 12 8.600 7 9.700 11 11.600 6.500 12.400 9.600 14.400 5 14.900 6.600 16.600 0 17.500z'/%3E%3C/svg%3E") 100% 0 / 12px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2.500C7.0 2.5 7.0 2.7 14.0 2.7C21.5 2.7 21.5 2.9 29.0 2.9C36.0 2.9 36.0 3.0 43.0 3.0C50.5 3.0 50.5 3.3 58.0 3.3C66.0 3.3 66.0 2.9 74.0 2.9C81.0 2.9 81.0 3.3 88.0 3.3C94.0 3.3 94.0 2.5 100.0 2.5L100 17.500C94.0 17.5 94.0 16.8 88.0 16.8C81.0 16.8 81.0 18.2 74.0 18.2C66.0 18.2 66.0 17.8 58.0 17.8C50.5 17.8 50.5 18.3 43.0 18.3C36.0 18.3 36.0 17.4 29.0 17.4C21.5 17.4 21.5 16.7 14.0 16.7C7.0 16.7 7.0 17.5 0.0 17.5z'/%3E%3C/svg%3E") 11.5px 0 / calc(100% - 23px) 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' preserveAspectRatio='none'%3E%3Cpath d='M12 2.500C8 1.800 5 2.800 3.500 4.500L5.500 5.200 1 7.600 4.200 8.600 .4 11 4.400 12 2 14.600 6 14.800C7 16.800 9 17.400 12 17.500z'/%3E%3C/svg%3E") 0 0 / 12px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2.500L7 2.900 5.500 4.400 10.500 5.200 7.500 6.900 12 8.600 7 9.700 11 11.600 6.500 12.400 9.600 14.400 5 14.900 6.600 16.600 0 17.500z'/%3E%3C/svg%3E") 100% 0 / 12px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 20' preserveAspectRatio='none'%3E%3Cpath d='M0 2.500C7.0 2.5 7.0 2.7 14.0 2.7C21.5 2.7 21.5 2.9 29.0 2.9C36.0 2.9 36.0 3.0 43.0 3.0C50.5 3.0 50.5 3.3 58.0 3.3C66.0 3.3 66.0 2.9 74.0 2.9C81.0 2.9 81.0 3.3 88.0 3.3C94.0 3.3 94.0 2.5 100.0 2.5L100 17.500C94.0 17.5 94.0 16.8 88.0 16.8C81.0 16.8 81.0 18.2 74.0 18.2C66.0 18.2 66.0 17.8 58.0 17.8C50.5 17.8 50.5 18.3 43.0 18.3C36.0 18.3 36.0 17.4 29.0 17.4C21.5 17.4 21.5 16.7 14.0 16.7C7.0 16.7 7.0 17.5 0.0 17.5z'/%3E%3C/svg%3E") 11.5px 0 / calc(100% - 23px) 100% no-repeat; }
@@ -1299,12 +1298,15 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .gear .aba { width: 28px; height: 28px; }
 .gear:active { transform: scale(.94); }
 /* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */
-.mc-home { position: relative; }
-.mc-home .mc-t { padding-right: 48px; }
-.mc-home .mc-t .caret { display: none; }
-.mc-home > .add-b { position: absolute; top: 16px; right: 12px; }
+.mc { position: relative; }
+.mc-dia .mc-t { padding-right: 48px; }
+.mc .mc-s { display: flex; align-items: center; gap: 7px; }
+.mc-s > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mc-s .caret { flex: none; color: var(--faint); font-size: 11px; transition: transform .2s; }
+.mc.open .mc-s .caret { transform: rotate(180deg); }
+.mc > .add-b { position: absolute; top: 16px; right: 12px; }
 .all-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.mc-home > .add-b, .all-done .add-b { margin: 0; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; font-size: 24px; font-weight: 500; line-height: 1; }
+.mc > .add-b, .all-done .add-b { margin: 0; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; font-size: 24px; font-weight: 500; line-height: 1; }
 .card.goals.metas-d { padding: 12px 16px; margin-top: 14px; }
 .metas-d h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
 .metas-d h2 .sub { font-size: 12px; }
@@ -1313,7 +1315,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .metas-d .todo { margin-bottom: 0; }
 .metas-d .td { padding: 7px 0; font-size: 14px; }
 .metas-d .td:last-child { border-bottom: 0; }
-@media (max-width: 359px) { .home-head.capa h1 { font-size: 48px; } .mc-home .mc-t h2 { font-size: 16px; } }
+@media (max-width: 359px) { .home-head.capa h1 { font-size: 48px; } .mc-dia .mc-t h2 { font-size: 16px; } }
 /* passou da meta: a segunda volta corre por fora do anel, e o que passou vem escrito */
 .ring svg { overflow: visible; }
 .rings.fora { padding-top: 10px; }
@@ -1381,6 +1383,8 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .proj-chart .proj-meta { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
 .proj-chart .proj-hoje { stroke: var(--line); stroke-width: 1; }
 .proj-card .nota-num small { margin-left: 4px; }
+.md-r .unit-btns .btn { font-size: 14px; padding: 7px 11px; }
+.md-r .unit-btns .btn.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-btn); color: var(--sec-strong); font-weight: 650; }
 
 /* v159: letra do macro na cor dele e como o dia termina (Gian 29/12: menos texto, mais visual) */
 .lm { display: inline-block; font-style: normal; font-weight: 700; font-size: .82em; line-height: 1.5; min-width: 1.5em; text-align: center; border-radius: 5px; color: var(--text); }
@@ -1401,3 +1405,10 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .selo i { width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
 .selo.cheio { background: var(--accent-btn); color: #fff; } .selo.cheio i { background: #fff; color: var(--accent-btn); }
 .selo.meio { background: var(--card); color: var(--muted); } .selo.meio i { box-sizing: border-box; border: 2px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.hub .comp-tg { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 32px; }
+.hub .comp-tg .hub-t { margin: 0; }
+.hub-n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--sec-strong); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+.hub .comp-tg .caret { margin-left: auto; color: var(--faint); font-size: 13px; transition: transform .2s; }
+.hub .comp-tg[aria-expanded=true] .caret { transform: rotate(180deg); }
+.hub.closed .comp-tg { margin-bottom: 0; }
+.hub > .fin { margin-bottom: 8px; }
