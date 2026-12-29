@@ -1288,18 +1288,36 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 @keyframes ft-wait { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .ft-img.wait { animation: none; } }
 /* ícones pintados das abas */
-.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; }
+.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; }
 .tabs button:not(.big) .ti { color: var(--sec-strong); }
 .tabs .ti { height: 36px; border-radius: 18px; }
 .tabs button.big .aba { width: 38px; height: 38px; }
-/* três menus embaixo e Ajustes na engrenagem do alto (28/12, sem a aba Treino) */
-.tabs.tres { padding-left: 6%; padding-right: 6%; }
-.tabs.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tabs.tres button.big { margin: 0 12px; }
-.gear { position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0;
-  background: var(--card); color: var(--sec-strong); }
-.gear .aba { width: 28px; height: 28px; }
-.gear:active { transform: scale(.94); }
+/* desafios (29/12) */
+.tabs .ti { position: relative; }
+.tabs .pt { position: absolute; top: 3px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-btn); box-shadow: 0 0 0 2px var(--card); }
+.dz-r, .am-r { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.dz-r:last-of-type, .am-r:last-child { border-bottom: 0; }
+.dz-m { flex: 1; min-width: 0; line-height: 1.3; font-weight: 400; }
+.dz-m b, b.dz-m { font-weight: 600; }
+.dz-r.ok .td-c { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+.dz-r.ok .dz-m b { color: var(--muted); }
+.dz-n { flex: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.dz-n b { color: var(--text); }
+.dz-b { height: 8px; background: var(--bar-plan); box-shadow: none; }
+.dz-b span { background: var(--bar-ate); }
+.dz-x { flex: none; min-height: 36px; min-width: 36px; padding: 4px 12px; margin: 0; }
+.dz-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; min-height: 36px; font: inherit; color: inherit; text-align: left; }
+.dz-s { color: var(--muted); font-size: 20px; }
+.dz-mes { display: flex; align-items: center; gap: 16px; }
+.dz-mes h2 { margin-bottom: 4px; }
+.dz-mes .dz-b { margin: 8px 0 5px; }
+.dz-fr { flex: none; width: 84px; height: 84px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; }
+.dz-fr img { width: 62px; height: 62px; }
+.dz-fr:not(.on) img { filter: grayscale(1); opacity: .38; }
+.dz-frs { display: flex; flex-wrap: wrap; gap: 14px; text-align: center; }
+.dz-frs img { width: 52px; height: 52px; display: block; margin: 0 auto 2px; }
+.am-i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg); color: var(--text); display: grid; place-items: center; font-weight: 700; }
+.dz-cod { text-align: center; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
 /* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */
 .mc-home { position: relative; }
 .mc-home .mc-t { padding-right: 48px; }
