@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 149; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 151; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -3080,18 +3080,62 @@ function qtyBind(f, onQ) {
   qtyUnits(f); draw();
 }
 // alimento planejado, ainda não comido: mudar a quantidade só nesse dia (Gian 28/12) ou trocar
+// trocar pelo pop-up do alimento (Gian 28/12: "só consegue trocar se for muito certeira pra clicar", "aparecer no pop up
+// tb"): um botão largo no alto, antes da quantidade, em qualquer alimento do dia (por marcar, marcado ou fora do plano).
+// Abre a folha só da troca, sem campo de número, para o teclado não cobrir as opções
+const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span aria-hidden="true">⇆</span> Trocar por outro alimento</button>`;
+// o que está sendo trocado: item do plano (por marcar ou marcado) ou alimento solto. it é o item do plano, ou um de
+// mentira com o próprio alimento, para as trocas e a quantidade saírem da mesma conta
+function swapWhat({meal, item, entry, x}) {
+  const day = getDay(cur.date);
+  const e = entry && (day.meals[meal] || []).find(y => y.id === entry), ex = x && ((day.extra || {})[meal] || []).find(y => y.id === x), pl = item || (e && e.pl), pi = pl && findPlanItem(meal, pl);
+  if (pi && pi.opts[0] && food(pi.opts[0].f)) return {it: pi, pl, oi: e ? e.oi : planOi(cur.date, pi), now: food(e ? e.f : pi.opts[planOi(cur.date, pi)].f)};
+  const o = e || ex; return o && food(o.f) ? {it: {id: o.id, opts: [{f: o.f, q: o.q}]}, now: food(o.f), kind: e ? 'entry' : 'extra', id: o.id} : null;
+}
+function swapSheet(w) {
+  const X = swapWhat(w); if (!X || !X.now) return;
+  const {meal} = w, at = `data-meal="${meal}"`;
+  const list = X.pl ? planOptsHtml(X.it, X.oi, w.entry ? 'swap-to' : 'eat-opt', w.entry ? `${at} data-entry="${w.entry}"` : `${at} data-item="${X.pl}"`, w.entry ? `${at} data-entry="${w.entry}"` : `${at} data-item="${X.pl}"`)
+    : autoSubsHtml(itemAutoSubs(X.it).map(y => ({...y, from: X.now})), `${at} data-id="${X.id}" data-kind="${X.kind}"`);
+  const only = X.pl ? X.it.opts.length < 2 && sugOff() : !list; // nada para listar: vai direto para a busca
+  if (only) return swapFind(w);
+  openSheet(`<h2>Trocar ${esc(X.now.n.toLowerCase())}</h2>
+    <button class="btn soft wide" style="margin-bottom:12px" data-action="swap-find">Buscar outro alimento</button>
+    ${list}
+    <div class="row" style="margin-top:12px"><button class="btn" data-action="swap-back">Voltar</button></div>`);
+  sheetCtx = {swapW: w}; $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0;
+}
+// a busca: qualquer alimento, na quantidade que mais aproxima os macros
+function swapFind(w) {
+  const X = swapWhat(w); if (!X) return;
+  const date = cur.date, o = X.it.opts[0], f0 = food(o.f);
+  pickFood(`Trocar ${X.now.n.toLowerCase()}`, (fid, q) => X.pl ? swapAny(date, w.meal, {item: X.pl, entry: w.entry}, fid, q) : swapFree(date, w.meal, X.id, X.kind, fid, q),
+    // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
+    sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(X.it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
+  sheetCtx.confirmLabel = 'Trocar';
+}
+// troca de um alimento solto (fora do plano): fica como estava, marcado ou por marcar
+function swapFree(date, meal, id, kind, fid, q) {
+  const before = JSON.stringify(getDay(date));
+  editDay(date, d => {
+    if (kind === 'extra') { const x = ((d.extra || {})[meal] || []).find(y => y.id === id); if (x) { x.f = fid; x.q = q; } }
+    else { const arr = d.meals[meal] || [], i = arr.findIndex(y => y.id === id); if (i >= 0) arr[i] = {...makeEntry(fid, q), id}; }
+  });
+  delete openSubs[`${date}:${meal}:${id}`];
+  if (!$('#sheet').hidden) closeSheet(true);
+  compMemo = {}; render(); toast('Trocado', () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); compMemo = {}; save(); render(); });
+}
 function pendingSheet(mealId, itemId) {
   const pi = findPlanItem(mealId, itemId), date = cur.date;
   if (!pi) return;
   const oi = planOi(date, pi), f = food(pi.opts[oi].f), q0 = pi.opts[oi].q;
   sheetCtx = {mealId, itemId, menuF: f.id};
   const orig = () => `<button class="linkish small" data-action="unadj" data-item="${itemId}">${oi ? 'Voltar ao plano' : `Voltar para ${fmt0(q0)} g`}</button>`;
-  openSheet(`<h2>${esc(f.n)}</h2>
+  openSheet(`<h2>${esc(f.n)}</h2>${swapBtn({meal: mealId, item: itemId})}
     ${qtyBox(f, planQ(date, pi) || q0)}
     <div class="qty-n small muted"><span>${date === todayISO() ? 'Vale só hoje' : `Vale só em ${shortDate(date)}`}</span><span id="qty-o">${planQ(date, pi) !== q0 || oi ? orig() : ''}</span></div>
-    ${pi.opts.length > 1 || !sugOff(date) ? `<h3 style="margin:18px 0 8px">Trocar</h3>${planOptsHtml(pi, oi, 'eat-opt', '', `data-meal="${mealId}" data-item="${itemId}"`)}` : ''}
     ${avoidRow(f)}
-    <div class="row" style="margin-top:14px"><button class="btn" data-action="eat-other">Buscar outro alimento</button><div class="spacer"></div>
+    <div class="row" style="margin-top:14px"><div class="spacer"></div>
     <button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => {
     if (q === planQ(date, pi)) return;
@@ -3107,7 +3151,7 @@ function extraSheet(mealId, id) {
   const date = cur.date, get = d => ((d.extra || {})[mealId] || []).find(x => x.id === id), x = get(getDay(date)), f = x && food(x.f);
   if (!f) return;
   sheetCtx = {menuF: f.id};
-  openSheet(`<h2>${esc(f.n)}</h2>${qtyBox(f, x.q)}${avoidRow(f)}
+  openSheet(`<h2>${esc(f.n)}</h2>${swapBtn({meal: mealId, x: id})}${qtyBox(f, x.q)}${avoidRow(f)}
     <div class="row" style="margin-top:14px"><button class="btn danger" data-action="extra-out" data-meal="${mealId}" data-id="${id}">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => { if (!get(getDay(date)) || get(getDay(date)).q === q) return; editDay(date, d => { get(d).q = q; }); compMemo = {}; render(); });
 }
@@ -3128,18 +3172,10 @@ function editEntrySheet(mealId, entryId) {
   const e = (day.meals[mealId] || []).find(x => x.id === entryId);
   if (!e) return;
   sheetCtx = {mealId, entryId, menuF: e.f};
-  const pi = e.pl ? findPlanItem(mealId, e.pl) : null;
-  const m = entryMacros(e);
-  let swaps = '';
-  if (pi && pi.opts.length > 1) {
-    swaps = `<h3 style="margin-top:18px">Substituições do plano</h3>
-      <div class="small muted" style="margin-bottom:8px">Comparadas com a opção principal.</div>` + planOptsHtml(pi, e.oi, 'swap-to');
-  }
   const ef = food(e.f);
-  openSheet(`<h2>${esc(e.n)}</h2>
+  openSheet(`<h2>${esc(e.n)}</h2>${ef ? swapBtn({meal: mealId, entry: entryId}) : ''}
     ${ef ? brandSelHtml(ef) : ''}
     ${qtyBox(ef, e.q)}
-    ${swaps}
     ${avoidRow(ef)}
     <div class="row" style="margin-top:12px"><button class="btn danger" data-action="del-entry">Remover</button>
     <div class="spacer"></div><span class="small muted" id="autosave">salva sozinho</span><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
@@ -7685,17 +7721,13 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'auto-swap': {
-      const {meal, id, kind, f: fid} = el.dataset, q = +el.dataset.q;
-      if (!food(fid)) break;
-      const before = JSON.stringify(getDay(date));
-      editDay(date, d => {
-        if (kind === 'extra') { const x = ((d.extra || {})[meal] || []).find(y => y.id === id); if (x) { x.f = fid; x.q = q; } }
-        else { const arr = d.meals[meal] || [], i = arr.findIndex(y => y.id === id); if (i >= 0) arr[i] = {...makeEntry(fid, q), id}; }
-      });
-      delete openSubs[`${date}:${meal}:${id}`];
-      render(); toast('Trocado', () => { S.days[date] = JSON.parse(before); save(); render(); });
+      const {meal, id, kind, f: fid} = el.dataset;
+      if (food(fid)) swapFree(date, meal, id, kind, fid, +el.dataset.q);
       break;
     }
+    case 'swap-sheet': { const {meal, item, entry, x} = el.dataset; swapSheet({meal, item, entry, x}); break; }
+    case 'swap-find': if (sheetCtx && sheetCtx.swapW) swapFind(sheetCtx.swapW); break;
+    case 'swap-back': { const w = sheetCtx && sheetCtx.swapW; if (!w) break; if (w.item) pendingSheet(w.meal, w.item); else if (w.entry) editEntrySheet(w.meal, w.entry); else extraSheet(w.meal, w.x); break; }
     case 'extra-out': {
       if (!$('#sheet').hidden) closeSheet();
       // × de qualquer item cinza que entrou no dia (sugestão, planejado ou troca): sai de hoje.
@@ -7980,15 +8012,7 @@ document.addEventListener('click', ev => {
       toast(oi === 0 ? 'Voltou ao principal' : 'Troca planejada. Marque quando comer', () => { editDay(date, d => { if (prev.a == null) delete (d.adj || {})[it.id]; else (d.adj ||= {})[it.id] = prev.a; if (prev.o == null) delete (d.adjO || {})[it.id]; else (d.adjO ||= {})[it.id] = prev.o; }); render(); });
       break;
     }
-    case 'eat-other': { // qualquer alimento no lugar do item do plano (ou do que já foi marcado nele)
-      const {mealId, itemId} = el.dataset.meal ? {mealId: el.dataset.meal, itemId: el.dataset.item} : sheetCtx, entry = el.dataset.entry;
-      const it = findPlanItem(mealId, itemId), o = it.opts[0], f0 = food(o.f);
-      pickFood(`Trocar ${f0.n.toLowerCase()}`, (fid, q) => swapAny(date, mealId, {item: itemId, entry}, fid, q),
-        // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
-        sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
-      sheetCtx.confirmLabel = 'Trocar';
-      break;
-    }
+    case 'eat-other': { const {meal, item, entry} = el.dataset; swapFind(entry ? {meal, entry} : {meal, item}); break; }
 
     case 'gym': {
       const v = el.dataset.v === '1';
