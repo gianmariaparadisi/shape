@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 156; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 159; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -804,7 +804,7 @@ const INTRO = [
   {k: 'meal', on: () => mod('diet'), tips: [
     ['#view .meal.mc', 'Esta é a sua próxima refeição', 'O app mostra uma de cada vez, com as quantidades do seu plano.'],
     ['#view .meal.mc .food:not(.done) .check', 'Comeu? Marque aqui', 'Toque no círculo de cada alimento depois de comer.'],
-    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O ⇆ mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
+    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O botão Trocar mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
   {k: 'goals', on: () => mod('diet'), go: () => introFood() > 0, tips: [
     ['#view .goals', 'Suas metas do dia', 'O que você marcou já entrou aqui: quanto comeu e quanto falta até o fim do dia.']]},
   {k: 'alim', on: () => mod('diet'), go: introMealDone, tips: [
@@ -929,7 +929,7 @@ const DEMO_STEPS = [
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para fechar o dia.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
   {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
-  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em ⇆ para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
+  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em Trocar para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
   {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
   {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
@@ -1130,6 +1130,7 @@ function themeCard() {
 // ícones das abas: pincelada de uma cor só, a do tema (máscara arte/abas.webp, na ordem de ABAS). Os outros são de traço
 const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
+  troca: '<path d="M4 7.5h15M15 3.5l4 4-4 4M20 16.5H5M9 12.5l-4 4 4 4"/>',
   mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
   camera: '<path d="M3.5 9a2 2 0 0 1 2-2h2l1.4-2.2A1.7 1.7 0 0 1 10.3 4h3.4a1.7 1.7 0 0 1 1.4.8L16.5 7h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>',
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
@@ -1137,6 +1138,9 @@ const ICONS = {
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
 const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 25}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+// botão de troca da linha do alimento: setas e a palavra, embaixo das gramas, sem o número de opções (Gian 29/12: "é
+// difícil entender que a pecinha do trocar é de trocar mesmo"; escolheu a opção 2 de 4)
+const trocaBtn = (act, k, on) => `<button class="subs-t ${on ? 'on' : ''}" data-action="${act}" data-k="${k}" aria-expanded="${!!on}">${icon('troca')}Trocar</button>`;
 // <details> que continuam abertos quando a tela redesenha
 const keepOpen = new Set();
 
@@ -1685,7 +1689,7 @@ function mealCardHtml(date, m, forceOpen, home) {
       const nSubs = it ? it.opts.length - 1 : aSubs.length;
       const sk = `${date}:${m.id}:${it ? it.id : e.id}`;
       const so = (nSubs || (it && !sugOff(date))) && openSubs[sk];
-      const toggle = nSubs || (it && !sugOff(date)) ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="Trocas">⇆${nSubs ? ' ' + nSubs : ''}</button>` : '';
+      const toggle = nSubs || (it && !sugOff(date)) ? trocaBtn('toggle-subs', sk, so) : '';
       const ak = it ? 'it:' + it.id : 'e:' + e.id;
       let row;
       if (e) {
@@ -1694,7 +1698,7 @@ function mealCardHtml(date, m, forceOpen, home) {
         row = `<div class="food sw-row done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
           ${foodArt(food(e.f) || e, `data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}"`)}<div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
             <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
-            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal</div>${toggle}</div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) + `<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}" data-entry="${e.id}">Buscar outro alimento</button>` : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
       } else {
@@ -1702,7 +1706,7 @@ function mealCardHtml(date, m, forceOpen, home) {
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           ${foodArt(f, `data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}"`)}<div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
             <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoidTag(f.id) || algTag(f)}${outTag(f.id, date)}</b>
-            <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
+            <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">${aq !== it.opts[oi].q ? 'ajustado' : 'trocado'} · desfazer</button>` : ''} · ${fmt0(pm.k)} kcal</div>${toggle}</div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Buscar outro alimento</button></div>`;
@@ -1713,7 +1717,7 @@ function mealCardHtml(date, m, forceOpen, home) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}">${foodArt(f, `data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"`)}<div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}">${foodArt(f, `data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"`)}<div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">substituído · desfazer</button>` : ''} · ${fmt0(xm.k)} kcal</div>${subs.length ? trocaBtn('toggle-subs', sk, so) : ''}</div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -2918,7 +2922,7 @@ function avoidRow(f) {
 const swA = (l, r) => ` data-sw="${esc(JSON.stringify({l, r}))}"`;
 const foodSw = row => {
   const d = row.dataset, f = d.fid, meal = d.meal, l = [];
-  // trocar fica no toque e no ⇆; aqui entra "Acabou" (Gian 28/12)
+  // trocar fica no toque e no botão Trocar; aqui entra "Acabou" (Gian 28/12)
   if (f && cur.date >= todayISO()) l.push(['food-out', '○', 'Acabou', 1, {f, meal, ...(d.item ? {item: d.item} : d.x ? {x: d.x} : {})}]);
   if (f) l.push(['avoid-quick', '✕', 'Não como', 2, {f, k: 'd'}]);
   if (d.item) l.push(['skip-item', '−', 'Tirar hoje', 3, {item: d.item}]);
@@ -3135,7 +3139,7 @@ function qtyBind(f, onQ) {
 // trocar pelo pop-up do alimento (Gian 28/12: "só consegue trocar se for muito certeira pra clicar", "aparecer no pop up
 // tb"): um botão largo no alto, antes da quantidade, em qualquer alimento do dia (por marcar, marcado ou fora do plano).
 // Abre a folha só da troca, sem campo de número, para o teclado não cobrir as opções
-const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span aria-hidden="true">⇆</span> Trocar por outro alimento</button>`;
+const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${icon('troca')} Trocar por outro alimento</button>`;
 // o que está sendo trocado: item do plano (por marcar ou marcado) ou alimento solto. it é o item do plano, ou um de
 // mentira com o próprio alimento, para as trocas e a quantidade saírem da mesma conta
 function swapWhat({meal, item, entry, x}) {
@@ -4932,7 +4936,7 @@ function genPreviewHtml(v, first) {
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · P ${v.gen.p} · C ${v.gen.c} · G ${v.gen.g} g. Toque num alimento para escolher outro do mesmo grupo: as quantidades se refazem para fechar a meta. No ×, sai o que você não come.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
       const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
-      return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small>⇆ ${ch.alts.length}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
+      return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small class="gp-t">${icon('troca')}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
         ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}, fechando a meta do mesmo jeito:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}${outOf(a.id) ? ' <small>acabou</small>' : ''}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
     <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
@@ -5006,7 +5010,7 @@ function renderPlan() {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
           return `<div class="plan-ro sw-row"${swA([['plan-edit', '±', 'Editar', 1, {meal: m.id}], ['plan-del-item', '−', 'Apagar', 3, {meal: m.id, item: it.id}]])}>${f ? foodArt(f) : ''}<div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
-            ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
+            ${n ? `<button class="subs-t ic ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}" aria-label="Ver as trocas" aria-expanded="${!!so}">${icon('troca')}</button>` : '<span style="width:38px"></span>'}</div>
             ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${mq(g, o.q)}${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : ''}
         <div class="row pl-f"><button class="btn soft sm" data-action="plan-edit" data-meal="${m.id}">Editar</button><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button></div></div></section>`}`;
