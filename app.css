@@ -667,23 +667,22 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-btn); }
 .card.editing { border-color: var(--accent-btn); }
 .food { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .food.avoid b { text-decoration: line-through; text-decoration-color: var(--bad); }
-.av-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.av { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 4px 4px 10px; font-size: 13.5px; background: var(--bg); border: 1px solid var(--line); }
+.chip.av-f span { font-size: 16px; line-height: 1; opacity: .7; }
+.chips .chip.av-add[data-action]:not(.on) { background: none; border: 1.5px dashed var(--accent-btn); }
 /* na busca de restrições, os escolhidos ficam numa caixa que rola (e a folha inteira também rola, se precisar) */
 .av-lab { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; }
 /* digitando com o teclado aberto: os resultados ficam com o espaço todo (rolar ou Enter baixa o teclado) */
 .kb .sheet.find.typing .av-lab, .kb .sheet.find.typing #av-cur, /* teclado aberto: a barra de baixo some (no iPhone ela subia junto e tampava os campos) */
 .kb #tabs { display: none; }
-.kb .sheet.find.typing .av-help, .kb .sheet.find.typing .av-foot, .kb .sheet.find.typing #sheet-body > h2 { display: none; }
+.kb .sheet.find.typing .av-foot, .kb .sheet.find.typing #sheet-body > h2 { display: none; }
 .search-list li.sub-r .sub-ck { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--accent); flex: none; position: relative; }
 .search-list li.sub-r .sub-ck::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent-strong); font-weight: 700; font-style: normal; font-size: 17px; line-height: 1; }
 .search-list li.sub-r.on .sub-ck { background: var(--accent-btn); border-color: var(--accent-btn); }
 .search-list li.sub-r.on .sub-ck::after { content: '✓'; color: var(--on-accent); font-size: 14px; }
 .search-list li.sub-r.on .nm { font-weight: 600; }
-.sheet.find #av-cur { max-height: 30%; overflow-y: auto; overscroll-behavior: contain; flex-shrink: 1; min-height: 44px; }
-.av small { color: var(--muted); font-size: 11.5px; }
-.av.r { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
-.av button { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; }
+.sheet.find #av-cur { overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; min-height: 44px; }
+.sheet.find.typing #av-cur { display: none; }
+#av-res:empty { display: none; }
 .menu-list { display: flex; flex-direction: column; gap: 6px; }
 .menu-i { text-align: left; border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px 14px; font-weight: 600; }
 .menu-i small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
@@ -1364,3 +1363,17 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 /* textura bem leve (ele escolheu 29/12): a cor por cima da pincelada */
 .tweek.bandeiras .tw { background: linear-gradient(color-mix(in srgb, var(--f) 62%, transparent) 0 0), url(arte/pincel.webp) 0 0 / 180px 180px, var(--f); background-blend-mode: normal; }
 .bandeiras .tw:not(.today) span, .bandeiras .tw:not(.today) sup { color: var(--text); }
+
+/* trocar com folga para o dedo (Gian 28/12): o ⇆ da linha maior e com área de toque de uns 44 px, e um botão largo no
+   alto do pop-up */
+.food-q .subs-t, .mc .food:not(.done) .subs-t { position: relative; margin-left: 4px; padding: 3px 9px; font-size: 14px; background: var(--accent-soft); color: var(--sec-strong); }
+.food-q .subs-t::after { content: ""; position: absolute; inset: -11px -8px -12px; }
+.sw-open-b { margin: 2px 0 14px; }
+/* projeção do peso na Evolução (Gian 29/12): mesma família do cartão da nota */
+.proj-h { margin: 10px 0 4px; }
+.proj-chart { margin-top: 6px; }
+.proj-chart .proj-faixa { opacity: .16; }
+.proj-chart .proj-linha { fill: none; stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; }
+.proj-chart .proj-meta { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.proj-chart .proj-hoje { stroke: var(--line); stroke-width: 1; }
+.proj-card .nota-num small { margin-left: 4px; }
