@@ -5944,7 +5944,6 @@ function microAdd(date, k, need, known, used) {
 }
 function microHubHtml(date) {
   if (date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
-  const dd = S.days[date] || {}; if (dd.microOff) return '';
   const needs = microNeeds(date).slice(0, 2); if (!needs.length) return '';
   const used = new Set(), usedF = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); const add = sw ? null : microAdd(date, n.k, n.need, known, usedF); if (add) add.opts.forEach(o => usedF.add(o.f.id)); return {...n, sw, add}; });
   compCache.micro = list;
@@ -5961,7 +5960,7 @@ function microHubHtml(date) {
       return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">No ${short(m)}, trocar <s>${esc(p.f.n)} ${fmt0(p.q)} g</s> por</div>
         ${opts.map((o, j) => `<button class="comp-o" data-action="micro-swap" data-i="${i}" data-j="${j}"><span><b>${esc(o.c.f.n)} ${fmt0(o.c.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl}${subNear(p.f, o.c.f) ? '' : ' · outro tipo'}</small></button>`).join('')}
         <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`; }).join('')}
-    <div class="comp-f"><button class="linkish small" data-action="micro-off">Agora não</button></div></div>`}`;
+  </div>`}`;
 }
 function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'hq') return S.settings.meals.some(m => planMealTotal(m.id).k) || Object.values((S.days[date] || {}).meals || {}).some(a => a && a.length) ? hqCardHtml() : ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; return hubMacroHtml(date) + microHubHtml(date); }
 function hubMacroHtml(date) {
@@ -5976,7 +5975,6 @@ function hubMacroHtml(date) {
   // sem mais o que ajustar: como o dia termina e, com "Equilibrar entre dias", para onde vai o resto
   const fim = `<div class="daystat done"><span class="fin-l">${esteDia} termina assim</span>${finHtml(cs.def)}${S.settings.carry ? `<span class="small">A diferença entra na meta ${prox}.</span>` : ''}${undoAdj}</div>`;
   if (!cs.next) return !dayHasFood(dd) ? '' : nearOk(cs.def) ? okBadge : fim;
-  if (dd.hubOff && cs.next && dd.hubOff === cs.next.id) return `<div class="daystat warn">Sugestões pausadas até ${short(cs.next)} <button class="linkish small" data-action="comp-unskip">Mostrar</button></div>`;
   const opts = dayOpts(date, cs);
   compCache.day = opts;
   // nada mais resolve hoje (já comeu a mais e não sobra de onde tirar): para de sugerir. Com "Equilibrar entre dias"
@@ -5994,8 +5992,7 @@ function hubMacroHtml(date) {
     ${hubHead('day', 'Sugestões do dia', Math.min(3, nFull || opts.length))}
     ${open ? `<span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}
     ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span><span class="selo ${o.full ? 'cheio' : 'meio'}"><i aria-hidden="true">${o.full ? '✓' : ''}</i>${o.full ? 'Meta fechada' : 'Meta parcial'}</span></button>`).join('')}
-    <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
-    <button class="linkish small" data-action="comp-skip">Agora não</button>${undoAdj}</div>` : ''}</div>`;
+${opts.length > nVis || nAdj ? `<div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}${undoAdj}</div>` : ''}` : ''}</div>`;
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
 // caixas de sugestão fechadas por padrão (Gian 29/12: "para a pessoa ver que tem, mas sem ocupar tanto espaço"): título,
@@ -7924,7 +7921,6 @@ document.addEventListener('click', ev => {
     case 'comp-more': compMore.day = !compMore.day; render(); break;
     case 'comp-toggle': { const k = el.dataset.k; compOpen[k] = !hubOpen(k); if (compOpen[k]) animKey = 'comp:' + k; render(); break; }
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
-    case 'comp-skip': { const cs1 = compState(date); if (!cs1 || !cs1.next) break; editDay(date, d => { d.hubOff = cs1.next.id; }); render(); toast('Sugestões pausadas até a próxima refeição', () => { editDay(date, d => { delete d.hubOff; }); render(); }); break; }
     case 'plan-auto': {
       const {meal, item, entry, f: fid} = el.dataset;
       if (food(fid)) swapAny(date, meal, {item, entry}, fid, +el.dataset.q);
@@ -7961,7 +7957,6 @@ document.addEventListener('click', ev => {
       });
       render(); break;
     }
-    case 'comp-unskip': editDay(date, d => { delete d.hubOff; d.compOff = {}; delete d.noComp; }); render(); break;
     case 'unadj': {
       const id = el.dataset.item;
       if (!$('#sheet').hidden) closeSheet();
@@ -8369,7 +8364,6 @@ document.addEventListener('click', ev => {
       render(); toast('Ok, mostro outras opções', () => { editDay(date, d => { d.miNo = (d.miNo || []).filter(id => !ids.includes(id)); }); render(); });
       break;
     }
-    case 'micro-off': editDay(date, d => { d.microOff = true; }); render(); toast('Sugestões de micronutrientes escondidas hoje', () => { editDay(date, d => { delete d.microOff; }); render(); }); break;
     case 'pf-prio': { (S.settings.gen ||= {}).prio = el.dataset.v; S.settings.u = now(); save(); el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); break; }
     case 'avoid-add-pf': avoidPicker('prefs'); break;
     case 'pf-apply': sheetCtx = {onClose: prefsDone}; closeSheet(); break;
