@@ -11,6 +11,8 @@ Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem depend
   não divide os dados com o Safari: entre com a mesma conta nos dois.
 - Bases de alimentos: `taco.js` (TACO 4ª ed., NEPA/Unicamp), `ibge.js` (IBGE POF 2008-2009),
   `foods.js` e `lanches.js` (porções de lanches e refeições prontas).
+- Desafios com amigos: as regras do Firestore ficam em `firestore.rules` (cópia do que vai no console do Firebase) e o
+  teste delas em `teste-regras/amigos.js`.
 - `sw.js` deixa o app abrir sem internet (busca a versão nova sempre que há rede). A cada versão,
   subir `CACHE` em `sw.js` e o número em Ajustes.
 
