@@ -5462,7 +5462,7 @@ function toEat(date) {
   }
   return out;
 }
-function compState(date) {
+function compState(date, sempre) {
   const t = todayISO();
   if (date < t) return null;
   // dia adiante (planejando): nenhuma refeição passou ainda
@@ -5504,7 +5504,7 @@ function compState(date) {
   const def = {...ext}; for (const m of remaining) for (const k of ['k', 'p', 'c', 'g']) def[k] += own[m.id][k];
   const cs = {def: protFloor(def), raw: def, ext, own, next: remaining[0] || null, remaining, open};
   // sem refeição em aberto: não tem o que sugerir, mas o saldo aparece (antes dizia "fechando" mesmo fora)
-  if (shareOk(cs.def)) return null;
+  if (!sempre && shareOk(cs.def)) return null;
   return cs;
 }
 // Procura 1 ou 2 ajustes (adicionar alimento e/ou comer menos de um item do plano da próxima refeição)
@@ -5889,11 +5889,21 @@ function miKnown(date) {
   for (const P of allPlans()) for (const its of Object.values(P.meals || {})) for (const it of its) for (const o of it.opts) ids.add(o.f);
   return ids;
 }
+// sugestão de micro não estraga os macros (Gian 29/12: "tá dando muita sugestão que tá estragando os macros"): com ela, P, C
+// e G do dia ficam no ✓ ou, se já estavam fora, não pioram. Parte do dia como ele está agora, então as já aceitas contam.
+// d = o que a sugestão soma ao dia. Volta o quanto mexe (0 = nada) ou null se não pode
+function microCabe(raw, d) {
+  const a = protFloor(raw), b = protFloor({k: raw.k - d.k, p: raw.p - d.p, c: raw.c - d.c, g: raw.g - d.g});
+  const ok = (x, y, t) => Math.abs(y) < t || Math.abs(y) <= Math.abs(x);
+  if (!['p', 'c', 'g'].every(m => ok(a[m], b[m], STOL[m])) || !ok(kcalLeft(a), kcalLeft(b), 30)) return null;
+  return ['p', 'c', 'g'].reduce((t, m) => t + Math.max(0, Math.abs(b[m]) - Math.abs(a[m])) / STOL[m], 0);
+}
+const MI_GAIN = 0.1; // ganho mínimo para valer a sugestão: 10% da meta do dia
 const GEN_ALL = new Set(Object.values(GEN).flat());
 // troca num item ainda não comido do plano: primeiro da mesma família (fruta por fruta), com os mesmos macros, e do que a
 // pessoa já come; fruta rara ou cara (amora, mirtilo) fica por último. Volta o item e até 3 opções.
 function microSwap(date, k, used, need, known) {
-  const day = getDay(date), G = microGoals(), no = new Set(day.miNo || []); let best = null;
+  const day = getDay(date), G = microGoals(), no = new Set(day.miNo || []), raw = (compState(date, true) || {}).raw; let best = null; if (!raw) return null;
   for (const m of microOpenMeals(date)) for (const p of pendOf(date, m.id)) {
     if ((day.adj || {})[p.it.id] != null || used.has(p.it.id)) continue;
     const mi0 = microOf(p.f); if (!mi0) continue;
@@ -5903,50 +5913,47 @@ function microSwap(date, k, used, need, known) {
     for (const c of cands) {
       if (!c.f || avoided(c.f.id) || outOf(c.f.id) || no.has(c.f.id) || c.f.id === p.f.id || opts.some(o => o.c.f.id === c.f.id)) continue;
       const mi = microOf(c.f); if (!mi || mi[k] == null) continue;
-      const gain = mi[k] * c.q / 100 - v0; if (gain < G[k] * 0.06) continue;
+      const gain = mi[k] * c.q / 100 - v0; if (gain < G[k] * MI_GAIN) continue;
       if (c.q > Math.max(p.q * 2.2, p.q + 150)) continue;
+      const x = macrosOf(c.f, c.q), y = macrosOf(p.f, p.q), mexe = microCabe(raw, {k: x.k - y.k, p: x.p - y.p, c: x.c - y.c, g: x.g - y.g}); if (mexe == null) continue;
       const pr = genPrice(c.f.id), dear = pr != null && pr > 6 && pr > (pr0 || 3) * 2;
       const sc = (subNear(p.f, c.f) ? 10 : 0) + Math.min(gain / need, 1.2) * 2 - Math.max(0, c.q / p.q - 1.3) + (c.oi > 0 ? 1 : 0)
-        + (known.has(c.f.id) ? 1 : GEN_ALL.has(c.f.n) ? 0.5 : 0) - (dear ? 1.5 : 0);
+        + (known.has(c.f.id) ? 1 : GEN_ALL.has(c.f.n) ? 0.5 : 0) - (dear ? 1.5 : 0) - mexe * 0.5;
       opts.push({c, gain, sc});
     }
     if (!opts.length) continue;
     opts.sort((a, b) => b.sc - a.sc);
-    if (!best || opts[0].sc > best.opts[0].sc) best = {k, m, p, opts: opts.slice(0, 3).sort((a, b) => b.gain - a.gain)};
+    if (!best || opts[0].sc > best.opts[0].sc) best = {k, m, p, opts: opts.slice(0, 2).sort((a, b) => b.gain - a.gain)};
   }
   return best;
 }
-// boas fontes, para quando não há troca no plano de hoje. Gian 23/12 ("chocolate fibra?"): ordena pelo nutriente por
-// caloria (não por 100 g), com uma porção normal dando pelo menos 8% da meta, sem doces nem frituras;
-// os alimentos do dia a dia (os que o gerador usa) vêm na frente
+// o que não se sugere pelo nutriente (Gian 23/12: "chocolate fibra?")
 const MI_SRC_NO = /chocolate|cacau|doce|bolo|biscoito|bolacha|sorvete|acucar|\bmel\b|geleia|refrigerante|pudim|brigadeiro|achocolatado|frit|whey|proteina isolada|suplement|farinha lactea/;
-function microSources(k, n = 4) {
-  const g = microGoals()[k] || 1;
-  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f) && !MI_SRC_NO.test(norm(f.n)))
-    .map(f => { const v = (microOf(f) || {})[k] || 0; return {f, por: v * (f.u || 100) / 100, sc: v / f.k * (GEN_ALL.has(f.n) ? 1.5 : 1)}; })
-    .filter(x => x.por >= g * 0.08).sort((a, b) => b.sc - a.sc)
-    .map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, '')).filter((x, i, A) => A.indexOf(x) === i).slice(0, n);
-}
 // sem troca possível (Gian 23/12: "escreveu isso e não deu sugestão nenhuma"): acrescentar uma porção leve
 // (verdura, fruta, leguminosa) numa refeição que ainda vai acontecer; o sugestor de macros ajusta o resto
 function microAdd(date, k, need, known, used) {
   const open = microOpenMeals(date); if (!open.length) return null;
   const m = open.find(x => /almo|jant/i.test(x.name)) || open[0];
-  const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []);
+  const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []), raw = (compState(date, true) || {}).raw; if (!raw) return null;
   // o que já está no dia (comido ou sugestão aceita) não aparece de novo
   for (const arr of [...Object.values(day.meals || {}), ...Object.values(day.extra || {})]) for (const e of arr) no.add(e.f);
   const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f, known) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
-      return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
-    .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc)
+      return {f, q, gain, kc, mexe: microCabe(raw, macrosOf(f, q)), sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
+    .filter(x => x.mexe != null && x.gain >= g * MI_GAIN && x.kc <= 120).sort((a, b) => (b.sc - b.mexe * 0.5) - (a.sc - a.mexe * 0.5))
     // um de cada (cenoura crua, cozida e baby contam como uma só)
-    .filter((x, i, A) => A.findIndex(y => norm(y.f.n).split(' ')[0] === norm(x.f.n).split(' ')[0]) === i).slice(0, 3);
+    .filter((x, i, A) => A.findIndex(y => norm(y.f.n).split(' ')[0] === norm(x.f.n).split(' ')[0]) === i).slice(0, 2);
   return opts.length ? {m, opts} : null;
 }
 function microHubHtml(date) {
   if (date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
-  const needs = microNeeds(date).slice(0, 2); if (!needs.length) return '';
-  const used = new Set(), usedF = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); const add = sw ? null : microAdd(date, n.k, n.need, known, usedF); if (add) add.opts.forEach(o => usedF.add(o.f.id)); return {...n, sw, add}; });
+  // um nutriente por vez: o que mais falta e tem o que fazer sem mexer nos macros. Sem nada assim, não sugere
+  const known = miKnown(date), list = [];
+  for (const n of microNeeds(date)) {
+    const sw = microSwap(date, n.k, new Set(), n.need, known), add = sw ? null : microAdd(date, n.k, n.need, known, new Set());
+    if (sw || add) { list.push({...n, sw, add}); break; }
+  }
+  if (!list.length) return '';
   compCache.micro = list;
   const G = microGoals(), short = m => esc(m.name.replace(/^.*·\s*/, ''));
   return {n: list.length, html: `${list.map((x, i) => { const u = MINFO[x.k][1], nl = miLow(x.k);
@@ -5955,7 +5962,6 @@ function microHubHtml(date) {
       if (!x.sw && x.add) return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">Acrescentar no ${short(x.add.m)}</div>
         ${x.add.opts.map((o, j) => `<button class="comp-o" data-action="micro-add" data-i="${i}" data-j="${j}"><span><b>+ ${esc(o.f.n)} ${fmt0(o.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl} · ${fmt0(o.kc)} kcal</small></button>`).join('')}
         <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${x.add.opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`;
-      if (!x.sw) return `<div class="mi-s">${head}${vegB12}<div class="small muted mi-do">Boas fontes: ${esc(microSources(x.k).join(', ').toLowerCase())}.</div></div>`;
       const {p, m, opts} = x.sw;
       return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">No ${short(m)}, trocar <s>${esc(p.f.n)} ${fmt0(p.q)} g</s> por</div>
         ${opts.map((o, j) => `<button class="comp-o" data-action="micro-swap" data-i="${i}" data-j="${j}"><span><b>${esc(o.c.f.n)} ${fmt0(o.c.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl}${subNear(p.f, o.c.f) ? '' : ' · outro tipo'}</small></button>`).join('')}
