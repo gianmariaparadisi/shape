@@ -666,6 +666,7 @@ const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
   alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
   treino: {label: 'Treino', icon: '↯', subs: TREINO_PROG ? [['dia', 'Diário'], ['plano', 'Plano']] : [['dia', 'Diário']]},
+  desafios: {label: 'Desafios', icon: '⚑', subs: [['meus', 'Desafios'], ['amigos', 'Amigos']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
   ajustes: {label: 'Ajustes', icon: '⚙', subs: [['aparencia', 'Aparência'], ['acomp', 'Acompanhar'], ['ajuda', 'Ajuda'], ['dados', 'Dados']]},
@@ -674,20 +675,16 @@ const AREAS = {
 const tabOf = a => a === 'corpo' ? 'evo' : a;
 const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : [])];
 function tabBar() {
-  const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}</span>${AREAS[k].label}</button>`;
+  const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}${k === 'desafios' && dzPonto() ? '<b class="pt"></b>' : ''}</span>${AREAS[k].label}</button>`;
   const show = k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>';
-  // sem a aba Treino (Gian 28/12: "deixar tipo, só 3 menus"): Dieta, Hoje no meio e Evolução; os Ajustes ficam na
-  // engrenagem do alto (gearBtn)
-  if (!TREINO_PROG) return [areaOn('alim') ? 'alim' : null, 'hoje', 'evo'].map(show).join('');
-  const left = ['alim', 'treino'].filter(areaOn);
-  while (left.length < 2) left.unshift(null);
-  return [...left, 'hoje', 'evo', 'ajustes'].map(k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>').join('');
+  // Gian 29/12: volta a ter 5, com os Desafios e os Ajustes de novo embaixo. Se o Treino voltar (TREINO_PROG), decidir quem sai
+  return ['alim', TREINO_PROG ? 'treino' : 'desafios', 'hoje', 'evo', 'ajustes'].map(k => areaOn(k) ? k : null).map(show).join('');
 }
 // depois de um tempo sem usar, o app abre em Hoje, no dia de hoje (Gian 28/12: "quando você não tiver utilizado ele,
 // volta sempre no hoje, no dia"). 10 minutos foi escolha minha. diario-visto = quando o app saiu da tela
 const IDLE_MS = 10 * 60e3;
 const idleBack = () => Date.now() - (+localStorage.getItem('diario-visto') || 0) > IDLE_MS;
-let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
+let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', desafios: 'meus', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 // voltou de uma troca de versão: mesma tela, mesmo dia, mesma altura
 const volta = (() => { try { const v = JSON.parse(sessionStorage.getItem('shape-volta')); sessionStorage.removeItem('shape-volta'); return v && v.hoje === todayISO() && !idleBack() ? v : null; } catch { return null; } })();
 if (volta) { cur.area = volta.area; Object.assign(cur.sub, volta.sub); cur.date = volta.date; }
@@ -735,7 +732,8 @@ function guideSteps() {
     ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
   if (tr && TREINO_PROG) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
   L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
-    [TREINO_PROG ? '#tabs [data-area=ajustes]' : '.gear', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
+    ['#tabs [data-area=desafios]', 'Desafios', 'Desafios novos todo dia, sozinho ou com amigos.'],
+    ['#tabs [data-area=ajustes]', 'Ajustes', 'Sua conta, cores e o que acompanhar. Este guia também fica aqui.']);
   return L.filter(([sel]) => visible(document.querySelector(sel)));
 }
 let guideL = [];
@@ -1123,11 +1121,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 // (cada metade fica presa na sua borda: em tela estreita quem perde espaço é o meio, nunca o desenho)
 const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
-const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes']};
-// Ajustes sem aba embaixo: engrenagem no canto da capa de Hoje (nas outras capas ela cobria os desenhos)
-const gearBtn = () => TREINO_PROG ? '' : `<button class="gear" data-action="go" data-area="ajustes" data-sub="aparencia" aria-label="Ajustes">${icon('ajustes')}</button>`;
+const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:amigos': ['desaf', 'Amigos']};
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
+  if (cur.area === 'desafios' && cur.tab === 'meus') return estHtml();
   return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
 }
 function themeCard() {
@@ -1138,7 +1135,7 @@ function themeCard() {
     <div class="th-fruits">${TH_PRE.map(([n, p, sc, b]) => { const on = pre && pre[0] === n; return `<button class="th-f ${on ? 'on' : ''}" style="--c:${col(p)}" data-action="theme-pre" data-p="${p}" data-s="${sc}" data-b="${b}" aria-pressed="${!!on}">${fruitSvg(p)}<span>${n}</span></button>`; }).join('')}</div></section>`;
 }
 // ícones das abas: pincelada de uma cor só, a do tema (máscara arte/abas.webp, na ordem de ABAS). Os outros são de traço
-const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
+const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes', 'desafios'];
 const ICONS = {
   volta: '<path d="M8.5 4 4 8.5 8.5 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3.5"/>',
   troca: '<path d="M4 7.5h15M15 3.5l4 4-4 4M20 16.5H5M9 12.5l-4 4 4 4"/>',
@@ -1148,7 +1145,7 @@ const ICONS = {
   barcode: '<path d="M3.5 5v14M9.5 5v14M16 5v14"/><path stroke-width="3" stroke-linecap="butt" d="M6.6 4.1v15.8M20 4.1v15.8"/><path stroke-width="1.2" d="M12.8 5v14"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
-const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 25}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 20}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
 // botão de troca da linha do alimento: setas e a palavra, embaixo das gramas, sem o número de opções (Gian 29/12: "é
 // difícil entender que a pecinha do trocar é de trocar mesmo"; escolheu a opção 2 de 4)
 const trocaBtn = (act, k, on) => `<button class="subs-t ${on ? 'on' : ''}" data-action="${act}" data-k="${k}" aria-expanded="${!!on}">${icon('troca')}Trocar</button>`;
@@ -1440,13 +1437,14 @@ function afterRender() {
   lastView = vk; swHint();
   if (animKey) { view.querySelectorAll('[data-anim]').forEach(e => { if (e.dataset.anim === animKey) e.classList.add('anim-in'); }); animKey = null; }
   if (introNew) { const k = introNew; introNew = ''; document.querySelectorAll({goals: '#view .goals', alim: '#tabs [data-area=alim]', todo: '#view .gr-w, #view .todo, #tabs [data-area=treino]', hub: '#view .hub', evo: '#tabs [data-area=evo]'}[k] || '#none').forEach(e => e.classList.add('sec-in')); }
-  introSoon();
+  introSoon(); dzSoon(); convSoon();
 }
 function render0() {
   document.body.classList.toggle('browser', !isStandalone());
   $('#cena').innerHTML = '';
   if (forceInstall() && !isStandalone()) return renderInstall();
   const ga = acctGate();
+  if (convGate()) return renderConvite();
   if (ga === 'consent' && !ageFix) return renderConsent();
   if (ga === 'first') return renderFirst();
   if (!S.settings.owner) return !isStandalone() && !localStorage.getItem('diario-browser-ok') ? renderInstall() : renderWelcome();
@@ -1459,7 +1457,7 @@ function render0() {
   if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
-  setHtml($('#tabs'), tabBar()); $('#tabs').classList.toggle('tres', !TREINO_PROG);
+  setHtml($('#tabs'), tabBar());
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
   const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
@@ -1475,6 +1473,7 @@ function render0() {
   if (cur.area === 'hoje') return renderHome();
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
   if (cur.area === 'evo') return renderEvo();
+  if (cur.area === 'desafios') return renderDesafios();
   if (cur.area === 'treino' && cur.tab === 'plano') { if (TREINO_PROG) return renderTrainPlan(); cur.tab = 'dia'; }
   ({dia: renderDay, plano: renderPlan, evolucao: renderProgress, alimentos: renderFoods, despensa: renderDespensa})[cur.tab]();
 }
@@ -6463,7 +6462,7 @@ function renderHome() {
   const askOut = ask && !shown.some(x => x.m.id === ask.id);
   const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje')}${gearBtn()}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
@@ -6999,6 +6998,458 @@ function renderFoods() {
   draw();
 }
 
+/* ---------- desafios (Gian 29/12) ----------
+   Primeiro os individuais, "faça o primeiro isso, o primeiro aquilo" (DZ_PRIM); depois um rodízio que o app sorteia
+   sozinho: 2 do dia e 1 da semana (DZ_TIPOS), com a meta subindo quando a pessoa cumpre e descendo quando não cumpre.
+   Cada um conta para a meta do mês, e só a meta dá uma fruta ou flor para a estampa (Gian 29/12, 9h02). Tudo sai do que já está registrado, nada é marcado à mão.
+   Limites: nenhum desafio pede para comer menos, perder peso, pular refeição ou passar da meta de água ou proteína.
+   S.dz = {u, ini, f: {id: dia em que cumpriu}, pul: {passo pulado}, lv: {tipo: nível}, cur: [{id, k, m, i, f, ok}],
+   ult: [últimos tipos], tr (trocas), mes: {'AAAA-MM': {m: meta, n}}, es: {'AAAA-MM': letra + hora da escolha}, am: {nome, cod, u}}. */
+function dzSt() { return S.dz ||= {u: 0, ini: '', f: {}, pul: {}, lv: {}, cur: [], ult: [], tr: 0, mes: {}}; }
+const dzSave = () => { S.dz.u = now(); save(); };
+const DZ_VEG = new Set(['fruta', 'vegetal']);
+const dzDays = (a, b) => { const o = []; for (let d = a; d <= b && d <= todayISO(); d = addDays(d, 1)) if (S.days[d]) o.push(d); return o; };
+const dzMeals = d => Object.values(getDay(d).meals || {}).filter(a => a && a.length).length;
+// variedade: "banana prata" e "banana nanica" contam como uma
+const dzVeg = ds => new Set(ds.flatMap(d => Object.values(getDay(d).meals || {}).flat()).filter(e => DZ_VEG.has(foodCat(food(e.f) || {id: e.f, n: e.n || ''}))).map(e => norm(e.n || '').split(/[\s,-]/)[0]));
+const dzMoved = d => getDay(d).gym === true || cardioOf(d) > 0;
+const dzProtOn = () => mod('diet') && !diaryOnly() && dayGoal(todayISO()).p > 0;
+const wMeta = () => S.settings.water || 3000;
+const dzAny = fn => Object.keys(S.days).some(d => d <= todayISO() && fn(d));
+const DZ_PRIM = [
+  {k: 'ref', t: 'Marque a primeira refeição', on: () => mod('diet'), ok: () => dzAny(d => dzMeals(d) > 0), go: ['hoje']},
+  {k: 'agua', t: 'Registre o primeiro copo de água', on: () => mod('water'), ok: () => dzAny(d => getDay(d).water > 0), go: ['hoje']},
+  {k: 'dia', t: 'Marque 3 refeições no mesmo dia', on: () => mod('diet') && S.settings.meals.length > 2, ok: () => dzAny(d => dzMeals(d) > 2), go: ['alim', 'dia']},
+  {k: 'troca', t: 'Faça a primeira troca de alimento', on: () => mod('diet') && planDayTotal().k > 0, ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => e.pl && e.oi !== 0)), go: ['alim', 'dia']},
+  {k: 'veg', t: 'Coma 3 frutas, verduras ou legumes num dia', on: () => mod('diet'), ok: () => dzAny(d => dzVeg([d]).size > 2), go: ['alim', 'dia']},
+  {k: 'mov', t: 'Marque o primeiro treino ou aeróbico', on: () => mod('gym') || mod('cardio'), ok: () => dzAny(dzMoved), go: ['hoje']},
+  {k: 'desp', t: 'Conte o que tem na sua despensa', on: () => mod('diet'), ok: () => Object.keys((S.pantry || {}).items || {}).length > 0, go: ['alim', 'despensa']},
+  {k: 'peso', t: 'Registre o seu peso', on: () => mod('body') && !diaryOnly(), ok: () => dzAny(d => !!dayWeight(getDay(d))), go: ['corpo', 'dia']},
+  {k: 'amigo', t: 'Adicione o primeiro amigo', on: () => true, ok: () => amCache().l.length > 0, go: ['desafios', 'amigos']},
+];
+const litros = v => fmt1(v / 1000).replace(/,0$/, '') + ' L';
+// p: 'd' do dia, 's' da semana (7 dias). lv: as metas, da mais fácil para a mais difícil; v: quanto já fez
+const DZ_TIPOS = {
+  dref: {p: 'd', on: () => mod('diet'), lv: () => [2, 3, 4, 5].filter(n => n <= Math.max(2, S.settings.meals.length)), v: ds => ds.reduce((a, d) => a + dzMeals(d), 0), t: m => `Marque ${m} refeições hoje`},
+  dagua: {p: 'd', on: () => mod('water'), lv: () => [0.6, 0.8, 1].map(x => Math.min(wMeta(), Math.round(wMeta() * x / 250) * 250)), v: ds => ds.reduce((a, d) => a + (getDay(d).water || 0), 0), t: m => `Beba ${litros(m)} de água hoje`, q: litros},
+  dveg: {p: 'd', on: () => mod('diet'), lv: () => [2, 3, 4, 5], v: ds => dzVeg(ds).size, t: m => `Coma ${m} frutas, verduras ou legumes diferentes hoje`},
+  dprot: {p: 'd', on: dzProtOn, lv: () => [Math.round(dayGoal(todayISO()).p * 0.9)], v: ds => Math.round(ds.reduce((a, d) => a + dayTotal(getDay(d)).p, 0)), t: m => `Chegue a ${m} g de proteína hoje`, q: v => v + ' g'},
+  dmov: {p: 'd', on: () => mod('gym') || mod('cardio'), lv: () => [1], v: ds => ds.filter(dzMoved).length, t: () => 'Mexa o corpo hoje: treino ou aeróbico'},
+  sdias: {p: 's', on: () => mod('diet'), lv: () => [3, 4, 5, 6, 7], v: ds => ds.filter(d => dzMeals(d) >= Math.min(2, S.settings.meals.length)).length, t: m => `Registre a comida em ${m} dias da semana`},
+  sagua: {p: 's', on: () => mod('water'), lv: () => [2, 3, 4, 5, 6], v: ds => ds.filter(d => (getDay(d).water || 0) >= wMeta() * 0.9).length, t: m => `Chegue na meta de água em ${m} dias da semana`},
+  sveg: {p: 's', on: () => mod('diet'), lv: () => [5, 7, 9, 12, 15], v: ds => dzVeg(ds).size, t: m => `Coma ${m} frutas, verduras ou legumes diferentes na semana`},
+  sprot: {p: 's', on: dzProtOn, lv: () => [2, 3, 4, 5, 6], v: ds => ds.filter(d => { const g = dayGoal(d).p; return g > 0 && dayTotal(getDay(d)).p >= g * 0.9; }).length, t: m => `Chegue perto da meta de proteína em ${m} dias da semana`},
+  smov: {p: 's', on: () => mod('gym') || mod('cardio'), lv: () => [1, 2, 3, 4, 5], v: ds => ds.filter(dzMoved).length, t: m => m === 1 ? 'Mexa o corpo em 1 dia da semana' : `Mexa o corpo em ${m} dias da semana`},
+};
+const dzVal = c => Math.min(c.m, DZ_TIPOS[c.k].v(dzDays(c.i, c.f)));
+const dzPrim = () => { const z = dzSt(); return DZ_PRIM.filter(p => z.f['p:' + p.k] == null && !z.pul[p.k] && p.on()); };
+// o rodízio começa quando faltam 3 primeiros passos ou menos, ou depois de uma semana: um passo que a pessoa não quer não segura o resto
+const dzRoda = () => dzPrim().length <= 3 || daysBetween(dzSt().ini || todayISO(), todayISO()) >= 7;
+const dzNoMes = ym => { const z = dzSt(); return Math.max(Object.values(z.f).filter(d => d && d.startsWith(ym)).length, (z.mes[ym] || {}).n || 0); };
+const prevMonth = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 2, 1)).slice(0, 7); };
+// meta do mês (Gian 29/12): 10 no primeiro. Bateu, sobe um quinto no mês seguinte. Não bateu, alivia: a média do que a pessoa
+// cumpriu nos dois últimos meses, no máximo três quartos da meta que passou, nunca menos de 8. Só olha dois meses para trás
+const DZ_META = [8, 10, 40];
+function dzMeta(a, b) { // a = mês passado, b = o anterior, cada um {m: meta, n: cumpridos} ou nada
+  const [min, ini, max] = DZ_META; if (!a && !b) return ini;
+  if (a && a.n >= a.m) return Math.min(max, a.m + Math.max(2, Math.round(a.m / 5)));
+  const l = [a || {n: 0}, b].filter(Boolean), md = Math.round(l.reduce((s, x) => s + x.n, 0) / l.length);
+  return Math.max(min, Math.min(Math.round((a || b).m * .75), md));
+}
+function dzMesMeta(t) {
+  const m1 = prevMonth(t.slice(0, 7)), de = m => (dzSt().mes[m] || {}).m ? {m: dzSt().mes[m].m, n: dzNoMes(m)} : null;
+  return dzMeta(de(m1), de(prevMonth(m1)));
+}
+// sorteio que dá igual em qualquer aparelho da mesma conta, no mesmo dia
+function dzRnd(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
+function dzNovo(p, t, z) {
+  const usados = new Set(z.cur.filter(c => c.f >= t).map(c => c.k));
+  let l = Object.keys(DZ_TIPOS).filter(k => DZ_TIPOS[k].p === p && DZ_TIPOS[k].on() && !usados.has(k));
+  // o que caiu por último descansa, enquanto sobrar o que sortear
+  for (const k of z.ult) if (l.length > 1 && l.includes(k)) l = l.filter(x => x !== k);
+  if (!l.length) return null;
+  const k = l[Math.floor(dzRnd(`${(acct() || {}).uid || ''}|${t}|${p}|${z.cur.length}|${z.tr}`) * l.length)], lv = DZ_TIPOS[k].lv(), n = Math.min(lv.length - 1, z.lv[k] ?? (lv.length > 2 ? 1 : 0));
+  const c = {id: `${k}:${t}`, k, m: lv[n], i: t, f: p === 'd' ? t : addDays(t, 6)};
+  z.ult = [k, ...z.ult.filter(x => x !== k)].slice(0, 4);
+  return c;
+}
+// confere tudo com o que está registrado; devolve os títulos do que acabou de ser cumprido
+function dzTick() {
+  if (!S.settings.owner || S.settings.wiz != null || ageGate() || acctGate()) return [];
+  const t = todayISO(), z = dzSt(), feitos = []; let ch = false;
+  const cumpriu = (id, d, txt) => { z.f[id] = d; feitos.push(txt); ch = true; };
+  // quem já usava o app: o que já fez um dia fica feito, sem contar para o mês
+  if (!z.ini) { z.ini = t; ch = true; for (const p of DZ_PRIM) if (p.on() && p.ok()) z.f['p:' + p.k] = ''; }
+  const ym = t.slice(0, 7);
+  if (!z.mes[ym]) { z.mes[ym] = {m: dzMesMeta(t)}; ch = true; }
+  for (const p of dzPrim()) if (p.ok()) cumpriu('p:' + p.k, t, p.t);
+  // os de ontem ainda valem hoje: dá para marcar o jantar na manhã seguinte
+  for (const c of z.cur) if (!c.ok && DZ_TIPOS[c.k] && dzVal(c) >= c.m) {
+    c.ok = 1; z.lv[c.k] = Math.min(DZ_TIPOS[c.k].lv().length - 1, (z.lv[c.k] ?? Math.max(0, DZ_TIPOS[c.k].lv().indexOf(c.m))) + 1);
+    cumpriu(c.id, c.f < t ? c.f : t, DZ_TIPOS[c.k].t(c.m));
+  }
+  const fica = z.cur.filter(c => DZ_TIPOS[c.k] && c.f >= addDays(t, -1));
+  if (fica.length < z.cur.length) { for (const c of z.cur) if (!c.ok && !fica.includes(c)) z.lv[c.k] = Math.max(0, (z.lv[c.k] ?? 1) - 1); z.cur = fica; ch = true; }
+  if (dzRoda()) for (const [p, n] of [['d', 2], ['s', 1]]) {
+    while (z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k].p === p).length < n) { const c = dzNovo(p, t, z); if (!c) break; z.cur.push(c); ch = true; }
+  }
+  // meses antigos: guarda só a conta
+  const lim = prevMonth(prevMonth(ym)), velhos = Object.entries(z.f).filter(([id, d]) => d && d.slice(0, 7) < lim && !id.startsWith('p:'));
+  for (const m of new Set(velhos.map(x => x[1].slice(0, 7)))) { (z.mes[m] ||= {m: 10}).n = dzNoMes(m); ch = true; }
+  for (const [id] of velhos) delete z.f[id];
+  for (const x of amCache().c) if (x.p[amEu()] != null && !z.f['c:' + x.id] && cjSoma(x) >= x.m) cumpriu('c:' + x.id, x.fim < t ? x.fim : t, `${cjTxt(x)}, com ${amNome(x)}`);
+  if (ch) dzSave();
+  return feitos;
+}
+let dzTimer = 0, dzVisto = '';
+function dzSoon() {
+  const k = todayISO() + '|' + saveN + '|' + cur.area; if (k === dzVisto || S.demo) return;
+  clearTimeout(dzTimer); dzTimer = setTimeout(() => {
+    if (S.demo || wiped) return;
+    // um aviso com "Desfazer" na tela não pode ser coberto
+    if ($('#toast').classList.contains('show')) { dzVisto = ''; return dzSoon(); }
+    const f = dzTick(); dzVisto = todayISO() + '|' + saveN + '|' + cur.area;
+    if (f.length) { dzAviso(f); if (cur.area !== 'desafios') localStorage.setItem('shape-dz-novo', '1'); amSoon(); renderIdle(); }
+  }, 900);
+}
+const dzPonto = () => !S.demo && (!!localStorage.getItem('shape-dz-novo') || !!S.dz && escPend().length > 0);
+/* ---------- Estampa de frutas e flores (Gian 29/12) ----------
+   O banner da pessoa: fundo limpo que ganha uma fruta ou flor com folhas por meta do mês batida, espalhada, sem ordem à vista
+   (referência dele: a estampa de cacau da Dengo). As folhas ficam sempre atrás de todas as frutas e flores. Com EST_N os
+   lugares acabam e as novas vão coladas por cima das mais antigas (Gian 29/12, 11h40). A pessoa escolhe entre a fruta e a
+   flor do mês (escPend, dz-esc). Desafio do dia ou da semana não põe nada. Passar o dedo mexe tudo. Especiais: na 3ª meta
+   seguida (e na 6ª, na 9ª) aparece uma terceira opção (escPar). O desenho de cada fruta é o mesmo do app todo.
+   Frutas: CEAGESP, volumes de 2025 (pitanga não está na tabela). Flores: Prefeitura de SP, USP, Viva Decora.
+   Recusados: bowl de vidro; uma fruta por desafio, com 30 lugares; folhagem cheia desde o começo com 12 frutas em fileiras. */
+const EST_N = 36, EST_V = 72, EW = 366, EH = 252, EST_L = 'abcdefghijklmnoABCDEFGHIJKL';
+const DZ_FRUTAS = ['f-manga', 'f-acerola', 'f-goiaba', 'f-caqui', 'f-maca', 'f-mexerica', 'f-maracuja', 'f-morango', 'f-banana', 'f-caju', 'f-pitanga', 'f-abacaxi', 'f-carambola', 'f-pitaia', 'f-cacau',
+  'l-heliconia', 'l-alamanda', 'l-quaresmeira', 'l-paineira', 'l-flordemaio', 'l-mulungu', 'l-saojoao', 'l-ipe', 'l-primavera', 'l-paubrasil', 'l-manaca', 'l-flamboyant'];
+const DZ_NOMES = ['Manga', 'Acerola', 'Goiaba', 'Caqui', 'Maçã', 'Mexerica', 'Maracujá', 'Morango', 'Banana', 'Caju', 'Pitanga', 'Abacaxi', 'Carambola', 'Pitaia', 'Cacau',
+  'Helicônia', 'Alamanda', 'Quaresmeira', 'Paineira', 'Flor-de-maio', 'Mulungu', 'Flor-de-são-joão', 'Ipê-amarelo', 'Primavera', 'Pau-brasil', 'Manacá-da-serra', 'Flamboyant'];
+const estNome = c => DZ_NOMES[EST_L.indexOf(c)] || '', estArq = c => DZ_FRUTAS[EST_L.indexOf(c)] || 'f-manga';
+const dzSeq = () => Object.values(dzSt().es ||= {}).sort((a, b) => a.slice(1) - b.slice(1)).map(x => x[0]).join('');
+const dzBateu = m => { const M = dzSt().mes[m]; return !!(M && M.m && dzNoMes(m) >= M.m); };
+// meses com a meta batida que ainda esperam a escolha
+const escPend = () => Object.keys(dzSt().mes).sort().filter(m => dzBateu(m) && !(dzSt().es ||= {})[m]);
+const escSeg = ym => { let k = 0; for (let m = prevMonth(ym); dzBateu(m); m = prevMonth(m)) k++; return k; }; // metas seguidas antes deste mês
+function escPar(ym) { const j = +ym.slice(5) - 1, k = escSeg(ym) + 1; return [EST_L[j], EST_L[15 + j], ...(k % 3 ? [] : ['mno'[(k / 3 - 1) % 3]])]; }
+// o desafio do mês: os desenhos ganham cor de baixo para cima conforme a pessoa cumpre; cheio, viram botões
+function mesHtml(ym) {
+  const t = todayISO(), z = dzSt(), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym), ok = n >= m, c = (z.es ||= {})[ym], P = escPar(ym), d = daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0)));
+  const pe = ok ? 0 : 92 - 84 * n / m, cor = x => `<span class="mes-i">${ok ? '' : arteImg(estArq(x))}<span style="clip-path:inset(${pe.toFixed(1)}% 0 0 0)">${arteImg(estArq(x))}</span></span><span>${estNome(x)}</span>`;
+  return `<section class="card dz-mes"><h2>Desafio de ${MESES[+ym.slice(5) - 1]} <span class="sub">${ok ? 'cumprido' : d > 0 ? `faltam ${d + 1} dias` : 'último dia'}</span></h2>
+    ${c ? `<div class="small">Você cumpriu <b>${n}</b> desafios. ${estNome(c[0])} na sua estampa.</div>` : `<div class="mes-p" style="grid-template-columns:repeat(${P.length},1fr)">${P.map(x => ok ? `<button data-action="dz-esc" data-id="${ym}" data-c="${x}">${cor(x)}</button>` : `<div>${cor(x)}</div>`).join('')}</div>
+    <div class="mes-t">${ok ? 'Escolha uma para a sua estampa' : `<b>${n}</b> de ${m} desafios`}</div>`}
+    ${c || ok || P.length > 2 || !escSeg(ym) ? '' : `<div class="small muted mes-t">Na terceira meta seguida, aparece também uma fruta especial</div>`}</section>`;
+}
+const dzAviso = f => toast(escPend().length ? 'Meta do mês cumprida. Escolha a sua fruta ou flor' : f.length === 1 ? 'Desafio cumprido: ' + f[0] : f.length + ' desafios cumpridos');
+const EST_FO = ['folha-1', 'folha-2', 'folha-3', 'folha-1v', 'folha-2o', 'folha-1', 'folha-3', 'folha-2v'];
+const estImg = {}, estCar = {}; // desenhos abertos e carimbos prontos, já com a sombra
+function estCarimbo(n, k, cb) {
+  let i = estImg[n]; if (!i) { i = estImg[n] = new Image(); i.src = `arte/${n}.webp`; }
+  if (!i.complete) { i.addEventListener('load', cb, {once: true}); return null; } if (!i.naturalWidth) return null;
+  const c = estCar[n + k]; if (c) return c;
+  const x = document.createElement('canvas'), w = 124, h = w * i.naturalHeight / i.naturalWidth; x.width = (w + 12) * k; x.height = (h + 12) * k;
+  const g = x.getContext('2d'); g.scale(k, k); g.shadowColor = 'rgba(35,20,10,.3)'; g.shadowBlur = 3 * k; g.shadowOffsetY = 2 * k; g.drawImage(i, 6, 6, w, h); return estCar[n + k] = x;
+}
+// desenha uma estampa: chave = de quem (dá o lugar de cada fruta), q = as últimas letras (até EST_V), t = quantas já entraram;
+// novas = quantas nascem agora; mexe = responde ao dedo
+function estNova(chave, q, t, novas, mexe) {
+  q = q.slice(-EST_V); const N = q.length, cv = document.createElement('canvas'), g = cv.getContext('2d'), k = mexe ? Math.min(3, window.devicePixelRatio || 2) : 1;
+  cv.width = EW * k; cv.height = EH * k; cv.className = 'estp'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Estampa com ${t} ${t === 1 ? 'fruta ou flor' : 'frutas e flores'}`);
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches, rn = (i, s) => dzRnd(chave + '|' + i + '|' + s), F = [];
+  // EST_N lugares desencontrados; cada nova vai para o mais longe das que já estão, evitando a borda no começo
+  const L = [], O = [];
+  for (let i = 0; i < EST_N; i++) { const l = Math.floor(i / 6); L.push({x: 14 + i % 6 * 62 + (l % 2 ? 30 : 0) + (rn(i, 'x') - 0.5) * 30, y: 10 + l * 47 + (rn(i, 'y') - 0.5) * 24, i}); }
+  while (L.length) {
+    const nota = p => Math.min(O.length ? Math.min(...O.map(o => Math.hypot(o.x - p.x, o.y - p.y))) : 999, 45 + 1.6 * Math.min(p.x, EW - p.x, p.y, EH - p.y)) * (0.85 + 0.3 * rn(p.i, 'o'));
+    let b = 0; for (let j = 1; j < L.length; j++) if (nota(L[j]) > nota(L[b])) b = j;
+    O.push(L.splice(b, 1)[0]);
+  }
+  for (let j = t - N; j < t; j++) { const p = O[j % EST_N], v = j >= EST_N ? 24 : 0; F.push({x: p.x + (rn(j, 'u') - 0.5) * v, y: p.y + (rn(j, 'v') - 0.5) * v, a: rn(j, 'a') * 6.283, r: (rn(j, 'r') - 0.5) * 2.2, t: 88 + rn(j, 't') * 12, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}); }
+  const nov = calmo ? 0 : Math.min(novas, N); F.slice(N - nov).forEach((f, j) => { f.e = 0; f.d = 12 + j * Math.min(14, 150 / nov); });
+  let raf = 0;
+  const poe = (n, x, y, w, r, e) => { const c = estCarimbo(n, k, pinta); if (!c || e <= 0) return; const s = w * e / 124 / k; g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); g.drawImage(c, -c.width / 2, -c.height / 2); g.restore(); };
+  const el = t => t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2); // passa um pouco do tamanho e volta
+  function pinta() {
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, EW, EH);
+    for (const f of F) for (let j = 0; j < 4; j++) { const a = f.a + j * 1.571, L = j % 2 ? 104 : 118; poe(EST_FO[(f.i + j * 3) % 8], f.x + Math.cos(a) * 34 + f.dx * 0.6, f.y + Math.sin(a) * 34 + f.dy * 0.6, L, a + f.w * 0.7, el(f.e * 1.5)); }
+    F.forEach((f, j) => { const c = q[j]; poe(estArq(c), f.x + f.dx, f.y + f.dy, f.t + ('mno'.includes(c) ? 10 : 0), f.r + f.w, el(f.e * 1.5 - 0.5)); });
+  }
+  const anda = () => {
+    raf = 0; if (!cv.isConnected) return; let m = 0;
+    for (const f of F) {
+      if (f.d > 0) { f.d--; m = 1; continue; } if (f.e < 1) { f.e = Math.min(1, f.e + 0.035); m = 1; }
+      f.vx = (f.vx - f.dx * 0.05) * 0.92; f.vy = (f.vy - f.dy * 0.05) * 0.92; f.vw = (f.vw - f.w * 0.05) * 0.93; f.dx += f.vx; f.dy += f.vy; f.w += f.vw;
+      m = Math.max(m, Math.abs(f.vx) + Math.abs(f.vy) + Math.abs(f.dx) + Math.abs(f.dy) + 20 * Math.abs(f.w));
+    }
+    if (m < 0.15) for (const f of F) f.dx = f.dy = f.vx = f.vy = f.w = f.vw = 0;
+    pinta(); if (m >= 0.15) raf = requestAnimationFrame(anda);
+  };
+  const acorda = () => { if (!raf) raf = requestAnimationFrame(anda); };
+  if (mexe) {
+    let u = null; const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * EW / r.width, (e.clientY - r.top) * EH / r.height]; };
+    const sopra = (x, y, f0) => { for (const f of F) { const dx = f.x + f.dx - x, dy = f.y + f.dy - y, d = Math.hypot(dx, dy) || 1, p = Math.max(0, 1 - d / 92) * f0; f.vx += dx / d * p; f.vy += dy / d * p; f.vw += (dx > 0 ? 1 : -1) * p * 0.018; } acorda(); };
+    cv.addEventListener('pointerdown', e => { u = pt(e); if (!calmo) sopra(...u, 5); });
+    cv.addEventListener('pointermove', e => { if (!u || calmo) return; const v = pt(e), d = Math.hypot(v[0] - u[0], v[1] - u[1]); u = v; sopra(...v, Math.min(2.4, d * 0.22)); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) cv.addEventListener(ev, () => { u = null; });
+  }
+  pinta(); return {cv, acorda, F};
+}
+let estMinha = null;
+// põe a minha estampa no alto da aba. O mesmo canvas volta a cada redesenho, senão as frutas nasceriam de novo
+function estPoe() {
+  const el = $('#cena .est-b'); if (!el) return;
+  const u = S.demo ? 'demo' : amEu(), q = dzSeq(), n = q.length, ant = S.demo ? n : Math.min(n, +(localStorage.getItem('shape-frutas') ?? 0));
+  if (!estMinha || estMinha.chave !== u + q) { estMinha = estNova(u, q, n, n - ant, true); estMinha.chave = u + q; }
+  if (!S.demo) localStorage.setItem('shape-frutas', n);
+  $('#cena .est-t').innerHTML = estTxt(n); // o tique de agora pode ter somado uma fruta
+  el.append(estMinha.cv); estMinha.acorda();
+}
+const estTxt = n => !n ? 'Cada meta do mês põe uma fruta ou flor aqui' : n <= EST_N ? `<b>${n}</b> de ${EST_N}` : `<b>${n}</b> frutas e flores`;
+const estHtml = () => `<div class="est-c"><div class="capa est-b"></div><div class="est-t">${estTxt(dzSeq().length)}</div></div>`;
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const dzBar = (v, m) => `<div class="db-t dz-b"><span style="width:${Math.min(100, v / m * 100).toFixed(1)}%"></span></div>`;
+const dzRow = (t, v, m, o = {}) => `<div class="dz-r ${v >= m ? 'ok' : ''}"><span class="td-c">${v >= m ? '✓' : ''}</span><div class="dz-m"><b>${t}</b>${m > 1 ? dzBar(v, m) : ''}${o.sub ? `<div class="small muted">${o.sub}</div>` : ''}</div>${m > 1 ? `<span class="dz-n"><b>${(o.q || String)(v)}</b> / ${(o.q || String)(m)}</span>` : ''}${o.bt || ''}</div>`;
+function renderDesafios() {
+  if (cur.tab === 'amigos') return renderAmigos();
+  { const f = dzTick(); if (f.length && !S.demo) setTimeout(() => dzAviso(f), 300); }
+  localStorage.removeItem('shape-dz-novo');
+  const z = dzSt(), t = todayISO(), ym = t.slice(0, 7);
+  const prim = dzPrim(), nF = DZ_PRIM.filter(p => z.f['p:' + p.k] != null).length;
+  const at = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k], d = daysBetween(t, c.f);
+    return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q, sub: T.p === 's' && !c.ok ? (d ? `faltam ${d + 1} dias` : 'último dia') : '', bt: c.ok ? '' : `<button class="linkish small dz-x" data-action="dz-outro" data-id="${c.id}" aria-label="Trocar este desafio">⇆</button>`}); };
+  const dia = at.filter(c => DZ_TIPOS[c.k].p === 'd'), sem = at.filter(c => DZ_TIPOS[c.k].p === 's'), cj = amCache().c.filter(x => x.fim >= t && x.p[amEu()] != null);
+  estPoe();
+  view.innerHTML = `${[...escPend().filter(m => m !== ym), ym].map(mesHtml).join('')}
+  ${prim.length ? `<section class="card"><h2>Primeiros passos <span class="sub">${nF} de ${nF + prim.length}</span></h2>
+    ${prim.slice(0, 3).map(p => `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}
+    ${at.length ? '' : '<div class="small muted" style="margin-top:8px">Logo depois, o app sorteia desafios novos todo dia.</div>'}</section>` : ''}
+  ${dia.length ? `<section class="card"><h2>Hoje</h2>${dia.map(row).join('')}</section>` : ''}
+  ${sem.length ? `<section class="card"><h2>Esta semana</h2>${sem.map(row).join('')}</section>` : ''}
+  <section class="card"><h2>Em dupla</h2>${cj.map(cjRow).join('') || `<div class="small" style="margin-bottom:10px">${amCache().l.length ? 'Escolha um amigo e somem os dias dos dois.' : 'Chame um amigo e somem os dias dos dois.'}</div>`}
+    ${cj.length ? '' : `<button class="btn soft wide" style="margin:0" data-action="go" data-area="desafios" data-sub="amigos">${amCache().l.length ? 'Escolher amigo' : 'Chamar um amigo'}</button>`}</section>`;
+}
+
+/* ---------- amigos (Gian 29/12) ----------
+   O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês, a estampa de frutas e a contagem do desafio em dupla.
+   Comida, peso, calorias, e-mail e o resto do diário continuam em users/{uid}, que só a própria pessoa lê.
+   Firestore (regras em firestore.rules): convites/{código} {uid, nome}; perfis/{uid} {nome, ym, n, t: total de frutas, b: as da estampa de agora};
+   amizades/{a_b} {uids, cod}: só cria quem tem o código do outro; conjuntos/{a_b_início}: o desafio em dupla,
+   cada um escreve só a própria contagem. O navegador não lê os contatos do iPhone: o convite vai pelo compartilhar. */
+var amBusy = null, amTimer = null;
+function amEu() { return (acct() || {}).uid || ''; }
+// cópia no aparelho, da conta que está aberta: {uid, l: amigos, c: desafios em dupla, last}
+function amCache() { let c = null; if (!S.demo) try { c = JSON.parse(localStorage.getItem('shape-amigos')); } catch {} return c && c.uid === amEu() ? c : {uid: amEu(), l: [], c: [], last: 0}; }
+const amSet = c => localStorage.setItem('shape-amigos', JSON.stringify(c));
+const amOn = () => !!(dzSt().am || {}).cod;
+const amPar = u => [amEu(), u].sort();
+const amOutro = x => x.uids.find(u => u !== amEu());
+const amNome = x => (amCache().l.find(a => a.uid === amOutro(x)) || {}).nome || 'seu amigo';
+const amCod = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const codTxt = c => c.slice(0, 4) + '-' + c.slice(4);
+// aceita o código, o link ou a mensagem inteira
+const codOf = s => { const x = String(s || '').toUpperCase(), m = x.match(/AMIGO=([A-HJ-NP-Z2-9]{8})/) || x.match(/\b([A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4})\b/) || x.trim().match(/^([A-HJ-NP-Z2-9]{8})$/); return m ? m[1].replace('-', '') : ''; };
+const AM_LINK = c => (NAT ? 'https://gianmariaparadisi.github.io/shape/' : SHAPE_HTTPS) + '?amigo=' + c;
+const nomeOk = s => String(s || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+const fsF = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? {integerValue: String(v)} : Array.isArray(v) ? {arrayValue: {values: v.map(x => ({stringValue: x}))}} : v && typeof v === 'object' ? {mapValue: {fields: fsF(v)}} : {stringValue: String(v)}]));
+const fsO = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, v.arrayValue ? (v.arrayValue.values || []).map(x => x.stringValue) : v.mapValue ? fsO(v.mapValue.fields) : fsVal(v)]));
+const fsUp = (path, o, extra = {}) => ({update: {name: `${FS_DOCS}/${path}`, fields: fsF(o)}, updateTransforms: [{fieldPath: 'at', setToServerValue: 'REQUEST_TIME'}], ...extra});
+const fsDel = path => ({delete: `${FS_DOCS}/${path}`});
+const fsCommit = writes => fsReq(':commit', {method: 'POST', body: {writes}});
+async function fsMeus(col) {
+  const r = await fsReq(':runQuery', {method: 'POST', body: {structuredQuery: {from: [{collectionId: col}], where: {fieldFilter: {field: {fieldPath: 'uids'}, op: 'ARRAY_CONTAINS', value: {stringValue: amEu()}}}, limit: 300}}});
+  return r.filter(x => x.document).map(x => ({id: x.document.name.split('/').pop(), ...fsO(x.document.fields)}));
+}
+const CJ_TIPOS = {
+  dias: {n: 'Registrar a comida', m: 10, t: m => `Registrem a comida: ${m} dias, somando os dois`, on: () => mod('diet'), v: ds => DZ_TIPOS.sdias.v(ds)},
+  agua: {n: 'Água na meta', m: 8, t: m => `Água na meta: ${m} dias, somando os dois`, on: () => mod('water'), v: ds => DZ_TIPOS.sagua.v(ds)},
+  veg: {n: 'Frutas e verduras', m: 14, t: m => `${m} frutas, verduras e legumes diferentes, somando os dois`, on: () => mod('diet'), v: ds => DZ_TIPOS.sveg.v(ds)},
+  mov: {n: 'Mexer o corpo', m: 6, t: m => `Mexam o corpo: ${m} dias, somando os dois`, on: () => mod('gym') || mod('cardio'), v: ds => DZ_TIPOS.smov.v(ds)},
+};
+const cjTxt = x => CJ_TIPOS[x.k] ? CJ_TIPOS[x.k].t(x.m) : 'Desafio em dupla';
+const cjMeu = x => CJ_TIPOS[x.k] ? Math.min(99, CJ_TIPOS[x.k].v(dzDays(x.ini, x.fim))) : 0;
+// o meu número sai do registro; o do outro, do que ele mandou por último
+const cjSoma = x => cjMeu(x) + (x.p[amOutro(x)] || 0);
+function cjRow(x) {
+  const t = todayISO(), d = daysBetween(t, x.fim), nm = esc(amNome(x)), o = x.p[amOutro(x)];
+  return dzRow(esc(cjTxt(x)), Math.min(x.m, cjSoma(x)), x.m, {sub: `Você ${cjMeu(x)} · ${o == null ? nm + ' ainda não aceitou' : nm + ' ' + o}${d >= 0 ? ` · ${d ? `faltam ${d + 1} dias` : 'último dia'}` : ''}`});
+}
+// manda o meu número e busca o dos amigos
+function amSync() {
+  if (S.demo || !amOn() || acctGate()) return Promise.resolve();
+  if (amBusy) return amBusy;
+  amBusy = (async () => {
+    const me = amEu(), z = dzSt(), ym = todayISO().slice(0, 7), old = amCache(), am = z.am;
+    const mine = JSON.stringify([am.nome, am.cod, ym, dzNoMes(ym), dzSeq()]);
+    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ym, n: dzNoMes(ym), t: dzSeq().length, b: dzSeq().slice(-EST_V)}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
+    const [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
+    const uids = az.map(a => a.uids.find(u => u !== me));
+    const pf = uids.length ? await fsReq(':batchGet', {method: 'POST', body: {documents: uids.map(u => `${FS_DOCS}/perfis/${u}`)}}) : [];
+    const P = Object.fromEntries(pf.filter(x => x.found).map(x => [x.found.name.split('/').pop(), fsO(x.found.fields)]));
+    const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0, t: +(P[u] || {}).t || 0, b: String((P[u] || {}).b || '').slice(0, 30)}));
+    const vivos = [], lixo = [];
+    for (const x of cj) (uids.includes(amOutro(x)) && x.fim >= addDays(todayISO(), -10) ? vivos : lixo).push(x);
+    for (const x of vivos) { const v = cjMeu(x); if (x.p[me] != null && x.p[me] !== v && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
+    if (lixo.length) await fsCommit(lixo.map(x => fsDel('conjuntos/' + x.id))).catch(() => {});
+    if (amEu() !== me) return; // saiu da conta no meio
+    const novos = old.last ? l.filter(a => !old.l.some(b => b.uid === a.uid)) : [];
+    amSet({uid: me, l, c: vivos, last: Date.now(), mine});
+    if (novos.length) { toast(novos.length === 1 ? `${novos[0].nome} entrou nos seus amigos` : `${novos.length} amigos novos`); if (cur.area !== 'desafios') localStorage.setItem('shape-dz-novo', '1'); }
+    dzVisto = ''; const k = JSON.stringify([l, vivos]); if (k !== JSON.stringify([old.l, old.c])) renderIdle(); else dzSoon();
+  })().finally(() => { amBusy = null; });
+  return amBusy;
+}
+const amProg = (x, v) => fsCommit([{update: {name: `${FS_DOCS}/conjuntos/${x.id}`, fields: fsF({p: {[amEu()]: v}})}, updateMask: {fieldPaths: ['p.`' + amEu() + '`']}, currentDocument: {exists: true}}]);
+function amSoon(ms = 5000) { if (!amOn() || S.demo) return; clearTimeout(amTimer); amTimer = setTimeout(() => amSync().catch(() => {}), ms); }
+const amErr = e => e && e.status === 403 ? 'não deu para confirmar o convite' : errTxt(e);
+async function amStart(nome) {
+  const z = dzSt(), cod = amCod();
+  await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7)), t: dzSeq().length, b: dzSeq().slice(-EST_V)})]);
+  z.am = {nome, cod, u: now()}; dzSave(); await amSync();
+}
+async function amBusca(cod) {
+  try { return fsO((await fsReq('/convites/' + cod)).fields); }
+  catch (e) { throw e.status === 404 ? new Error('esse convite não vale mais. Peça outro') : e; }
+}
+async function amAdd(cod, uid) {
+  const uids = amPar(uid);
+  try { await fsCommit([fsUp('amizades/' + uids.join('_'), {uids, cod}, {currentDocument: {exists: false}})]); }
+  catch (e) { if (!(e.fs === 'ALREADY_EXISTS' || e.fs === 'FAILED_PRECONDITION' || e.status === 409)) throw e; }
+  await amSync();
+}
+// tirar da lista: some dos dois lados, e o convite antigo deixa de valer
+async function amTira(uid) {
+  const am = dzSt().am, cod = amCod(), cj = amCache().c.filter(x => x.uids.includes(uid));
+  await fsCommit([fsDel('amizades/' + amPar(uid).join('_')), ...cj.map(x => fsDel('conjuntos/' + x.id)), fsDel('convites/' + am.cod), fsUp('convites/' + cod, {uid: amEu(), nome: am.nome}, {currentDocument: {exists: false}})]);
+  am.cod = cod; am.u = now(); dzSave(); await amSync();
+}
+// sai de tudo: some da lista de todo mundo. Também roda ao apagar a conta
+async function amSai() {
+  const me = amEu(), am = dzSt().am || {}, [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
+  const w = [...az.map(x => fsDel('amizades/' + x.id)), ...cj.map(x => fsDel('conjuntos/' + x.id)), fsDel('perfis/' + me), ...(am.cod ? [fsDel('convites/' + am.cod)] : [])];
+  for (let i = 0; i < w.length; i += 400) await fsCommit(w.slice(i, i + 400));
+  dzSt().am = {u: now()}; localStorage.removeItem('shape-amigos'); dzSave();
+}
+const AM_VE = 'Seus amigos veem só o seu nome, a sua estampa, quantos desafios você cumpriu no mês e a conta do desafio em dupla. Comida, peso e o resto continuam só seus.';
+function renderAmigos() {
+  if (S.demo) { view.innerHTML = '<section class="card"><h2>Amigos</h2><div class="small">No dia de mentira não dá para chamar ninguém.</div></section>'; return; }
+  localStorage.removeItem('shape-dz-novo');
+  const C = amCache(), z = dzSt(), t = todayISO();
+  if (!amOn()) {
+    view.innerHTML = `<section class="card"><h2>Desafios com amigos</h2><div style="margin-bottom:10px">Chame quem você quiser para fazer desafios em dupla e acompanhar o mês juntos.</div>
+      <div class="small muted" style="margin-bottom:14px">${AM_VE}</div>
+      <div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" autocomplete="nickname" value="${esc(nomeOk((acct() || {}).name).split(' ')[0])}"></div>
+      <button class="btn primary wide" style="margin:12px 0 0" data-action="am-start">Começar</button></section>`;
+    return;
+  }
+  if (Date.now() - C.last > 60e3) amSoon(50);
+  const ym = t.slice(0, 7), eu = {uid: amEu(), nome: z.am.nome, n: dzNoMes(ym), eu: 1}, l = [...C.l, eu].sort((a, b) => b.n - a.n), cj = C.c.filter(x => x.fim >= t);
+  const conv = cj.filter(x => x.p[amEu()] == null), meus = cj.filter(x => x.p[amEu()] != null);
+  view.innerHTML = `${conv.map(x => `<section class="card"><h2>${esc(amNome(x))} chamou você</h2><div style="margin-bottom:12px">${esc(cjTxt(x))}, até ${shortDate(x.fim)}.</div>
+      <div class="grid2"><button class="btn primary" data-action="cj-sim" data-id="${esc(x.id)}">Aceitar</button><button class="btn" data-action="cj-nao" data-id="${esc(x.id)}">Agora não</button></div></section>`).join('')}
+  ${meus.length ? `<section class="card"><h2>Em dupla</h2>${meus.map(cjRow).join('')}</section>` : ''}
+  <section class="card"><h2>Chamar amigos</h2><div class="small" style="margin-bottom:10px">O convite abre as suas conversas: escolha a pessoa e mande.</div>
+    <button class="btn primary wide" style="margin:0 0 8px" data-action="am-envia">Mandar convite</button>
+    <button class="btn soft wide" style="margin:0" data-action="am-cod">Tenho um convite</button></section>
+  <section class="card"><h2>${C.l.length ? `Desafios em ${MESES[+ym.slice(5) - 1]}` : 'Seus amigos'}</h2>
+    ${C.l.length ? l.map(a => `<div class="am-r"><span class="am-i">${esc([...a.nome][0].toUpperCase())}</span><b class="dz-m">${esc(a.nome)}${a.eu ? ' <span class="muted">(você)</span>' : ''}</b><span class="dz-n"><b>${a.n}</b></span>${a.eu ? '' : `<button class="linkish small dz-x" data-action="am-abre" data-u="${esc(a.uid)}">${cj.some(x => x.uids.includes(a.uid)) ? 'Ver' : 'Desafiar'}</button>`}</div>`).join('') : '<div class="small muted">Ninguém ainda. Quem aceitar o seu convite aparece aqui.</div>'}</section>
+  <div class="small muted" style="margin:0 6px 8px">${AM_VE}</div>
+  <button class="linkish small" style="margin:0 6px 24px" data-action="am-perfil">Mudar meu nome ou sair</button>`;
+}
+async function amEnvia() {
+  const c = dzSt().am.cod, text = `Bora fazer os desafios do Shape Up comigo? Abra ${AM_LINK(c)} ou, no app, vá em Desafios › Amigos › Tenho um convite e cole o código ${codTxt(c)}`;
+  if (navigator.share) return navigator.share({text}).catch(() => {});
+  try { await navigator.clipboard.writeText(text); toast('Convite copiado. Cole na conversa'); } catch { openSheet(`<h2>Seu convite</h2><textarea class="input" rows="5" readonly>${esc(text)}</textarea>`); }
+}
+function amCodSheet(v = '') {
+  openSheet(`<h2>Tenho um convite</h2><div class="field"><label for="am-c">Cole o código ou a mensagem</label><input class="input" id="am-c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" value="${esc(v)}"></div>
+    <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-ve">Continuar</button></div>`);
+}
+// convite que veio pelo link: espera a pessoa ter conta e cadastro prontos
+const CONV_KEY = 'shape-convite';
+{ const m = /[?&]amigo=([^&#]+)/i.exec(location.search), c = m && codOf('AMIGO=' + m[1]); if (c) localStorage.setItem(CONV_KEY, c); if (m) history.replaceState(null, '', location.pathname + location.hash); }
+let convFora = false;
+// o app da tela de início do iPhone não divide nada com o Safari, onde o link abre: mostra o código para levar para lá
+const convGate = () => !S.demo && !convFora && !isStandalone() && deviceInfo().ios && !!localStorage.getItem(CONV_KEY) && acctGate() === 'login';
+function renderConvite() {
+  document.body.classList.add('welcome');
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">Shape Up</div><h1>Você recebeu um convite</h1></div>
+  <section class="card"><div class="hero dz-cod">${codTxt(localStorage.getItem(CONV_KEY))}</div>
+    <div style="margin:10px 0 14px">Já tem o Shape Up na tela de início? Copie o código, abra o app e vá em <b>Desafios › Amigos › Tenho um convite</b>.</div>
+    <button class="btn primary wide" data-action="conv-copia">Copiar o código</button>
+    <button class="btn soft wide" data-action="conv-segue" style="margin:0">Ainda não tenho o app</button></section>`;
+}
+function convSoon() {
+  const c = localStorage.getItem(CONV_KEY);
+  if (!c || S.demo || !S.settings.owner || S.settings.wiz != null || ageGate() || acctGate() || !$('#sheet').hidden || document.body.classList.contains('welcome')) return;
+  localStorage.removeItem(CONV_KEY); cur.area = 'desafios'; cur.tab = 'amigos'; render(); amVe(c);
+}
+async function amVe(txt) {
+  const cod = codOf(txt); if (!cod) return toast('Esse código não parece certo. Ele tem 8 letras e números');
+  if (cod === (dzSt().am || {}).cod) return toast('Esse é o seu próprio convite');
+  try {
+    const c = await amBusca(cod); if (c.uid === amEu()) return toast('Esse é o seu próprio convite');
+    if (amCache().l.some(a => a.uid === c.uid)) { closeSheet(); return toast('Vocês já são amigos aqui'); }
+    openSheet(`<h2>Adicionar ${esc(nomeOk(c.nome) || 'amigo')}?</h2><div class="small" style="margin-bottom:12px">${AM_VE}</div>
+      ${amOn() ? '' : `<div class="field" style="margin-bottom:12px"><label for="am-nome2">Como seus amigos vão ver você</label><input class="input" id="am-nome2" maxlength="30" value="${esc(nomeOk((acct() || {}).name).split(' ')[0])}"></div>`}
+      <div class="row"><button class="btn" data-action="close-sheet">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="am-add" data-c="${cod}" data-u="${esc(c.uid)}">Adicionar</button></div>`);
+  } catch (e) { toast('Não deu: ' + amErr(e)); }
+}
+function amAmigoSheet(uid) {
+  const a = amCache().l.find(x => x.uid === uid); if (!a) return;
+  const x = amCache().c.find(c => c.uids.includes(uid) && c.fim >= todayISO());
+  openSheet(`<h2>${esc(a.nome)}</h2><div class="est-a"><div class="small">${a.t ? `${estTxt(a.t)}` : 'Ainda vazia'}</div></div>${x ? `${cjRow(x)}${x.p[amEu()] == null ? `<button class="btn primary wide" style="margin:10px 0 0" data-action="cj-sim" data-id="${esc(x.id)}">Aceitar</button>` : ''}` : `<div style="margin-bottom:10px">Escolha o desafio. Vocês têm 7 dias, e o app soma os dois.</div>
+    ${Object.entries(CJ_TIPOS).filter(([, T]) => T.on()).map(([k, T]) => `<button class="btn soft wide" style="margin:0 0 8px" data-action="cj-novo" data-u="${esc(uid)}" data-k="${k}">${T.n}: ${T.m}${k === 'veg' ? ' diferentes' : ' dias'}</button>`).join('')}`}
+    <button class="linkish small" style="margin-top:12px" data-action="am-tira" data-u="${esc(uid)}">Tirar da minha lista</button>`);
+  $('#sheet-body .est-a')?.prepend(estNova(uid, a.b || '', a.t || 0, 0, true).cv);
+}
+async function cjNovo(uid, k) {
+  const uids = amPar(uid), ini = todayISO(), T = CJ_TIPOS[k];
+  try { await fsCommit([fsUp(`conjuntos/${uids.join('_')}_${ini}`, {uids, k, m: T.m, ini, fim: addDays(ini, 6), p: {[amEu()]: Math.min(99, T.v(dzDays(ini, ini)))}}, {currentDocument: {exists: false}})]); }
+  catch (e) { if (['ALREADY_EXISTS', 'FAILED_PRECONDITION'].includes(e.fs) || e.status === 409) throw new Error('vocês já começaram um desafio hoje'); throw e; }
+  await amSync();
+}
+function dzAct(a, el) {
+  const id = el.dataset.id, u = el.dataset.u;
+  // botão que fala com a nuvem: trava enquanto espera, e avisa se não deu
+  const vai = async (fn, ok) => { el.disabled = true; try { await fn(); closeSheet(); render(); if (ok) toast(ok); } catch (e) { el.disabled = false; toast('Não deu: ' + amErr(e)); } };
+  switch (a) {
+    case 'dz-go': { const p = DZ_PRIM.find(x => x.k === el.dataset.k); cur.area = p.go[0]; if (p.go[1]) cur.tab = p.go[1]; if (cur.area !== 'hoje') cur.date = todayISO(); localStorage.setItem('diario-area', cur.area); scrollTo(0, 0); render(); break; }
+    case 'dz-pula': { const z = dzSt(), k = el.dataset.k; z.pul[k] = 1; dzTick(); dzSave(); render(); toast('Pulado', () => { delete z.pul[k]; dzSave(); render(); }); break; }
+    case 'dz-outro': {
+      const z = dzSt(), t = todayISO(), i = z.cur.findIndex(c => c.id === id); if (i < 0) break;
+      const p = DZ_TIPOS[z.cur[i].k].p; z.tr++; const n = dzNovo(p, t, z);
+      if (!n) { toast('Não há outro para trocar agora'); break; }
+      z.cur[i] = n; dzSave(); render(); break;
+    }
+    case 'dz-esc': {
+      const z = dzSt(), c = el.dataset.c; if ((z.es ||= {})[id]) break;
+      z.es[id] = c + now(); dzSave(); render(); amSoon();
+      toast(estNome(c) + ' na sua estampa', () => { delete dzSt().es[id]; dzSave(); render(); amSoon(); }); break;
+    }
+    case 'am-start': { const n = nomeOk($('#am-nome').value); if (!n) { toast('Escreva um nome'); break; } vai(() => amStart(n)); break; }
+    case 'am-envia': amEnvia(); break;
+    case 'am-cod': amCodSheet(); break;
+    case 'am-ve': amVe($('#am-c').value); break;
+    case 'am-add': { const n = amOn() ? '' : nomeOk($('#am-nome2').value); if (!amOn() && !n) { toast('Escreva um nome'); break; } vai(async () => { if (n) await amStart(n); await amAdd(el.dataset.c, u); }, 'Pronto: agora vocês veem os desafios um do outro'); break; }
+    case 'am-abre': amAmigoSheet(u); break;
+    case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
+    case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
+    case 'am-perfil': openSheet(`<h2>Seu nome nos desafios</h2><div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" value="${esc(dzSt().am.nome)}"></div>
+      <button class="btn primary wide" style="margin:12px 0 8px" data-action="am-salva">Salvar</button><button class="btn wide" style="margin:0" data-action="am-sai">Sair dos desafios com amigos</button>
+      <div class="small muted" style="margin-top:8px">Sair tira você da lista de todos e acaba com os desafios em dupla. Os seus continuam.</div>`); break;
+    case 'am-salva': { const n = nomeOk($('#am-nome').value); if (!n) { toast('Escreva um nome'); break; } vai(async () => { Object.assign(dzSt().am, {nome: n, u: now()}); dzSave(); await amSync(); }, 'Salvo'); break; }
+    case 'am-sai': vai(amSai, 'Você saiu'); break;
+    case 'cj-novo': vai(() => cjNovo(u, el.dataset.k), 'Convite mandado: aparece no app do seu amigo'); break;
+    case 'cj-sim': { const x = amCache().c.find(c => c.id === id); if (x) vai(async () => { await amProg(x, cjMeu(x)); await amSync(); }, 'Desafio aceito'); break; }
+    case 'cj-nao': vai(async () => { await fsCommit([fsDel('conjuntos/' + id)]); await amSync(); }); break;
+    case 'conv-copia': navigator.clipboard?.writeText(codTxt(localStorage.getItem(CONV_KEY))).then(() => toast('Código copiado'), () => toast('Segure o código para copiar')); break;
+    case 'conv-segue': convFora = true; render(); break;
+  }
+}
+
 /* ---------- aba Ajustes ---------- */
 // configurações de cada assunto, no fim da própria aba (fechadas até tocar)
 const cfgOpen = new Set();
@@ -7097,6 +7548,11 @@ function mergeData(inc, preferIncoming) {
   // despensa: o mais novo de cada alimento; lista de compras: a mais nova inteira
   for (const [k, v] of Object.entries((inc.pantry || {}).items || {})) { const P = pantry(); if (!P.items[k] || (v.u || 0) > (P.items[k].u || 0)) { P.items[k] = v; P.u = Math.max(P.u || 0, inc.pantry.u || 0); } }
   if (inc.shop && (inc.shop.u || 0) > ((S.shop || {}).u || 0)) S.shop = inc.shop;
+  // desafios: o que foi cumprido em qualquer aparelho fica; o resto vale o do aparelho mais novo
+  if (inc.dz) {
+    const a = S.dz, b = inc.dz, [N, V] = a && (a.u || 0) >= (b.u || 0) ? [a, b] : [b, a || {}], ok = new Set((V.cur || []).filter(c => c.ok).map(c => c.id));
+    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null};
+  }
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
   return n;
@@ -7478,6 +7934,7 @@ async function acctDelete() {
     }
     busy(true);
     clearTimeout(acctTimer); acctTimer = null; if (acctBusy) await acctBusy.catch(() => {});
+    if (amOn()) await amSai();
     await acctClear(a);
     const idToken = await fbToken();
     if (a.how === 'apple' && code) await fbPost(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${FB.key}`, {providerId: 'apple.com', tokenType: 'CODE', token: code, idToken}).catch(() => {});
@@ -7512,7 +7969,7 @@ async function wipeGo(force) {
 async function wipeLocal(keep) {
   clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
   wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
-  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last']) localStorage.removeItem(k);
+  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last', 'shape-amigos', 'shape-dz-novo', 'shape-frutas']) localStorage.removeItem(k);
   if (keep) setAcct(keep);
   if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
@@ -7861,13 +8318,14 @@ document.addEventListener('click', ev => {
   if (a.startsWith('dp-')) return despAct(a, el);
   if (a.startsWith('md-')) return mealAct(a, el);
   if (a.startsWith('ft-')) return fotoAct(a, el);
+  if (/^(dz|am|cj|conv)-/.test(a)) return dzAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
     case 'today': setDate(todayISO()); break;
     case 'open-cal': cur.calMonth = cur.date.slice(0, 7); openCalendar(); break;
     case 'cal-nav': { const [y, m] = cur.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +el.dataset.n, 1); cur.calMonth = iso(d).slice(0, 7); drawCalendar(); break; }
-    case 'cal-pick': closeSheet(); if (cur.area === 'hoje' || cur.area === 'ajustes') cur.area = 'alim'; cur.tab = 'dia'; setDate(el.dataset.d); break;
+    case 'cal-pick': closeSheet(); if (['hoje', 'ajustes', 'desafios'].includes(cur.area)) cur.area = 'alim'; cur.tab = 'dia'; setDate(el.dataset.d); break;
     case 'goto-day': if (el.dataset.area) cur.area = el.dataset.area; else if (!['alim', 'treino', 'corpo'].includes(cur.area)) cur.area = 'alim'; localStorage.setItem('diario-area', cur.area); cur.tab = 'dia'; window.scrollTo(0, 0); setDate(el.dataset.d); break;
     case 'go': cur.area = el.dataset.area; localStorage.setItem('diario-area', cur.area); if (el.dataset.sub) cur.tab = el.dataset.sub; window.scrollTo(0, 0); render(); break;
     case 'src-new': srcNewSheet(); break;
@@ -8705,5 +9163,7 @@ fixSoon(1200, true);
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acctGate() === 'first') acctFirst(); else if (acct()) acctSync().catch(() => {});
 if (commStale()) commPull().catch(() => {});
+amSoon(8000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') amSoon(3000); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && commStale()) commPull().catch(() => {}); });
 })();

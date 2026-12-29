@@ -1288,18 +1288,46 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 @keyframes ft-wait { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .ft-img.wait { animation: none; } }
 /* ícones pintados das abas */
-.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 500% 100% no-repeat; }
+.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; }
 .tabs button:not(.big) .ti { color: var(--sec-strong); }
 .tabs .ti { height: 36px; border-radius: 18px; }
 .tabs button.big .aba { width: 38px; height: 38px; }
-/* três menus embaixo e Ajustes na engrenagem do alto (28/12, sem a aba Treino) */
-.tabs.tres { padding-left: 6%; padding-right: 6%; }
-.tabs.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tabs.tres button.big { margin: 0 12px; }
-.gear { position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0;
-  background: var(--card); color: var(--sec-strong); }
-.gear .aba { width: 28px; height: 28px; }
-.gear:active { transform: scale(.94); }
+/* desafios (29/12) */
+.tabs .ti { position: relative; }
+.tabs .pt { position: absolute; top: 3px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-btn); box-shadow: 0 0 0 2px var(--card); }
+.dz-r, .am-r { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.dz-r:last-of-type, .am-r:last-child { border-bottom: 0; }
+.dz-m { flex: 1; min-width: 0; line-height: 1.3; font-weight: 400; }
+.dz-m b, b.dz-m { font-weight: 600; }
+.dz-r.ok .td-c { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--on-accent); }
+.dz-r.ok .dz-m b { color: var(--muted); }
+.dz-n { flex: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.dz-n b { color: var(--text); }
+.dz-b { height: 8px; background: var(--bar-plan); box-shadow: none; }
+.dz-b span { background: var(--bar-ate); }
+.dz-x { flex: none; min-height: 36px; min-width: 36px; padding: 4px 12px; margin: 0; }
+.dz-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; min-height: 36px; font: inherit; color: inherit; text-align: left; }
+.dz-s { color: var(--muted); font-size: 20px; }
+/* a estampa de frutas: banner da pessoa */
+.est-c { margin-bottom: 12px; }
+.capa.est-b { height: auto; aspect-ratio: 366 / 252; margin: 0; display: block; }
+.estp { display: block; width: 100%; aspect-ratio: 366 / 252; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.est-t { text-align: center; font-size: 14px; margin-top: 8px; }
+.est-a .estp { background: var(--e-fundo); border-radius: 14px; overflow: hidden; }
+.mes-p { display: grid; gap: 10px; }
+.mes-p > * { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 14px; }
+.mes-p > button { border-radius: 20px; background: var(--accent-soft); color: var(--sec-strong); }
+.mes-p > button:active { transform: scale(.97); }
+.mes-i { position: relative; width: 88px; height: 88px; }
+.mes-i > span { position: absolute; inset: 0; }
+.mes-i img { display: block; width: 100%; height: 100%; }
+.mes-i > img { filter: grayscale(1); opacity: .28; }
+.dz-mes h2 .sub { white-space: nowrap; }
+.mes-t { text-align: center; margin-top: 8px; }
+.est-a { text-align: center; margin-bottom: 14px; }
+.est-a .estp { border-radius: 20px; margin-bottom: 8px; }
+.am-i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg); color: var(--text); display: grid; place-items: center; font-weight: 700; }
+.dz-cod { text-align: center; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
 /* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */
 .mc { position: relative; }
 .mc-dia .mc-t { padding-right: 48px; }
