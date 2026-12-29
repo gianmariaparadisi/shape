@@ -1246,7 +1246,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .th-f img { width: 62px; height: 62px; }
 /* ---- feito à mão (28/12) ---- */
 /* bandeirinhas recortadas e pintadas: quatro recortes que se alternam e a textura do pincel por cima da cor */
-.tweek.bandeiras .tw { background-image: url(arte/pincel.webp); background-size: 180px 180px; }
 .bandeiras .tw:nth-child(4n+1) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.0 0L97.8 0Q98.8 7.8 98.8 19.4Q96.7 28.6 97.9 37.8Q97.6 47.4 97.6 57.1Q97.1 65.5 98.7 73.8Q97.5 84.4 98.0 95.0Q72.8 91.7 47.8 86.0Q27.0 92.2 2.5 95.6Q2.8 84.8 3.2 74.0Q4.4 64.5 2.2 55.0Q0.8 45.5 1.8 36.0Q3.1 26.5 1.4 17.0Q0.7 8.5 1.0 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.0 0L97.8 0Q98.8 7.8 98.8 19.4Q96.7 28.6 97.9 37.8Q97.6 47.4 97.6 57.1Q97.1 65.5 98.7 73.8Q97.5 84.4 98.0 95.0Q72.8 91.7 47.8 86.0Q27.0 92.2 2.5 95.6Q2.8 84.8 3.2 74.0Q4.4 64.5 2.2 55.0Q0.8 45.5 1.8 36.0Q3.1 26.5 1.4 17.0Q0.7 8.5 1.0 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: 0 0; }
 .bandeiras .tw:nth-child(4n+2) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.2 0L98.7 0Q97.7 7.4 97.0 16.1Q97.1 28.5 96.3 41.0Q97.0 51.5 99.3 62.0Q100.2 67.6 97.8 73.2Q99.5 85.4 98.4 97.6Q71.5 93.3 47.3 86.6Q23.7 93.8 1.9 98.3Q3.0 86.1 1.5 74.0Q0.2 64.5 0.6 55.0Q3.7 45.5 3.5 36.0Q3.3 26.5 3.0 17.0Q2.8 8.5 1.2 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1.2 0L98.7 0Q97.7 7.4 97.0 16.1Q97.1 28.5 96.3 41.0Q97.0 51.5 99.3 62.0Q100.2 67.6 97.8 73.2Q99.5 85.4 98.4 97.6Q71.5 93.3 47.3 86.6Q23.7 93.8 1.9 98.3Q3.0 86.1 1.5 74.0Q0.2 64.5 0.6 55.0Q3.7 45.5 3.5 36.0Q3.3 26.5 3.0 17.0Q2.8 8.5 1.2 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: -70px -30px; }
 .bandeiras .tw:nth-child(4n+3) { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2.9 0L98.4 0Q99.0 8.2 99.0 19.4Q97.5 29.4 97.0 39.5Q97.7 49.0 99.3 58.5Q99.6 69.4 98.2 80.4Q97.9 88.9 97.2 97.4Q73.6 93.6 54.0 87.4Q29.7 94.2 3.8 98.1Q4.7 86.1 2.8 74.0Q3.2 64.5 1.4 55.0Q2.9 45.5 1.5 36.0Q2.9 26.5 1.3 17.0Q2.2 8.5 2.9 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2.9 0L98.4 0Q99.0 8.2 99.0 19.4Q97.5 29.4 97.0 39.5Q97.7 49.0 99.3 58.5Q99.6 69.4 98.2 80.4Q97.9 88.9 97.2 97.4Q73.6 93.6 54.0 87.4Q29.7 94.2 3.8 98.1Q4.7 86.1 2.8 74.0Q3.2 64.5 1.4 55.0Q2.9 45.5 1.5 36.0Q2.9 26.5 1.3 17.0Q2.2 8.5 2.9 0.0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; background-position: -30px -95px; }
@@ -1267,7 +1266,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .mc-art .fa { width: 36px; height: 36px; }
 .opt .top-l:has(> .fa) + .delta { margin-left: 36px; }
 @media (max-width: 350px) { .plan-opt .fa { width: 24px; height: 24px; } }
-:root[data-mode=dark] .tweek.bandeiras .tw { background-blend-mode: soft-light; }
 /* descrever a refeição: conferência com a quantidade de cada alimento */
 .md-r { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .sheet h2 + .md-r { border-top: 0; }
@@ -1363,5 +1361,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .bandeiras .tw.fut { --f: color-mix(in srgb, var(--text) 5%, var(--card)); }
 .bandeiras .tw.fut:nth-child(even) { --f: color-mix(in srgb, var(--text) 14%, var(--card)); }
 .bandeiras .tw.today.today { --f: var(--accent-btn); }
-.tweek.bandeiras .tw { background: var(--f); }
+/* textura bem leve (ele escolheu 29/12): a cor por cima da pincelada */
+.tweek.bandeiras .tw { background: linear-gradient(color-mix(in srgb, var(--f) 62%, transparent) 0 0), url(arte/pincel.webp) 0 0 / 180px 180px, var(--f); background-blend-mode: normal; }
 .bandeiras .tw:not(.today) span, .bandeiras .tw:not(.today) sup { color: var(--text); }
