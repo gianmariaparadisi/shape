@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 161; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 163; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -5827,12 +5827,15 @@ function microLine(P) {
   return `Micronutrientes: ${ok.length} de ${ks.length} na meta${low.length ? `; abaixo: ${low.map(k => `${miLow(k)} (${fmt0(r.v[k] / G[k] * 100)}%)`).join(', ')}` : ''}.${r.v.na > G.na ? ` Sódio acima do limite (${fmt0(r.v.na)} mg, sem o sal de cozinha).` : ''}`;
 }
 // barra cheia = meta. Mesmas cores dos macros (Gian 29/12): cinza = não vai bater, porque não está planejado; tom claro =
-// planejado do dia; tom escuro = comido. Sem p (tela do plano), só o tom escuro
+// planejado do dia; tom escuro = comido. Sem p (tela do plano), só o tom escuro.
+// O que passa da meta vira uma segunda barra embaixo, como a segunda volta dos anéis e com os mesmos mínimos (Gian 29/12).
+// Sódio é limite, não meta: a segunda barra dele é neutra, sem a cor do tema
 function microRows(r, G, p) {
   return MORD.map(k => {
     const v = r.v[k], g = G[k], lim = k === 'na', none = (p || r).cov[k] < 0.5 && !((p || r).supp || {})[k];
     const w = x => none || !g ? 0 : Math.min(100, x / g * 100), cls = none ? 'none' : lim ? (v > g ? 'over' : 'ok') : v >= g ? 'ok' : '';
-    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t">${p ? `<span class="db-p" style="width:${w(Math.max(p.v[k], v))}%"></span>` : ''}<span class="db-a" style="width:${w(v)}%"></span></div></div>`;
+    const pl = p ? Math.max(p.v[k], v) : v, sob = none ? '' : `${pl > g * 1.04 && pl > v ? `<span class="db-p" style="width:${w(pl - g)}%"></span>` : ''}${v > g * 1.015 ? `<span class="db-a" style="width:${w(v - g)}%"></span>` : ''}`;
+    return `<div class="mi ${cls}"><div class="mi-h"><span>${MINFO[k][0]}</span><b>${none ? '—' : fmtMi(v)}<small> / ${lim ? 'até ' : ''}${fmtMi(g)} ${MINFO[k][1]}</small></b></div><div class="mi-t">${p ? `<span class="db-p" style="width:${w(pl)}%"></span>` : ''}<span class="db-a" style="width:${w(v)}%"></span></div>${sob ? `<div class="mi-x${lim ? ' lim' : ''}">${sob}</div>` : ''}</div>`;
   }).join('');
 }
 // Gian 29/12: no dia só as barras; explicação e fonte ficam no Plano (planMicroHtml)
