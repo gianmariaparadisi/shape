@@ -1320,3 +1320,23 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .rings.fora3 .rings3 .ring { margin-bottom: 9px; }
 .mais { font-style: normal; font-weight: 700; color: var(--accent-strong); font-size: 13.5px; line-height: 1.3; }
 .ring-in .mais { font-size: 15px; margin-top: 4px; }
+/* nota geral da semana na Evolução, de 0 a 100 (Gian 28/12): uma cor só, a do tema */
+.nota-card { display: flex; flex-direction: column; gap: 4px; }
+.nota-eb { font-size: 14px; color: var(--muted); }
+.nota-big { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--accent-strong); margin: 2px 0 4px; }
+.nota-num small { font-size: 16px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.nota-why, .nota-next { margin: 0; font-size: 15px; line-height: 1.4; }
+.nota-next { color: var(--muted); }
+.nota-det { margin-top: 8px; }
+.nota-det summary { font-size: 14px; font-weight: 600; color: var(--accent-strong); cursor: pointer; list-style: none; padding: 4px 0; }
+.nota-det summary::-webkit-details-marker { display: none; }
+.nota-det summary::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.nota-det[open] summary::after { transform: translateY(1px) rotate(-135deg); }
+.nota-row { display: grid; grid-template-columns: 12px auto 1fr; column-gap: 8px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.nota-row b { text-align: right; font-weight: 600; }
+.nota-row small { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
+.nota-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); align-self: center; }
+.nota-dot.bom { background: var(--accent); }
+.nota-dot.quase { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.nota-det .small { margin: 8px 0 0; line-height: 1.4; }
+.nota-big.nota-wait { font-size: 22px; color: var(--text); }

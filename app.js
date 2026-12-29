@@ -6288,6 +6288,113 @@ function evoTiles(start) {
   tile('medidas', 'Medidas', ci.length ? fmt1(ci[ci.length - 1].v.cCintura) + ' cm' : '—', ci.length ? 'cintura · ' + shortDate(ci[ci.length - 1].data) : 'sem medidas', ci.map(a => ({x: a.data, y: a.v.cCintura})));
   return `<div class="evo-tiles">${tiles.join('')}</div><div class="small muted" style="margin:-4px 4px 12px">Últimos 30 dias.</div>`;
 }
+/* ---------- nota geral da semana (Gian 28/12, "talvez uma nota geral? Conforme o objetivo"), de 0 a 100 ----------
+   Olha a semana, não o dia: um dia fora pesa 1/7 na média e não derruba nada. Partes: tendência do peso no ritmo
+   escolhido, calorias e proteína na média dos últimos 7 dias e treinos feitos. O peso de cada parte muda com o objetivo.
+   Perder rápido demais ou comer muito abaixo da meta deixa a nota em 50 ou menos (as travas valem aqui também). */
+// tendência do peso: a mesma do gráfico da Evolução (trendOf, ao lado do lineChart)
+// o app ficou só de dieta (28/12): o treino entra pelo registro e pesa pouco
+const NOTA_W = {perder: {w: 0.35, k: 0.35, p: 0.2, t: 0.1}, manter: {w: 0.25, k: 0.4, p: 0.2, t: 0.15}, ganhar: {w: 0.25, k: 0.3, p: 0.25, t: 0.2}};
+const lin = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+const pctTxt = v => String(Math.round(Math.abs(v) * 100) / 100).replace('.', ',');
+function notaSemana() {
+  const t = todayISO(), y = addDays(t, -1), g = S.settings.gen || {};
+  const hasGoal = g.goal != null, r = hasGoal ? goalRate(g.goal) : null;
+  const obj = r == null ? 'manter' : r < 0 ? 'perder' : r > 0 ? 'ganhar' : 'manter';
+  const parts = {}, falta = [];
+  // peso: a balança com mais medidas em 28 dias; ritmo pela reta da tendência nos últimos 21 dias
+  if (mod('body')) {
+    const sc = scales().map(x => seriesOf(x.f, addDays(t, -27))).sort((a, b) => b.length - a.length)[0] || [];
+    const tr = trendOf(sc), last = tr && tr.filter(p => p.x >= addDays(t, -20));
+    if (last && last.length >= 3 && daysBetween(last[0].x, last[last.length - 1].x) >= 10) {
+      const xs = last.map(p => daysBetween(last[0].x, p.x)), mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = last.reduce((a, p) => a + p.y, 0) / last.length;
+      const slope = xs.reduce((a, x, i) => a + (x - mx) * (last[i].y - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+      const o = slope * 7 / my * 100, want = r ?? 0, inner = Math.max(0.1, Math.abs(want) * 0.3), dev = Math.abs(o - want);
+      let s = 1 - lin(dev, inner, inner + 0.5);
+      // perder mais de 1% por semana tira músculo junto (o mesmo limite da meta)
+      const fast = o < -1 && want <= 0;
+      if (fast) s = Math.min(s, 0.3);
+      const dir = Math.abs(o) < 0.1 ? 'estável' : `${o < 0 ? 'caindo' : 'subindo'} ${String(Math.round(Math.abs(o) * 10) / 10).replace('.', ',')}% por semana`;
+      const meta = !hasGoal ? '' : want ? `a meta é ${want < 0 ? 'perder' : 'ganhar'} ${pctTxt(want)}%` : 'a meta é manter';
+      parts.w = {s, o, fast, slow: hasGoal && want < 0 && o > want + inner, quick: hasGoal && want > 0 && o > want + inner, wrong: hasGoal && !want && dev > inner,
+        n: 'Peso', v: `${dir.replace(/^./, c => c.toUpperCase())}`, m: meta, txt: `Peso ${dir}${meta ? `; ${meta}` : ''}`};
+      if (!hasGoal) delete parts.w.s;
+    } else falta.push('pese-se 3 vezes por semana ou mais para o app ver a tendência do peso');
+  }
+  // dieta: os 7 dias que já acabaram, com algo registrado
+  if (mod('diet')) {
+    const ds = []; for (let i = 7; i >= 1; i--) { const d = addDays(t, -i), x = S.days[d]; if (x && dayHasFood(x) && planDayTotal(d).k) ds.push(d); }
+    if (ds.length >= 4) {
+      const sum = (f, m) => ds.reduce((a, d) => a + f(d)[m], 0);
+      const k = sum(d => dayTotal(S.days[d]), 'k'), kg = sum(dayGoal, 'k'), p = sum(d => dayTotal(S.days[d]), 'p'), pg = sum(dayGoal, 'p');
+      const a = k / kg, ap = pg ? p / pg : 1, low = a < 0.85;
+      let s = 1 - lin(Math.abs(a - 1), 0.05, 0.25); if (low) s = Math.min(s, 0.3);
+      parts.k = {s, a, low, over: a > 1.05, n: 'Calorias', v: `${fmt0(a * 100)}% da meta`, m: `média de ${fmt0(k / ds.length)} kcal`, txt: `as calorias ficaram em ${fmt0(a * 100)}% da meta`, nd: ds.length};
+      parts.p = {s: lin(ap, 0.6, 0.95), a: ap, n: 'Proteína', v: `${fmt0(ap * 100)}% da meta`, m: `média de ${fmt0(p / ds.length)} g`, txt: `a proteína ficou em ${fmt0(ap * 100)}% da meta`};
+    } else falta.push(`registre a comida de pelo menos 4 dos últimos 7 dias (${ds.length ? `faltam ${4 - ds.length}` : 'nenhum ainda'})`);
+  }
+  // treino: musculação feita nos 7 dias que acabaram contra os treinos por semana da meta (ou os previstos, com o
+  // programador ligado); aeróbico em dias com o mínimo
+  const tw = trainWeek(y), tp = [], gWant = tw.gymPlan || Math.round(+g.train || 0);
+  if (mod('gym') && gWant) tp.push({s: Math.min(1, tw.gymDone / gWant), wt: 2, v: `${tw.gymDone} de ${gWant} treinos`, miss: Math.max(0, gWant - tw.gymDone)});
+  if (mod('cardio') && tw.cardioGoal && (tw.gymPlan || tw.cardioDays)) tp.push({s: Math.min(1, tw.cardioDays / tw.cardioGoal), wt: 1, v: `aeróbico em ${tw.cardioDays} de ${tw.cardioGoal} dias`, cmiss: Math.max(0, tw.cardioGoal - tw.cardioDays)});
+  if (tp.length) {
+    const s = tp.reduce((a, x) => a + x.s * x.wt, 0) / tp.reduce((a, x) => a + x.wt, 0);
+    parts.t = {s, n: 'Treino', v: tp[0].v.replace(/^./, c => c.toUpperCase()), m: tp.slice(1).map(x => x.v).join(''), miss: (tp.find(x => x.miss != null) || {}).miss || 0, cmiss: (tp.find(x => x.cmiss != null) || {}).cmiss || 0, txt: tp.map(x => x.v).join(' e ')};
+  }
+  const W = NOTA_W[obj], ks = Object.keys(parts).filter(k => parts[k].s != null);
+  if (!parts.k || ks.length < 2) return {ok: false, obj, falta, parts, hasGoal};
+  let total = ks.reduce((a, k) => a + parts[k].s * W[k], 0) / ks.reduce((a, k) => a + W[k], 0);
+  const trava = (parts.w && parts.w.fast) || parts.k.low;
+  if (trava) total = Math.min(total, 0.5);
+  return {ok: true, obj, total, trava, parts, ks, falta, hasGoal, nd: parts.k.nd};
+}
+const notaFraca = N => N.ks.filter(k => N.parts[k].s < 0.8).sort((a, b) => (1 - N.parts[b].s) * NOTA_W[N.obj][b] - (1 - N.parts[a].s) * NOTA_W[N.obj][a])[0];
+// o que fazer: a parte mais fraca diz o próximo passo; as travas vêm antes de tudo
+function notaPasso(N) {
+  const P = N.parts, carry = S.settings.carry && !diaryOnly();
+  if (P.w && P.w.fast) return 'O peso está caindo mais rápido do que é seguro. Coma perto da meta: abaixo dela, sai músculo junto.';
+  if (P.k.low) return 'Comer bem abaixo da meta não ajuda: sai músculo junto e fica difícil manter. Tente chegar perto dela nos próximos dias.';
+  // o que mais tira da nota: (1 − parte) × peso. Peso fora do ritmo com as calorias fora da meta: a causa são as calorias
+  let weak = notaFraca(N);
+  if (!weak) return 'Siga assim.';
+  if (weak === 'w' && P.k.s < 0.8) weak = 'k';
+  if (weak === 'p') return 'Ponha uma fonte de proteína na refeição que fica mais fraca, como o lanche. As sugestões de Hoje mostram onde falta.';
+  if (weak === 'k') return P.k.over ? `As calorias passaram da meta. Fique perto dela nos próximos dias${carry ? ': o app já está compensando aos poucos' : ''}.` : 'As calorias ficaram abaixo da meta. Não precisa compensar comendo menos: só chegue perto dela.';
+  if (weak === 't') return P.t.miss ? `${P.t.miss === 1 ? 'Faltou 1 treino' : `Faltaram ${P.t.miss} treinos`}. Se a semana apertar, vale um treino mais curto.` : 'Faltou aeróbico. Uma caminhada mais longa já entra na conta.';
+  if (weak === 'w') {
+    if (P.w.slow) return 'O peso cai mais devagar que a meta. Se as calorias seguirem na meta por mais 2 semanas e o peso não mexer, vale recalcular a meta pelo seu registro, no Plano.';
+    if (P.w.quick) return 'O peso sobe mais rápido que a meta, e o que passa disso tende a virar gordura. Fique perto da meta de calorias.';
+    return 'O peso está indo para o lado contrário da meta. Se as calorias estão na meta há 3 semanas, vale recalcular a meta pelo seu registro, no Plano.';
+  }
+  return 'Siga assim.';
+}
+function notaCardHtml() {
+  if (isMinor() || diaryOnly() || (planFor(todayISO()) || {}).sugOff || !(mod('diet') || mod('body'))) return '';
+  const N = notaSemana(), OBJ = {perder: 'perder peso', manter: 'manter o peso', ganhar: 'ganhar massa'};
+  const head = `<div class="nota-eb">A sua semana${N.hasGoal ? ` · objetivo: ${OBJ[N.obj]}` : ''}</div>`;
+  if (!N.ok) return `<section class="card nota-card">${head}<b class="nota-big nota-wait">Ainda não dá para avaliar</b>
+    <p class="nota-why">Para a nota sair: ${N.falta.join('; ') || 'registre a comida e o peso por uma semana'}.</p></section>`;
+  const P = N.parts, t = N.total;
+  const lvl = t >= 0.8 ? 'ok' : t >= 0.55 ? 'mid' : 'low';
+  // porquê: o melhor e, se houver, o que puxou para baixo
+  const worst = N.trava ? (P.w && P.w.fast ? 'w' : 'k') : notaFraca(N), best = [...N.ks].filter(k => k !== worst).sort((a, b) => P[b].s * NOTA_W[N.obj][b] - P[a].s * NOTA_W[N.obj][a])[0];
+  const cap = s => s.replace(/^./, c => c.toUpperCase());
+  let why = best && P[best].s >= 0.8 ? cap(P[best].txt) + '.' : '';
+  if (worst) why += `${why ? ' ' : ''}${cap(P[worst].txt)}.`;
+  // peso fora do ritmo por causa das calorias: diz as duas coisas
+  if (worst === 'w' && P.k.s < 0.8 && !why.includes(cap(P.k.txt))) why += ` ${cap(P.k.txt)}.`;
+  if (!why) why = cap(P[best].txt) + '.';
+  // Gian 28/12, depois de ver em palavras e de 0 a 10: "de 0 a 100"
+  const big = `<b class="nota-big nota-num">${Math.round(t * 100)}<small> de 100</small></b>`;
+  const tag = s => s == null ? '' : s >= 0.8 ? 'bom' : s >= 0.55 ? 'quase' : 'ajustar';
+  const rows = ['w', 'k', 'p', 't'].filter(k => P[k]).map(k => `<div class="nota-row"><i class="nota-dot ${tag(P[k].s)}"></i><span>${P[k].n}</span><b>${P[k].v}</b>${P[k].m ? `<small>${P[k].m}</small>` : ''}</div>`).join('');
+  return `<section class="card nota-card nota-${lvl}">${head}${big}
+    <p class="nota-why">${why}</p><p class="nota-next">${notaPasso(N)}</p>
+    <details class="nota-det"><summary>Ver as partes</summary>${rows}
+    <p class="small muted">Conta a média de ${N.nd} dias com comida registrada e a tendência do peso, não um dia só.${N.falta.length ? ` Para ficar mais certa: ${N.falta.join('; ')}.` : ''}
+    No objetivo de ${OBJ[N.obj]}, pesam mais ${({perder: 'o peso e as calorias', manter: 'as calorias', ganhar: 'o treino'})[N.obj]}.</p></details></section>`;
+}
 function renderEvo() {
   const start = rangeStart();
   const sel = evoSel, all = sel === 'tudo', want = k => all || sel === k;
@@ -6298,7 +6405,7 @@ function renderEvo() {
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
   const head = evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>';
-  if (all) { view.innerHTML = head + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  if (all) { view.innerHTML = head + notaCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
   let html = `<div class="evo-top"><button class="btn soft sm" data-action="evo" data-k="tudo">‹ Voltar</button></div><div class="range">${rangeBtns}</div>`;
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
   if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
