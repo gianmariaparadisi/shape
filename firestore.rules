@@ -18,7 +18,7 @@ service cloud.firestore {
       allow delete: if logado() && resource.data.uid == eu();
       function convOk() { let d = request.resource.data; return d.keys().hasOnly(['uid', 'nome', 'at']) && d.uid == eu() && nomeOk(d.nome) && d.at == request.time; }
     }
-    // perfil: nome, quantos desafios no mês e as frutas do bowl. Lê a própria pessoa e quem é amigo
+    // perfil: nome, quantos desafios no mês e as frutas da estampa. Lê a própria pessoa e quem é amigo
     match /perfis/{uid} {
       allow get: if logado() && (uid == eu() || exists(doc('amizades', parId(uid, eu()))));
       allow create, update: if logado() && uid == eu() && perfOk();
