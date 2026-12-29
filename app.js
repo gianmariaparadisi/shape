@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 172; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 174; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -4471,7 +4471,7 @@ const FONTES = [
     'Metas por sexo e idade, das ingestões de referência (DRI) dos Estados Unidos.',
     'Sódio é limite: até 2.000 mg por dia, ou 1.500 mg com "Menos sal". O sódio dos alimentos não conta o sal que você põe.',
     'O valor de cada alimento vem da tabela de composição ou do rótulo. Sem dado, o alimento fica fora da conta.'],
-    ['Institute of Medicine e NASEM, Dietary Reference Intakes, 1997 a 2019', 'OMS, Sodium intake for adults and children, 2012', 'NASEM, Dietary Reference Intakes for Sodium and Potassium, 2019']],
+    ['Institute of Medicine e NASEM, Dietary Reference Intakes, 1997 a 2019', 'OMS, Sodium intake for adults and children, 2012', 'NASEM, Dietary Reference Intakes for Sodium and Potassium, 2019', 'Vizzotto e cols., Ciência Rural, 2017, CC BY 4.0 (vitamina A da batata-doce)', 'USDA, FoodData Central (vitamina A do cará e do inhame, fibra do feijão)']],
   ['agua', 'Água', [
     '35 ml por kg de peso, arredondado para 250 ml. É uma regra prática, sem um estudo só por trás. Beba mais em dias de calor e de treino.'],
     ['Para comparar: EFSA, Dietary Reference Values for water, 2010 (2,0 litros por dia para mulheres e 2,5 para homens, somando a água da comida)']],
