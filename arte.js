@@ -1,7 +1,7 @@
 // desenhos do Shape Up em aquarela, feitos por nós (gerados por um pincel em código): arte/c-* capas (lado esquerdo e direito),
 // arte/f-* frutas dos temas, arte/comidas.webp um desenho por alimento, arte/pincel.webp a textura de pinceladas.
 // Ficam carregados desde o começo para a tela não piscar.
-const ARTE_L = 'c-ajustes-d c-ajustes-e c-alim-d c-alim-e c-desp-d c-desp-e c-dieta-d c-dieta-e c-evo-d c-evo-e c-hoje-d c-hoje-e c-medidas-d c-medidas-e c-plano-d c-plano-e c-tplano-d c-tplano-e c-treino-d c-treino-e f-acai f-banana f-caju f-jabuticaba f-limao f-maca f-pitanga f-uva comidas pincel abas'.split(' ');
+const ARTE_L = 'c-ajustes-d c-ajustes-e c-alim-d c-alim-e c-desp-d c-desp-e c-dieta-d c-dieta-e c-evo-d c-evo-e c-hoje-d c-hoje-e c-medidas-d c-medidas-e c-plano-d c-plano-e c-tplano-d c-tplano-e c-treino-d c-treino-e f-acai f-banana f-caju f-jabuticaba f-limao f-maca f-pitanga f-uva comidas pincel abas toldo-l toldo-f toldo-t'.split(' ');
 const arteImg = n => `<img src="arte/${n}.webp" alt="" aria-hidden="true" decoding="sync" draggable="false">`;
 const ARTE_PRE = ARTE_L.map(n => { const i = new Image(); i.src = `arte/${n}.webp`; i.decode?.().catch(() => {}); return i; });
 
