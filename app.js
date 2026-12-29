@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 149; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 152; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -4308,6 +4308,12 @@ const FONTES = [
     ['Mifflin e cols., Am J Clin Nutr, 1990', 'Frankenfield e cols., J Am Diet Assoc, 2005', 'Cunningham, Am J Clin Nutr, 1980', 'ten Haaf e Weijs, PLoS One, 2014',
       'FAO/OMS/UNU, Human energy requirements, 2004', 'Ainsworth e cols., Compendium of Physical Activities, 2011', 'Helms e cols., J Int Soc Sports Nutr, 2014',
       'Garthe e cols., Int J Sport Nutr Exerc Metab, 2011', 'Iraki e cols., Sports, 2019', 'Jensen e cols., diretriz AHA/ACC/TOS, Circulation, 2014', 'Wishnofsky, Am J Clin Nutr, 1958']],
+  ['projecao', 'Projeção do peso', [
+    'Ritmo: uma reta pelas pesagens da balança mais usada nos últimos 21 dias. Precisa de 6 pesagens ou mais, cobrindo 2 semanas.',
+    'O que você come: o gasto medido nesse tempo (a média do que comeu menos a variação do peso) contra a média dos últimos 7 dias. Cada kg conta como 7.700 kcal.',
+    'Faixa: 90% de chance se nada mudar, somando o erro da reta e metade do ajuste pela comida. Vai até 12 semanas, porque com o tempo o corpo se adapta e o ritmo costuma diminuir.',
+    'Sem projeção quando o peso cai mais de 1% por semana (aparece o ritmo da meta) e abaixo do peso de IMC 18,5.'],
+    ['Hall e cols., Lancet, 2011', 'Wishnofsky, Am J Clin Nutr, 1958', 'Helms e cols., J Int Soc Sports Nutr, 2014', 'OMS, Physical status: the use and interpretation of anthropometry, 1995']],
   ['macros', 'Proteína, gordura e carboidrato', [
     'Proteína: 1,8 g por kg de peso, ou 2,2 g/kg quando o objetivo é perder. Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg. Em quem tem rim saudável, mais proteína não piorou o rim.',
     'A proteína é dividida entre as refeições, uns 0,4 g por kg em cada. A partir dos 65 anos o músculo precisa de mais proteína por refeição.',
@@ -6490,6 +6496,110 @@ function notaCardHtml() {
     <p class="small muted">Conta a média de ${N.nd} dias com comida registrada e a tendência do peso, não um dia só.${N.falta.length ? ` Para ficar mais certa: ${N.falta.join('; ')}.` : ''}
     No objetivo de ${OBJ[N.obj]}, pesam mais ${({perder: 'o peso e as calorias', manter: 'as calorias', ganhar: 'o treino'})[N.obj]}.</p></details></section>`;
 }
+/* ---------- projeção do peso (Gian 29/12: "na evolução poderia ter uma projeção, considerando o que a pessoa tá
+   fazendo e o ritmo que ela tá indo") ----------
+   Ritmo: a reta pelas pesagens da balança mais usada nos últimos 21 dias, a mesma janela da nota (6 ou mais, cobrindo
+   14 dias, a última com até 7 dias). O que está fazendo: o gasto medido nesse período (o que comeu menos a variação do peso × 7.700 kcal/kg)
+   contra o que comeu nos últimos 7 dias; comeu diferente do período, o ritmo muda na mesma conta. Faixa de 90%: o erro
+   da reta mais metade do ajuste pela comida (o registro também erra). Vai só até 12 semanas: a conta é em linha reta, e
+   com o tempo o corpo se adapta e o ritmo costuma diminuir (Hall 2011).
+   Travas, as mesmas da nota: sem projeção para menor de 18, só diário e dieta para tratar doença; perder mais de 1% por
+   semana não vira projeção, vira aviso com o ritmo da meta; a projeção não passa do peso de IMC 18,5. */
+let projH = 8;
+const kgTxt = v => `${fmt1(Math.abs(v))} kg`;
+function projecao() {
+  const t = todayISO(), g = S.settings.gen || {}, start = addDays(t, -20);
+  if (!mod('body')) return null;
+  const best = scales().map(sc => ({sc, pts: seriesOf(sc.f, start).filter(p => p.x <= t)})).sort((a, b) => b.pts.length - a.pts.length)[0];
+  const pts = best ? best.pts : [], falta = [];
+  const span = pts.length ? daysBetween(pts[0].x, pts[pts.length - 1].x) : 0;
+  if (pts.length < 6 || span < 14) falta.push(`pese-se 3 vezes por semana ou mais por 2 semanas (${pts.length ? `tem ${pts.length} ${pts.length === 1 ? 'pesagem' : 'pesagens'} em ${span + 1} ${span ? 'dias' : 'dia'}` : 'nenhuma pesagem ainda'})`);
+  else if (daysBetween(pts[pts.length - 1].x, t) > 7) falta.push('pese-se de novo: a última pesagem tem mais de uma semana');
+  if (falta.length) return {ok: false, falta};
+  // reta: x em dias até hoje (hoje = 0)
+  const xs = pts.map(p => daysBetween(t, p.x)), n = pts.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
+  const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0), b = xs.reduce((a, x, i) => a + (x - mx) * (pts[i].y - my), 0) / sxx, a = my - b * mx;
+  const s2 = xs.reduce((acc, x, i) => acc + (pts[i].y - (a + b * x)) ** 2, 0) / Math.max(1, n - 2);
+  const seB = Math.sqrt(s2 / sxx), seA = Math.sqrt(s2 * (1 / n + mx * mx / sxx));
+  // comida: dias completos do período (a mesma regra do gasto medido) e dos últimos 7 dias que já acabaram
+  const full = d => { const x = S.days[d]; if (!x || !dayHasFood(x)) return null; const k = dayTotal(x).k, pk = planDayTotal(d).k; return !pk || k >= pk * 0.6 ? k : null; };
+  const win = [], rec = [];
+  for (let i = 20; i >= 1; i--) { const d = addDays(t, -i), k = full(d); if (k == null) continue; win.push(k); if (i <= 7) rec.push(k); }
+  const avg = v => v.reduce((x, y) => x + y, 0) / v.length;
+  let food = null, adj = 0;
+  if (mod('diet') && win.length >= 10 && rec.length >= 4 && win.length > rec.length) {
+    const wa = avg(win), ra = avg(rec);
+    adj = (ra - wa) / KCAL_KG;
+    food = {wa, ra, tdee: wa - b * KCAL_KG, nw: win.length, nr: rec.length};
+  }
+  const r = b + adj, seR = Math.sqrt(seB * seB + (adj / 2) ** 2);
+  const pct = v => v * 7 / a * 100, hasGoal = g.goal != null, want = hasGoal ? goalRate(g.goal) : null;
+  const wMin = g.h > 100 ? 18.5 * (g.h / 100) ** 2 : 0;
+  const at = h => { const d = h * 7, y = a + r * d, e = 1.645 * Math.sqrt(seA * seA + d * d * seR * seR); return {y, lo: y - e, hi: y + e}; };
+  const goalAt = h => want == null ? null : a * Math.pow(1 + want / 100, h);
+  return {ok: true, sc: best.sc, pts, a, b, r, adj, food, fast: pct(b) < -1 || pct(r) < -1, rPct: pct(r), bPct: pct(b), want, hasGoal, wMin, at, goalAt, n, span};
+}
+// gráfico: as pesagens dos 21 dias, a tendência, e a reta para a frente com a faixa
+function projChart(P, H) {
+  const W = 380, Hh = 190, L = 36, R = 52, T = 14, B = 24, d1 = H * 7, d0 = -20, color = scaleColor(P.sc);
+  const end = P.at(H), gEnd = P.goalAt(H), tr = trendOf(P.pts) || [];
+  const ys = [...P.pts.map(p => p.y), end.lo, end.hi, ...(gEnd ? [gEnd] : [])];
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max((y1 - y0) * 0.12, 0.4); y0 -= pad; y1 += pad;
+  const sx = d => L + (d - d0) / (d1 - d0) * (W - L - R), sy = v => T + (1 - (v - y0) / (y1 - y0)) * (Hh - T - B), f = v => v.toFixed(1);
+  const t = todayISO(), dx = x => daysBetween(t, x);
+  let g = '<g class="grid axis">';
+  for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4; g += `<line x1="${L}" x2="${W - R}" y1="${f(sy(v))}" y2="${f(sy(v))}"/><text x="${L - 6}" y="${f(sy(v) + 4)}" text-anchor="end">${fmt1(v)}</text>`; }
+  g += `<text x="${f(sx(d0))}" y="${Hh - 6}" text-anchor="start">${shortDate(addDays(t, d0))}</text><text x="${f(sx(0))}" y="${Hh - 6}" text-anchor="middle">hoje</text><text x="${f(sx(d1))}" y="${Hh - 6}" text-anchor="end">${shortDate(addDays(t, d1))}</text></g>`;
+  // faixa: em passos de uma semana, porque ela abre com o tempo
+  const up = [], dn = []; for (let w = 0; w <= H; w++) { const q = P.at(w); up.push(`${f(sx(w * 7))},${f(sy(q.hi))}`); dn.unshift(`${f(sx(w * 7))},${f(sy(q.lo))}`); }
+  let m = `<line x1="${f(sx(0))}" x2="${f(sx(0))}" y1="${T}" y2="${Hh - B}" class="proj-hoje"/>`;
+  m += `<polygon points="${up.join(' ')} ${dn.join(' ')}" class="proj-faixa" style="fill:${color}"/>`;
+  if (gEnd) m += `<path d="M${f(sx(0))} ${f(sy(P.a))}L${f(sx(d1))} ${f(sy(gEnd))}" class="proj-meta"/>`;
+  m += P.pts.map(p => `<circle cx="${f(sx(dx(p.x)))}" cy="${f(sy(p.y))}" r="3" style="fill:${color}" opacity=".34"/>`).join('');
+  if (tr.length > 1) m += brushLine(tr.map(p => [sx(dx(p.x)), sy(p.y)]), color, 4, 7);
+  m += `<path d="M${f(sx(0))} ${f(sy(P.a))}L${f(sx(d1))} ${f(sy(end.y))}" class="proj-linha" style="stroke:${color}"/>`;
+  m += `<circle cx="${f(sx(d1))}" cy="${f(sy(end.y))}" r="4" style="fill:${color}"/><text class="lbl" x="${f(sx(d1) + 7)}" y="${f(sy(end.y) + 4)}">${fmt1(end.y)}</text>`;
+  return `<div class="chart proj-chart"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Projeção do peso para ${H} semanas">${g}${m}</svg></div>
+    <div class="small muted">Pontos: pesagens. Linha cheia: média de 7 dias. Tracejado: se seguir assim, com a faixa provável${gEnd ? '. Linha fina: no ritmo da meta' : ''}.</div>`;
+}
+function projCardHtml() {
+  if (isMinor() || diaryOnly() || (planFor(todayISO()) || {}).sugOff) return '';
+  const P = projecao(); if (!P) return '';
+  const head = '<div class="nota-eb">Se seguir assim · projeção do peso</div>';
+  if (!P.ok) return `<section class="card nota-card proj-card">${head}<b class="nota-big nota-wait">Ainda não dá para projetar</b>
+    <p class="nota-why">Para a projeção sair: ${P.falta.join('; ')}.</p></section>`;
+  const H = projH, chips = `<div class="chips proj-h">${[4, 8, 12].map(h => `<button class="chip ${h === H ? 'on' : ''}" data-action="proj-h" data-h="${h}">${h} semanas</button>`).join('')}</div>`;
+  const ritmo = v => Math.abs(v * 7) < 0.05 ? 'estável' : `${v < 0 ? 'caindo' : 'subindo'} ${kgTxt(v * 7)} por semana`;
+  const pctS = v => `${String(Math.round(Math.abs(v) * 10) / 10).replace('.', ',')}%`;
+  // trava: perda rápida demais não vira projeção; mostra o ritmo da meta, se a meta for perder
+  if (P.fast) {
+    const gw = P.want != null && P.want < 0 ? P.goalAt(H) : null;
+    return `<section class="card nota-card proj-card">${head}<b class="nota-big nota-wait">Rápido demais para projetar</b>
+      <p class="nota-why">O peso está caindo ${pctS(Math.min(P.bPct, P.rPct))} por semana. Nesse ritmo sai músculo junto, e não é um ritmo para manter.</p>
+      <p class="nota-next">${gw ? `Comendo perto da meta, a perda fica em ${pctS(P.want)} por semana: por volta de ${fmt1(gw)} kg em ${H} semanas.` : 'Coma perto da meta de calorias e pese-se de novo em uma semana.'}</p>${gw ? chips : ''}</section>`;
+  }
+  // IMC 18,5: perdendo, a projeção não passa dele; quem já está abaixo e perde vê só o aviso
+  const e = P.at(H), dif = e.y - P.a, below = P.wMin && P.a < P.wMin, under = P.wMin && P.r < 0 && e.y < P.wMin;
+  const lo = P.wMin && P.r < 0 && !below ? Math.max(e.lo, P.wMin) : e.lo;
+  const big = under ? `<b class="nota-big nota-wait">${below ? 'Abaixo do peso saudável' : `Abaixo do peso saudável em ${H} semanas`}</b>`
+    : `<b class="nota-big nota-num">${fmt1(e.y)} kg<small> em ${H} semanas</small></b>`;
+  const faixa = under ? `${below ? `O peso já está abaixo do limite de IMC 18,5 (${fmt1(P.wMin)} kg) e segue caindo.` : `Nesse ritmo, o peso passaria do limite de IMC 18,5 (${fmt1(P.wMin)} kg).`} Vale rever a meta, de preferência com um nutricionista.`
+    : `Provável entre ${fmt1(lo)} e ${fmt1(e.hi)} kg (${Math.abs(dif) < 0.05 ? 'igual a hoje' : `${dif < 0 ? '−' : '+'}${kgTxt(dif)}`}).`;
+  // porquê, curto: o ritmo e o que mudou na comida. O gasto medido fica em "Como é a conta"
+  const ritmoC = v => Math.abs(v * 7) < 0.05 ? 'o peso estável' : `${v < 0 ? 'perder' : 'ganhar'} ${kgTxt(v * 7)} por semana`;
+  let why = `Ritmo das últimas 3 semanas: ${ritmo(P.b)}.`;
+  if (P.food) {
+    const F = P.food;
+    why += Math.abs(P.adj * 7) >= 0.05 ? ` Nesta semana você comeu ${P.adj < 0 ? 'menos' : 'mais'} (${fmt0(F.ra)} kcal por dia, contra ${fmt0(F.wa)} antes), então a projeção conta com ${ritmoC(P.r)}.` : ` Nesta semana você comeu como antes (${fmt0(F.ra)} kcal por dia), então o ritmo segue.`;
+  }
+  const gw = P.goalAt(H), gUnder = P.want < 0 && P.wMin && gw < P.wMin;
+  const meta = P.want == null ? '' : !P.want ? `A meta é manter: ${fmt1(P.a)} kg.` : gUnder ? 'No ritmo da meta, o peso também passaria desse limite.' : `No ritmo da meta (${P.want < 0 ? 'perder' : 'ganhar'} ${pctS(P.want)} por semana): ${fmt1(gw)} kg.`;
+  const notas = [P.food ? '' : 'Registre a comida para a projeção contar também o que você come agora.', P.hasGoal ? '' : 'Escolha um objetivo no Plano para comparar com a meta.'].filter(Boolean).join(' ');
+  return `<section class="card nota-card proj-card">${head}${big}<p class="nota-why">${faixa}</p>${chips}${under ? '' : projChart(P, H)}
+    <p class="nota-why">${why}</p>${meta ? `<p class="nota-next">${meta}</p>` : ''}
+    <details class="nota-det"><summary>Como é a conta</summary>
+    <p class="small muted">Uma reta pelas ${P.n} pesagens dos últimos 21 dias (${esc(P.sc.n)}), ajustada pelo que você comeu nos últimos 7 dias contra as semanas anteriores. Cada kg conta como 7.700 kcal.${P.food ? ` Pelo seu registro, o seu gasto fica perto de ${fmt0(Math.round(P.food.tdee / 10) * 10)} kcal por dia.` : ''} A faixa cobre 90% dos casos se nada mudar. É em linha reta: com o tempo o corpo se adapta e o ritmo costuma diminuir, por isso vai só até 12 semanas.${notas ? ' ' + notas : ''}</p>${fonteDet('projecao')}</details></section>`;
+}
 function renderEvo() {
   const start = rangeStart();
   const sel = evoSel, all = sel === 'tudo', want = k => all || sel === k;
@@ -6500,7 +6610,7 @@ function renderEvo() {
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
   const head = evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>';
-  if (all) { view.innerHTML = head + notaCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  if (all) { view.innerHTML = head + notaCardHtml() + projCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
   let html = `<div class="evo-top"><button class="btn soft sm" data-action="evo" data-k="tudo">‹ Voltar</button></div><div class="range">${rangeBtns}</div>`;
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
   if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
@@ -8226,6 +8336,8 @@ document.addEventListener('click', ev => {
     }
 
     case 'range': cur.range = +el.dataset.v; render(); break;
+    // projeção: troca só o cartão, para a tela não sair do lugar
+    case 'proj-h': { projH = +el.dataset.h; const c = el.closest('.proj-card'); if (c) c.outerHTML = projCardHtml(); break; }
     case 'add-meal': { const id = 'm' + uid(); pmeals(editPlan()).push({id, name: '15:00 · Nova refeição'}); planEdit[id] = true; S.settings.u = now(); S.plan.u = now(); save(); render(); toast('Refeição criada: ajuste o horário e o nome'); break; }
     case 'del-meal': {
       const i = +el.dataset.i, arr = pmeals(editPlan());

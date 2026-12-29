@@ -1357,3 +1357,11 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .plan-opt:has(.un-sel) .plan-q { order: 2; margin-left: 40px; }
 .plan-opt:has(.un-sel) .un-sel { order: 3; width: 170px; max-width: 170px; }
 .plan-opt.sub:has(.un-sel) .plan-q { margin-left: 48px; }
+/* projeção do peso na Evolução (Gian 29/12): mesma família do cartão da nota */
+.proj-h { margin: 10px 0 4px; }
+.proj-chart { margin-top: 6px; }
+.proj-chart .proj-faixa { opacity: .16; }
+.proj-chart .proj-linha { fill: none; stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; }
+.proj-chart .proj-meta { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.proj-chart .proj-hoje { stroke: var(--line); stroke-width: 1; }
+.proj-card .nota-num small { margin-left: 4px; }
