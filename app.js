@@ -5947,13 +5947,13 @@ function hubMacroHtml(date) {
   return `<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
     <button class="comp-h comp-tg" data-action="comp-toggle" aria-expanded="${open}"><span class="hub-t">Sugestões do dia <span class="caret">${open ? '▴' : '▾'}</span></span><span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}</button>
     ${open ? `
-    ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span>${o.full ? '<small><b>✓ bate a meta do dia</b></small>' : `<span class="fin-l">Com esta, termina assim</span>${finHtml(o.left)}`}</button>`).join('')}
+    ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span><span class="selo ${o.full ? 'cheio' : 'meio'}"><i aria-hidden="true">${o.full ? '✓' : ''}</i>${o.full ? 'Meta fechada' : 'Meta parcial'}</span></button>`).join('')}
     <div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}
     <button class="linkish small" data-action="comp-skip">Agora não</button>${undoAdj}</div>` : ''}</div>`;
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
 // como o dia termina, por macro (Gian 29/12: "P 0 · C +2 · G −9 g" não dizia se era o que falta, o que sobra ou o efeito de
-// aceitar). O mesmo quadro no alto da caixa (sem mudar nada) e na sugestão que não resolve tudo (como fica com ela)
+// aceitar). Fica só no alto da caixa; cada sugestão leva um selo, "Meta fechada" ou "Meta parcial" (Gian 29/12: "não precisa detalhar")
 const finTxt = (def, m) => { const d = Math.round(def[m]); return Math.abs(d) < STOL[m] ? '' : d > 0 ? `faltam ${d} g` : `${-d} g a mais`; };
 function finHtml(def) {
   const kc = kcalLeft(def);

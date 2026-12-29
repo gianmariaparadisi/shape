@@ -1388,15 +1388,16 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .fin-l { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin: 2px 0 6px; }
 .fin { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .fin > span { display: block; background: var(--bg); border-radius: 12px; padding: 7px 9px; }
-.fin small, .comp-o .fin small { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.fin small { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
 .fin b { display: block; font-size: 14px; font-weight: 700; line-height: 1.35; }
 .fin .ok b { color: var(--accent-strong); }
-.comp-o .fin-l { margin-top: 8px; }
-.comp-o .fin > span { background: var(--card); padding: 5px 8px; }
-.comp-o .fin b { font-size: 13px; }
 .daystat.done .linkish { margin-top: 8px; }
 .daystat.done > .small { margin-top: 8px; }
 .mi-hub .mi-s + .mi-s { margin-top: 18px; }
 .mi-do { margin: 8px 0 6px; }
 .gap-f { margin-bottom: 12px; }
 .fo-btn { display: block; margin: 4px auto 20px; }
+.selo { display: flex; width: max-content; align-items: center; gap: 6px; margin-top: 9px; padding: 3px 11px 3px 4px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+.selo i { width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.selo.cheio { background: var(--accent-btn); color: #fff; } .selo.cheio i { background: #fff; color: var(--accent-btn); }
+.selo.meio { background: var(--card); color: var(--muted); } .selo.meio i { box-sizing: border-box; border: 2px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
