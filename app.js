@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 147; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 149; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -3227,7 +3227,7 @@ const unSel = (f, attrs) => { const c = unOf(f); return `<select class="input un
 const medForm = () => `<div class="med-new"><div class="grid2"><div class="field"><label for="mn-n">Nome da medida</label><input class="input" id="mn-n" maxlength="24" placeholder="fatia, pote, minha caneca" autocomplete="off"></div><div class="field"><label for="mn-g">Quanto pesa (g)</label><input class="input" id="mn-g" inputmode="decimal"></div></div><button class="btn soft sm" id="mn-ok">Criar medida</button></div>`;
 // lê o formulário, guarda e devolve o nome; '' se faltou algo
 function medAdd(f) {
-  const one = $('#mn-n').value.trim().replace(/\s+/g, ' ').toLowerCase(), g = num($('#mn-g').value);
+  const one = $('#mn-n').value.replace(/[<>&"'`]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(), g = num($('#mn-g').value);
   if (!one || !(g > 0) || one === 'g' || one === '+' || /^gramas?$/.test(one)) { toast('Escreva o nome e o peso em gramas'); return ''; }
   const L = (S.settings.med ||= {})[f.id] ||= [], o = L.find(x => x.one === one);
   if (o) o.g = g; else L.push({one, many: plUn(one), g});
@@ -3240,7 +3240,7 @@ function medSheet(f, back) {
 }
 function measure(f, q) {
   if (!f || !(q > 0)) return '';
-  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, one, many); };
+  const M = medOf(f), part = (one, many, g) => { const n = Math.round(q / g * 2) / 2; return n < 0.5 || n > 40 || Math.abs(n * g - q) / q > 0.25 ? '' : cnt(g < 20 ? Math.max(1, Math.round(n)) : n, esc(one), esc(many)); }; // nome de medida pode vir de outra pessoa: sai escapado
   const mine = unOf(f), mt = mine && part(mine.one, mine.many, mine.g);
   if (mt) return mt;
   if (M.ov) return part(M.u[1], M.u[2], M.ov);
@@ -3958,7 +3958,7 @@ function mdCheckSheet() {
   B.querySelectorAll('.md-q .un-sel').forEach(s => s.addEventListener('change', () => { const f = food(D.items[+s.dataset.i].f); if (s.value === '+') return medSheet(f, mdCheckSheet); unSet(f, s.value); mdCheckSheet(); }));
   B.querySelectorAll('.md-q input').forEach(n => n.addEventListener('input', () => { const x = D.items[+n.dataset.i]; const u = unOf(food(x.f)); x.q = (num(n.value) || 0) * (u ? u.g : 1) || null; x.hand = true; x.fromPlan = false; const r = n.closest('.md-r'); r.classList.toggle('need', !(x.q > 0)); r.querySelector('.md-m').innerHTML = mdNote(x); mdFoot(); }));
 }
-const mdNote = x => { const f = food(x.f); return x.q > 0 ? [unOf(f) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).map(esc).join(' · ') : 'quanto?'; };
+const mdNote = x => { const f = food(x.f); return x.q > 0 ? [unOf(f) ? `${dec(r1(x.q))} g` : measure(f, x.q), x.fromPlan ? 'do plano' : ''].filter(Boolean).join(' · ') : 'quanto?'; };
 function mdFoot() {
   const D = mdDraft, bad = D.items.filter(x => !x.f || !(x.q > 0)).length, t = D.items.reduce((t, x) => x.f && x.q > 0 ? addM(t, macrosOf(food(x.f), x.q)) : t, ZERO), b = $('#md-ok');
   $('#md-tot').innerHTML = t.k ? `<b>${fmt0(t.k)} kcal</b> · P ${fmt0(t.p)} · C ${fmt0(t.c)} · G ${fmt0(t.g)} g` : '';
