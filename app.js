@@ -1019,9 +1019,11 @@ function renderWelcome() {
   </section>`;
 }
 // partes do app que a pessoa usa (Ajustes › O que acompanhar). Sem escolha = ligada
-const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Água', 'meta diária'], ['supps', 'Suplementos', 'tarefas do dia'],
+const MODS = [['diet', 'Dieta', 'plano, refeições e calorias'], ['water', 'Água', 'meta diária'], ['supps', 'Suplementos', 'tarefas do dia'], ['micro', 'Micronutrientes', 'fibras, vitaminas e minerais'],
   ['gym', 'Musculação', TREINO_PROG ? 'divisão, músculos e sugestão de treino' : 'treinou ou não, e o tipo'], ['cardio', 'Aeróbico', 'minutos por dia'], ['body', 'Medidas', 'peso, % de gordura, circunferências e dobras']];
 const mod = k => (S.settings.mods || {})[k] !== false;
+// micronutrientes (Gian 29/12): desligado, somem das telas; o gerador continua escolhendo comida nutritiva, sem comentar
+const microOn = () => mod('micro') && mod('diet');
 // sem o programador, a aba Treino sai (Gian 28/12, cartão: "Tirar também a aba Treino"): o treino e o aeróbico se marcam em Hoje
 const areaOn = k => k === 'alim' ? mod('diet') : k === 'treino' ? TREINO_PROG && (mod('gym') || mod('cardio')) : k === 'corpo' ? mod('body') : true;
 const isStandalone = () => !!NAT || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
@@ -1339,7 +1341,7 @@ function renderWizard() {
       <div class="field"><label for="pg-sleep">Durmo às</label><input class="input" type="time" id="pg-sleep" value="${g.sleep || '23:00'}"></div>
     </div>${nav('Próximo', 'wiz-about')}`;
   else if (k === 'mods') body = `<h2>O que você quer acompanhar?</h2><div class="small muted" style="margin-bottom:10px">Dá para mudar depois em Ajustes.</div>
-    ${MODS.map(([m, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${m}" ${mod(m) ? 'checked' : ''} ${m === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}${nav()}`;
+    ${MODS.map(([m, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${m}" ${mod(m) ? 'checked' : ''} ${m === 'micro' && !mod('diet') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}${nav()}`;
   else if (k === 'diet') body = `<h2>Plano alimentar</h2>
     ${tot.k ? `<div class="daystat ok">✓ Plano pronto: ${fmt0(tot.k)} kcal · ${LM.p} ${fmt0(tot.p)} · ${LM.c} ${fmt0(tot.c)} · ${LM.g} ${fmt0(tot.g)} g em ${st.meals.length} refeições</div><div class="small muted" style="margin-top:6px">Fica em Dieta › Plano: toque em Editar em cada refeição para mudar.</div>
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar de novo</button></div>${nav()}`
@@ -1543,7 +1545,7 @@ function sqHtml(cls = 'card') {
     <div class="small muted" style="margin:4px 0 10px">Por exemplo: diabetes, pressão alta, doença celíaca, do coração, dos rins ou do fígado.</div>
     ${need ? `<div class="grid2" style="margin-bottom:8px"><div class="field"><label for="sq-sex">Sexo</label>${genSel('sq-sex', [['m', 'Masculino'], ['f', 'Feminino']], g.sex || 'm')}</div>
       <div class="field"><label for="sq-born">Nascimento</label><input class="input" id="sq-born" type="date" max="${todayISO()}" value="${g.born || ''}"></div></div>
-      <div class="small muted" style="margin:-2px 0 10px">As metas de vitaminas e minerais mudam com o sexo e a idade.</div>` : ''}
+      ${microOn() ? '<div class="small muted" style="margin:-2px 0 10px">As metas de vitaminas e minerais mudam com o sexo e a idade.</div>' : ''}` : ''}
     <div class="row" style="gap:8px"><button class="btn soft" data-action="sq" data-v="sim">Sim</button><button class="btn soft" data-action="sq" data-v="nao">Não</button></div></section>`;
 }
 function planFor(date) { let r = null; for (const v of allPlans()) if (!date || (v.from || '') <= date) r = v; return r || allPlans()[0]; }
@@ -2057,7 +2059,7 @@ function newFoodForm(prefill = {}, onSaved) {
     ${prefill.note ? `<div class="scan-note">${esc(prefill.note)}</div>` : ''}
     ${prefill.ean ? `<div class="small muted" style="margin-top:6px">Código de barras ${esc(prefill.ean)}</div>` : ''}
     ${prefill.drinks ? `<div class="small muted" style="margin-top:10px">É bebida alcoólica? Ela não precisa ter tabela no rótulo. Use os valores comuns de:</div><div class="chips nf-drinks">${DRINKS.map(d => `<button class="chip" data-action="nf-basic" data-n="${esc(d[1])}" data-l="${esc(d[0])}">${esc(d[0])}</button>`).join('')}</div>` : ''}
-    ${prefill.mi && !prefill.id ? `<div class="small muted" style="margin-top:4px">Do rótulo também: ${MORD.filter(k => prefill.mi[k] != null).slice(0, 5).map(k => `${miLow(k)} ${fmtMi(prefill.mi[k])} ${MINFO[k][1]}`).join(', ')} por 100 g. Entram nos micronutrientes do dia.</div>` : ''}
+    ${prefill.mi && !prefill.id && microOn() ? `<div class="small muted" style="margin-top:4px">Do rótulo também: ${MORD.filter(k => prefill.mi[k] != null).slice(0, 5).map(k => `${miLow(k)} ${fmtMi(prefill.mi[k])} ${MINFO[k][1]}`).join(', ')} por 100 g. Entram nos micronutrientes do dia.</div>` : ''}
     ${prefill.id || prefill.read ? '' : `<div class="grid2 nf-scan" style="margin-top:12px"><button class="btn soft" data-action="scan-label">${icon('scan')} Ler a tabela</button><button class="btn soft" data-action="scan-code">${icon('barcode')} Ler o código</button></div>`}
     <div class="small muted" style="margin:12px 0 6px">Valores por <b>100 g</b> (no rótulo, use a coluna de 100 g ou converta a porção).</div>
     <div class="grid4">
@@ -2705,7 +2707,7 @@ function prioFixSheet(fx, pm) {
   sheetCtx = {fix: fx, prio: pm, onClose: undo, after: nextPref};
   const short = m => esc(m.name.replace(/^.*·\s*/, '')), it2 = x => `${esc(x.f.n)} ${fmt0(x.q)} g`, pOn = pricesOn() || pm.prio !== 'nutri';
   let c0 = 0, c1 = 0; for (const x of fx) { c0 += x.from.c || 0; c1 += x.to.c ?? x.from.c ?? 0; }
-  const G = microGoals(), better = x => { const a = microOf(x.from.f) || {}, b = microOf(x.to.f) || {}; return MORD.filter(k => k !== 'na' && k !== 'vd' && G[k] && ((b[k] || 0) * x.to.q - (a[k] || 0) * x.from.q) / 100 / G[k] >= 0.08).slice(0, 2).map(k => MINFO[k][0].toLowerCase()); };
+  const G = microGoals(), better = x => { if (!microOn()) return []; const a = microOf(x.from.f) || {}, b = microOf(x.to.f) || {}; return MORD.filter(k => k !== 'na' && k !== 'vd' && G[k] && ((b[k] || 0) * x.to.q - (a[k] || 0) * x.from.q) / 100 / G[k] >= 0.08).slice(0, 2).map(k => MINFO[k][0].toLowerCase()); };
   const rows = fx.map((x, i) => { const bt = better(x); return `${i && fx[i - 1].m.id === x.m.id ? '' : `<div class="comp-mt fx-h">${short(x.m)}</div>`}<div class="fx-r"><s>${it2(x.from)}</s> → <b>${it2(x.to)}</b>${
     pOn && x.from.c != null && x.to.c != null ? `<br><span class="small muted">${fmtR(x.from.c)} → ${fmtR(x.to.c)}${bt.length ? ' · mais ' + bt.join(' e ') : ''}</span>` : bt.length ? `<br><span class="small muted">mais ${bt.join(' e ')}</span>` : ''}</div>`; }).join('');
   openSheet(`<h2>Isso muda o seu plano</h2>
@@ -4490,7 +4492,7 @@ function fonteDet(...ks) {
 function fontesSheet() {
   openSheet(`<h2>De onde vêm os números</h2>
     <div class="small muted" style="margin-bottom:10px">O app calcula por regras: não é consulta e não trata doença.</div>
-    ${FONTES.filter(f => TREINO_PROG || f[0] !== 'treino').map(f => `<div class="fo-b fo-all"><h3>${esc(f[1])}</h3>${fonteBody(f)}</div>`).join('')}
+    ${FONTES.filter(f => (TREINO_PROG || f[0] !== 'treino') && (microOn() || f[0] !== 'micro')).map(f => `<div class="fo-b fo-all"><h3>${esc(f[1])}</h3>${fonteBody(f)}</div>`).join('')}
     <button class="btn wide" data-action="close-sheet" style="margin-top:12px">Fechar</button>`);
 }
 function genEstHtml(g) {
@@ -4973,7 +4975,7 @@ function genPreviewHtml(v, first) {
     ${(() => { const t = microLine(v); return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}</div>` : ''; })()}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · ${LM.p} ${v.gen.p} · ${LM.c} ${v.gen.c} · ${LM.g} ${v.gen.g} g. Toque num alimento para trocar. No ×, sai o que você não come.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
-      const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
+      const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi && microOn() ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
       return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small class="gp-t">${icon('troca')}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
         ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}${outOf(a.id) ? ' <small>acabou</small>' : ''}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
@@ -5823,6 +5825,7 @@ const miLow = k => MINFO[k][0].replace(/^(\S+)/, w => w.toLowerCase());
 const miPor = k => (k === 'fib' ? 'pelas ' : /^vitamina/.test(miLow(k)) ? 'pela ' : 'pelo ') + miLow(k);
 // resumo curto: quantas metas o plano bate e o que fica abaixo (vitamina D e sódio à parte)
 function microLine(P) {
+  if (!microOn()) return '';
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
   const ks = MORD.filter(k => k !== 'na' && k !== 'vd'), ok = ks.filter(k => r.v[k] >= G[k] * 0.95), low = ks.filter(k => r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.95);
   return `Micronutrientes: ${ok.length} de ${ks.length} na meta${low.length ? `; abaixo: ${low.map(k => `${miLow(k)} (${fmt0(r.v[k] / G[k] * 100)}%)`).join(', ')}` : ''}.${r.v.na > G.na ? ` Sódio acima do limite (${fmt0(r.v.na)} mg, sem o sal de cozinha).` : ''}`;
@@ -5842,7 +5845,7 @@ function microRows(r, G, p) {
 // Gian 29/12: no dia só as barras; explicação e fonte ficam no Plano (planMicroHtml)
 // Gian 23/12: uma linha logo abaixo dos macros do dia, com cara de botão; tocar abre a lista ali mesmo
 function microCardHtml(date) {
-  if (sugOff(date)) return '';
+  if (!microOn() || sugOff(date)) return '';
   const r = dayMicro(date), G = microGoals(), p = plannedMicro(date);
   if (!p.K && !Object.keys(p.supp).length) return '';
   const nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
@@ -5851,7 +5854,7 @@ function microCardHtml(date) {
   </details>`;
 }
 function planMicroHtml(P) {
-  if (isMinor() || diaryOnly() || P.sugOff) return '';
+  if (!microOn() || isMinor() || diaryOnly() || P.sugOff) return '';
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
   const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
   return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
@@ -5949,7 +5952,7 @@ function microAdd(date, k, need, known, used) {
   return opts.length ? {m, opts} : null;
 }
 function microHubHtml(date) {
-  if (date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
+  if (!microOn() || date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
   // um nutriente por vez: o que mais falta e tem o que fazer sem mexer nos macros. Sem nada assim, não sugere
   const known = miKnown(date), list = [];
   for (const n of microNeeds(date)) {
@@ -7381,7 +7384,7 @@ document.addEventListener('input', ev => { if (ev.target.id !== 'pg-w') return; 
 document.addEventListener('click', ev => { const sm = ev.target.closest('summary'); if (sm && sm.parentElement) { sm.parentElement.classList.remove('anim'); sm.parentElement.dataset.user = '1'; } }, true);
 function cfgDiet() { return `<button class="btn primary wide prefs-btn" data-action="prefs">Revisar preferências</button>
   <section class="card"><h2>Suplementos</h2>
-    <div class="small muted" style="margin-bottom:8px">Com a dose no nome (ex.: Vitamina D 2000 UI), conta nos micronutrientes.</div>
+    ${microOn() ? '<div class="small muted" style="margin-bottom:8px">Com a dose no nome (ex.: Vitamina D 2000 UI), conta nos micronutrientes.</div>' : ''}
     ${supps().map((sp, i) => `<div class="row" style="margin-bottom:6px"><input class="input" data-supp="${i}" value="${esc(sp)}">${pricesOn() ? `<input class="input supp-r" data-supp-r="${i}" inputmode="decimal" value="${suppR()[sp] ? dec(suppR()[sp]) : ''}" placeholder="R$/mês" aria-label="Quanto gasta por mês com ${esc(sp)}">` : ''}<button class="x-btn" data-action="del-supp" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
     ${pricesOn() && supps().length ? '<div class="small muted" style="margin-bottom:6px">R$/mês: quanto você gasta por mês com cada um. Entra no custo do mês do plano.</div>' : ''}
     <button class="linkish" data-action="add-supp">+ Suplemento</button></section>`; }
@@ -7413,7 +7416,7 @@ function renderSettings() {
   let html = '';
   if (t === 'aparencia') html = themeCard();
   else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
-    ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'nutri' && !mod('body') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
+    ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'micro' && !mod('diet') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
     <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}${!TREINO_PROG && mod('cardio') ? `<section class="card"><h2>Meta de aeróbico</h2><div class="grid2">
     <div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
     <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
