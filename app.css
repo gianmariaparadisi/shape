@@ -1276,6 +1276,12 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-r .unit-btns { margin-top: 0; }
 .md-tot { margin-top: 10px; }
 .ft-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.ft-two .btn { display: flex; align-items: center; justify-content: center; min-height: 46px; }
+.ft-two svg { width: 26px; height: 26px; }
+.pf-new { margin-top: 10px; gap: 6px; flex-wrap: wrap; }
+.pf-new .linkish { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 5px 11px; white-space: nowrap; }
+.pf-new .linkish svg { width: 26px; height: 26px; }
+.pf-new:not(:has(.spacer)) .linkish { flex: 1 1 auto; }
 .ft-img { display: block; width: 100%; max-height: 40vh; object-fit: cover; border-radius: 12px; margin-bottom: 10px; }
 .ft-img.sm { max-height: 22vh; }
 .ft-img.wait { animation: ft-wait 1.6s ease-in-out infinite alternate; }
