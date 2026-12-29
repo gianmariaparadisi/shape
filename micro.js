@@ -173,6 +173,8 @@ window.MICRO = {keys: ["fib","ca","fe","mg","po","na","zn","va","vc","b12","fol"
 "b:chocolate-70-cacau":[10.9,73,11.9,228,715,20,3.31,2,0,0.28,0,0],
 "b:cafe-coado-sem-acucar":[0,2,0.01,3,49,2,0.02,0,0,0,2,0],
 "b:proteina-isolada-de-soja-po":[0,178,14.5,39,81,1005,4.03,0,0,0,176,0],
+"b:proteina-isolada-de-ervilha-po":[2.7,null,null,null,null,1007,null,null,null,null,null,null],
+"b:proteina-de-ervilha-e-arroz-po":[null,null,null,null,null,600,null,null,null,null,null,null],
 "b:arroz-polido-parboilizado-agulha-agulhinha-etc":[1.55,3.51,0.08,2.23,14.5,1.19,0.49,0,0,0,0,0],
 "b:arroz-integral":[2.72,5.15,0.26,58.1,74.4,1.23,0.68,0,0,0,0,0],
 "b:milho-em-grao":[4.25,3.15,0.45,26,212,245,0.61,13.2,6.2,0,46,0],
