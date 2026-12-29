@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 151; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 153; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -681,6 +681,9 @@ function tabBar() {
 const IDLE_MS = 10 * 60e3;
 const idleBack = () => Date.now() - (+localStorage.getItem('diario-visto') || 0) > IDLE_MS;
 let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
+// voltou de uma troca de versão: mesma tela, mesmo dia, mesma altura
+const volta = (() => { try { const v = JSON.parse(sessionStorage.getItem('shape-volta')); sessionStorage.removeItem('shape-volta'); return v && v.hoje === todayISO() && !idleBack() ? v : null; } catch { return null; } })();
+if (volta) { cur.area = volta.area; Object.assign(cur.sub, volta.sub); cur.date = volta.date; }
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
 const view = $('#view');
@@ -1353,7 +1356,53 @@ function renderWizard() {
 }
 // transição entre telas: desliza para o lado da aba (ou do dia) para onde a pessoa foi
 let lastView = null, animKey = null;
-function render() { render0(); afterRender(); if (demo) demoPaint(); }
+// Gian 28/12: "clicar algo e o app piscar e subir tudo e eu perder a posição". Cada toque redesenha a tela; quando algo
+// acima do toque muda de altura (as sugestões do dia aparecem ou somem, o outro dia é mais curto), o resto saía do lugar.
+// Antes de redesenhar guarda onde estava o que a pessoa olhava e depois devolve ao mesmo ponto da tela
+let tapAt = null; // último toque: {key, y, t}
+const mealBox = id => document.querySelector(`#view .mc-head[data-meal="${CSS.escape(id)}"]`)?.closest('.meal');
+const screenKey = () => cur.area + ':' + cur.tab;
+function posKey(el) {
+  const m = el.closest('#view .meal')?.querySelector('.mc-head[data-meal]'); if (m) return {meal: m.dataset.meal};
+  const a = el.closest('#view [data-action]'); if (!a) return null;
+  return {sel: '#view ' + [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('')};
+}
+function posFind(k) {
+  if (k.meal) return mealBox(k.meal);
+  const l = document.querySelectorAll(k.sel); return l.length === 1 ? l[0] : null; // repetido na tela: não dá para saber qual era
+}
+document.addEventListener('click', ev => { const key = ev.target.closest && posKey(ev.target); tapAt = {key, y: scrollY, t: Date.now()}; }, true);
+function posSave() {
+  const tap = tapAt && Date.now() - tapAt.t < 800 ? tapAt : null, y = lockY != null ? lockY : scrollY;
+  if (tap && tap.y > 0 && lockY == null && y === 0) return null; // a ação mandou para o topo de propósito
+  let key = tap && tap.key;
+  if (!key && y > 0) {
+    const h = $('.top').offsetHeight, m = [...view.querySelectorAll('.meal')].find(e => { const b = e.getBoundingClientRect(); return b.bottom > h + 24 && b.top < innerHeight * .6; });
+    if (m) key = posKey(m);
+  }
+  const el = key && posFind(key);
+  return el ? {key, scr: lastScr, top: el.getBoundingClientRect().top} : null;
+}
+function posBack(p) {
+  // mudou de tela com a folha ainda descendo: a tela nova começa do alto, não na altura da antiga
+  if (lockY != null && lastScr && lastScr !== screenKey()) { lockY = 0; document.body.style.top = '0px'; }
+  if (!p || p.scr !== screenKey()) return;
+  const el = posFind(p.key); if (!el) return;
+  const d = Math.round(el.getBoundingClientRect().top - p.top); if (!d) return;
+  // com uma folha aberta a página está presa: acerta o ponto para onde ela volta
+  if (lockY != null) { lockY = Math.max(0, lockY + d); document.body.style.top = -lockY + 'px'; } else scrollTo(0, scrollY + d);
+}
+// os desenhos já carregados são reaproveitados: imagem recriada a cada toque pisca no iPhone
+const artImgs = () => [...document.querySelectorAll('#cena img, #view img')];
+let lastScr = null;
+function render() {
+  const pos = posSave(), imgs = artImgs();
+  render0();
+  for (const n of artImgs()) { const i = imgs.findIndex(o => o.outerHTML === n.outerHTML); if (i >= 0) n.replaceWith(imgs.splice(i, 1)[0]); }
+  posBack(pos); lastScr = screenKey();
+  afterRender(); if (demo) demoPaint();
+}
+const setHtml = (el, h) => { if (el.htmlNow !== h) { el.innerHTML = h; el.htmlNow = h; } };
 function afterRender() {
   const vk = !S.settings.owner ? 'welcome' : acctGate() ? 'conta' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
   if (lastView && lastView !== vk) {
@@ -1363,8 +1412,9 @@ function afterRender() {
     else if (a0 === a1 && s0 === s1) dir = (d1 || '').localeCompare(d0 || '');
     else if (a0 === a1) { const subs = (AREAS[a1]?.subs || []).map(x => x[0]); dir = subs.indexOf(s1) - subs.indexOf(s0); }
     else { const order = Object.keys(AREAS); dir = order.indexOf(a1) - order.indexOf(a0); }
-    view.classList.remove('v-in', 'v-in-l', 'v-in-r'); void view.offsetWidth;
-    view.classList.add(dir > 0 ? 'v-in-r' : dir < 0 ? 'v-in-l' : 'v-in');
+    view.classList.remove('v-in', 'v-in-l', 'v-in-r');
+    // só mudou o dia: troca direto, sem apagar a tela e acender de novo
+    if (!(a0 === a1 && s0 === s1 && d0 !== d1)) { void view.offsetWidth; view.classList.add(dir > 0 ? 'v-in-r' : dir < 0 ? 'v-in-l' : 'v-in'); }
   }
   lastView = vk; swHint();
   if (animKey) { view.querySelectorAll('[data-anim]').forEach(e => { if (e.dataset.anim === animKey) e.classList.add('anim-in'); }); animKey = null; }
@@ -1388,12 +1438,12 @@ function render0() {
   if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
-  $('#tabs').innerHTML = tabBar(); $('#tabs').classList.toggle('tres', !TREINO_PROG);
+  setHtml($('#tabs'), tabBar()); $('#tabs').classList.toggle('tres', !TREINO_PROG);
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
   const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
   const onSub = ([k, , a]) => a ? a === cur.area && (a === 'evo' || k === cur.tab) : k === cur.tab;
-  $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join('');
+  setHtml($('#subtabs'), subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join(''));
   $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
   const showDate = A.subs.length && cur.tab === 'dia';
   $('.datebar').style.display = showDate ? '' : 'none';
@@ -3080,18 +3130,62 @@ function qtyBind(f, onQ) {
   qtyUnits(f); draw();
 }
 // alimento planejado, ainda não comido: mudar a quantidade só nesse dia (Gian 28/12) ou trocar
+// trocar pelo pop-up do alimento (Gian 28/12: "só consegue trocar se for muito certeira pra clicar", "aparecer no pop up
+// tb"): um botão largo no alto, antes da quantidade, em qualquer alimento do dia (por marcar, marcado ou fora do plano).
+// Abre a folha só da troca, sem campo de número, para o teclado não cobrir as opções
+const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span aria-hidden="true">⇆</span> Trocar por outro alimento</button>`;
+// o que está sendo trocado: item do plano (por marcar ou marcado) ou alimento solto. it é o item do plano, ou um de
+// mentira com o próprio alimento, para as trocas e a quantidade saírem da mesma conta
+function swapWhat({meal, item, entry, x}) {
+  const day = getDay(cur.date);
+  const e = entry && (day.meals[meal] || []).find(y => y.id === entry), ex = x && ((day.extra || {})[meal] || []).find(y => y.id === x), pl = item || (e && e.pl), pi = pl && findPlanItem(meal, pl);
+  if (pi && pi.opts[0] && food(pi.opts[0].f)) return {it: pi, pl, oi: e ? e.oi : planOi(cur.date, pi), now: food(e ? e.f : pi.opts[planOi(cur.date, pi)].f)};
+  const o = e || ex; return o && food(o.f) ? {it: {id: o.id, opts: [{f: o.f, q: o.q}]}, now: food(o.f), kind: e ? 'entry' : 'extra', id: o.id} : null;
+}
+function swapSheet(w) {
+  const X = swapWhat(w); if (!X || !X.now) return;
+  const {meal} = w, at = `data-meal="${meal}"`;
+  const list = X.pl ? planOptsHtml(X.it, X.oi, w.entry ? 'swap-to' : 'eat-opt', w.entry ? `${at} data-entry="${w.entry}"` : `${at} data-item="${X.pl}"`, w.entry ? `${at} data-entry="${w.entry}"` : `${at} data-item="${X.pl}"`)
+    : autoSubsHtml(itemAutoSubs(X.it).map(y => ({...y, from: X.now})), `${at} data-id="${X.id}" data-kind="${X.kind}"`);
+  const only = X.pl ? X.it.opts.length < 2 && sugOff() : !list; // nada para listar: vai direto para a busca
+  if (only) return swapFind(w);
+  openSheet(`<h2>Trocar ${esc(X.now.n.toLowerCase())}</h2>
+    <button class="btn soft wide" style="margin-bottom:12px" data-action="swap-find">Buscar outro alimento</button>
+    ${list}
+    <div class="row" style="margin-top:12px"><button class="btn" data-action="swap-back">Voltar</button></div>`);
+  sheetCtx = {swapW: w}; $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0;
+}
+// a busca: qualquer alimento, na quantidade que mais aproxima os macros
+function swapFind(w) {
+  const X = swapWhat(w); if (!X) return;
+  const date = cur.date, o = X.it.opts[0], f0 = food(o.f);
+  pickFood(`Trocar ${X.now.n.toLowerCase()}`, (fid, q) => X.pl ? swapAny(date, w.meal, {item: X.pl, entry: w.entry}, fid, q) : swapFree(date, w.meal, X.id, X.kind, fid, q),
+    // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
+    sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(X.it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
+  sheetCtx.confirmLabel = 'Trocar';
+}
+// troca de um alimento solto (fora do plano): fica como estava, marcado ou por marcar
+function swapFree(date, meal, id, kind, fid, q) {
+  const before = JSON.stringify(getDay(date));
+  editDay(date, d => {
+    if (kind === 'extra') { const x = ((d.extra || {})[meal] || []).find(y => y.id === id); if (x) { x.f = fid; x.q = q; } }
+    else { const arr = d.meals[meal] || [], i = arr.findIndex(y => y.id === id); if (i >= 0) arr[i] = {...makeEntry(fid, q), id}; }
+  });
+  delete openSubs[`${date}:${meal}:${id}`];
+  if (!$('#sheet').hidden) closeSheet(true);
+  compMemo = {}; render(); toast('Trocado', () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); compMemo = {}; save(); render(); });
+}
 function pendingSheet(mealId, itemId) {
   const pi = findPlanItem(mealId, itemId), date = cur.date;
   if (!pi) return;
   const oi = planOi(date, pi), f = food(pi.opts[oi].f), q0 = pi.opts[oi].q;
   sheetCtx = {mealId, itemId, menuF: f.id};
   const orig = () => `<button class="linkish small" data-action="unadj" data-item="${itemId}">${oi ? 'Voltar ao plano' : `Voltar para ${fmt0(q0)} g`}</button>`;
-  openSheet(`<h2>${esc(f.n)}</h2>
+  openSheet(`<h2>${esc(f.n)}</h2>${swapBtn({meal: mealId, item: itemId})}
     ${qtyBox(f, planQ(date, pi) || q0)}
     <div class="qty-n small muted"><span>${date === todayISO() ? 'Vale só hoje' : `Vale só em ${shortDate(date)}`}</span><span id="qty-o">${planQ(date, pi) !== q0 || oi ? orig() : ''}</span></div>
-    ${pi.opts.length > 1 || !sugOff(date) ? `<h3 style="margin:18px 0 8px">Trocar</h3>${planOptsHtml(pi, oi, 'eat-opt', '', `data-meal="${mealId}" data-item="${itemId}"`)}` : ''}
     ${avoidRow(f)}
-    <div class="row" style="margin-top:14px"><button class="btn" data-action="eat-other">Buscar outro alimento</button><div class="spacer"></div>
+    <div class="row" style="margin-top:14px"><div class="spacer"></div>
     <button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => {
     if (q === planQ(date, pi)) return;
@@ -3107,7 +3201,7 @@ function extraSheet(mealId, id) {
   const date = cur.date, get = d => ((d.extra || {})[mealId] || []).find(x => x.id === id), x = get(getDay(date)), f = x && food(x.f);
   if (!f) return;
   sheetCtx = {menuF: f.id};
-  openSheet(`<h2>${esc(f.n)}</h2>${qtyBox(f, x.q)}${avoidRow(f)}
+  openSheet(`<h2>${esc(f.n)}</h2>${swapBtn({meal: mealId, x: id})}${qtyBox(f, x.q)}${avoidRow(f)}
     <div class="row" style="margin-top:14px"><button class="btn danger" data-action="extra-out" data-meal="${mealId}" data-id="${id}">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
   qtyBind(f, q => { if (!get(getDay(date)) || get(getDay(date)).q === q) return; editDay(date, d => { get(d).q = q; }); compMemo = {}; render(); });
 }
@@ -3128,18 +3222,10 @@ function editEntrySheet(mealId, entryId) {
   const e = (day.meals[mealId] || []).find(x => x.id === entryId);
   if (!e) return;
   sheetCtx = {mealId, entryId, menuF: e.f};
-  const pi = e.pl ? findPlanItem(mealId, e.pl) : null;
-  const m = entryMacros(e);
-  let swaps = '';
-  if (pi && pi.opts.length > 1) {
-    swaps = `<h3 style="margin-top:18px">Substituições do plano</h3>
-      <div class="small muted" style="margin-bottom:8px">Comparadas com a opção principal.</div>` + planOptsHtml(pi, e.oi, 'swap-to');
-  }
   const ef = food(e.f);
-  openSheet(`<h2>${esc(e.n)}</h2>
+  openSheet(`<h2>${esc(e.n)}</h2>${ef ? swapBtn({meal: mealId, entry: entryId}) : ''}
     ${ef ? brandSelHtml(ef) : ''}
     ${qtyBox(ef, e.q)}
-    ${swaps}
     ${avoidRow(ef)}
     <div class="row" style="margin-top:12px"><button class="btn danger" data-action="del-entry">Remover</button>
     <div class="spacer"></div><span class="small muted" id="autosave">salva sozinho</span><button class="btn primary" data-action="close-sheet">Pronto</button></div>`);
@@ -7684,17 +7770,13 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'auto-swap': {
-      const {meal, id, kind, f: fid} = el.dataset, q = +el.dataset.q;
-      if (!food(fid)) break;
-      const before = JSON.stringify(getDay(date));
-      editDay(date, d => {
-        if (kind === 'extra') { const x = ((d.extra || {})[meal] || []).find(y => y.id === id); if (x) { x.f = fid; x.q = q; } }
-        else { const arr = d.meals[meal] || [], i = arr.findIndex(y => y.id === id); if (i >= 0) arr[i] = {...makeEntry(fid, q), id}; }
-      });
-      delete openSubs[`${date}:${meal}:${id}`];
-      render(); toast('Trocado', () => { S.days[date] = JSON.parse(before); save(); render(); });
+      const {meal, id, kind, f: fid} = el.dataset;
+      if (food(fid)) swapFree(date, meal, id, kind, fid, +el.dataset.q);
       break;
     }
+    case 'swap-sheet': { const {meal, item, entry, x} = el.dataset; swapSheet({meal, item, entry, x}); break; }
+    case 'swap-find': if (sheetCtx && sheetCtx.swapW) swapFind(sheetCtx.swapW); break;
+    case 'swap-back': { const w = sheetCtx && sheetCtx.swapW; if (!w) break; if (w.item) pendingSheet(w.meal, w.item); else if (w.entry) editEntrySheet(w.meal, w.entry); else extraSheet(w.meal, w.x); break; }
     case 'extra-out': {
       if (!$('#sheet').hidden) closeSheet();
       // × de qualquer item cinza que entrou no dia (sugestão, planejado ou troca): sai de hoje.
@@ -7979,15 +8061,7 @@ document.addEventListener('click', ev => {
       toast(oi === 0 ? 'Voltou ao principal' : 'Troca planejada. Marque quando comer', () => { editDay(date, d => { if (prev.a == null) delete (d.adj || {})[it.id]; else (d.adj ||= {})[it.id] = prev.a; if (prev.o == null) delete (d.adjO || {})[it.id]; else (d.adjO ||= {})[it.id] = prev.o; }); render(); });
       break;
     }
-    case 'eat-other': { // qualquer alimento no lugar do item do plano (ou do que já foi marcado nele)
-      const {mealId, itemId} = el.dataset.meal ? {mealId: el.dataset.meal, itemId: el.dataset.item} : sheetCtx, entry = el.dataset.entry;
-      const it = findPlanItem(mealId, itemId), o = it.opts[0], f0 = food(o.f);
-      pickFood(`Trocar ${f0.n.toLowerCase()}`, (fid, q) => swapAny(date, mealId, {item: itemId, entry}, fid, q),
-        // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
-        sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
-      sheetCtx.confirmLabel = 'Trocar';
-      break;
-    }
+    case 'eat-other': { const {meal, item, entry} = el.dataset; swapFind(entry ? {meal, entry} : {meal, item}); break; }
 
     case 'gym': {
       const v = el.dataset.v === '1';
@@ -8371,9 +8445,19 @@ if (!NAT && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   // o iPhone deixa o app aberto em segundo plano: ao voltar para ele, procura versão nova
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
   }).catch(() => {});
-  // quando uma versão nova assume, recarrega uma vez para já mostrar a nova
+  // versão nova assumiu: recarrega na hora só se ninguém tocou em nada ainda. No meio do uso, espera o app sair da tela
+  // (recarregar ali piscava, voltava para o topo e perdia o dia aberto)
   let reloaded = false; const hadSW = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadSW) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadSW) return; pend = true; if (!used) go(); });
+  let pend = false, used = false;
+  const go = () => {
+    if (!pend || reloaded || !$('#sheet').hidden || S.settings.wiz != null || demo || document.activeElement?.matches('input, select, textarea')) return;
+    reloaded = true;
+    sessionStorage.setItem('shape-volta', JSON.stringify({area: cur.area, sub: cur.sub, date: cur.date, hoje: todayISO(), y: scrollY}));
+    location.reload();
+  };
+  for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { used = true; }, {capture: true, passive: true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') go(); });
 }
 
 S.plan.id = S.plan.id || 'p0';
@@ -8382,7 +8466,7 @@ rotatePlans();
 applyTheme();
 // quem já tinha conta antes da v125: os dados daqui são dela, e a próxima sincronização confere se falta algo
 { const a = acct(); if (a && a.last && !a.first && !dono()) setDono({uid: a.uid, label: a.email || a.name || '', dirty: 1}); }
-render();
+render(); if (volta) scrollTo(0, volta.y);
 fixSoon(1200, true);
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acctGate() === 'first') acctFirst(); else if (acct()) acctSync().catch(() => {});
