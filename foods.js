@@ -185,4 +185,7 @@ window.BASE_FOODS = [
   {n:"Chocolate 70% cacau", k:580, p:7.8, c:46.0, g:43.0},
   {n:"Café coado sem açúcar", k:9, p:0.7, c:1.5, g:0.1, u:50, un:"xícara"},
   {n:"Proteína isolada de soja (pó)", k:335, p:88.3, c:0, g:3.4, u:30, un:"scoop"},
+  // rótulos da Growth (gsuplementos.com.br, dez/2026), porção de 30 g passada para 100 g: proteína da ervilha e Blend Vegan natural
+  {n:"Proteína isolada de ervilha (pó)", k:437, p:83.3, c:2.3, g:9.7, u:30, un:"scoop"},
+  {n:"Proteína de ervilha e arroz (pó)", k:317, p:73.3, c:0, g:3.3, u:30, un:"scoop"},
 ];
