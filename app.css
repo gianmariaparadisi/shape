@@ -1432,3 +1432,9 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub-seg { display: flex; margin-bottom: 12px; }
 .hub-seg button { flex: 1; min-height: 38px; }
 .hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }
+/* micronutrientes: nome em cinza claro, sem fundo, embaixo dos anéis (Gian 29/12, opção C) */
+.summary .mi-in { margin-top: 8px; text-align: center; }
+.summary .mi-in > summary { display: inline-block; position: relative; background: none; color: var(--faint); font-weight: 500; }
+.summary .mi-in > summary::before { content: ''; position: absolute; inset: -9px -14px; }
+.summary .mi-in .mi-grid { text-align: left; }
+@media (max-width: 359px) { .mi-grid { grid-template-columns: 1fr; } }

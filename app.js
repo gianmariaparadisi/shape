@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 167; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 168; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -5849,8 +5849,7 @@ function microCardHtml(date) {
   if (!microOn() || sugOff(date)) return '';
   const r = dayMicro(date), G = microGoals(), p = plannedMicro(date);
   if (!p.K && !Object.keys(p.supp).length) return '';
-  const nOk = MORD.filter(k => k !== 'na' && r.v[k] >= G[k]).length;
-  return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes · ${nOk} de 11 na meta</summary>
+  return `<details class="mi-in" data-keep="mi-d" ${keepOpen.has('mi-d') ? 'open' : ''}><summary class="linkish small">Micronutrientes</summary>
     <div class="mi-grid">${microRows(r, G, p)}</div>
   </details>`;
 }
