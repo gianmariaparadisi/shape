@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 152; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 153; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -681,6 +681,9 @@ function tabBar() {
 const IDLE_MS = 10 * 60e3;
 const idleBack = () => Date.now() - (+localStorage.getItem('diario-visto') || 0) > IDLE_MS;
 let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
+// voltou de uma troca de versão: mesma tela, mesmo dia, mesma altura
+const volta = (() => { try { const v = JSON.parse(sessionStorage.getItem('shape-volta')); sessionStorage.removeItem('shape-volta'); return v && v.hoje === todayISO() && !idleBack() ? v : null; } catch { return null; } })();
+if (volta) { cur.area = volta.area; Object.assign(cur.sub, volta.sub); cur.date = volta.date; }
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
 const view = $('#view');
@@ -1353,7 +1356,53 @@ function renderWizard() {
 }
 // transição entre telas: desliza para o lado da aba (ou do dia) para onde a pessoa foi
 let lastView = null, animKey = null;
-function render() { render0(); afterRender(); if (demo) demoPaint(); }
+// Gian 28/12: "clicar algo e o app piscar e subir tudo e eu perder a posição". Cada toque redesenha a tela; quando algo
+// acima do toque muda de altura (as sugestões do dia aparecem ou somem, o outro dia é mais curto), o resto saía do lugar.
+// Antes de redesenhar guarda onde estava o que a pessoa olhava e depois devolve ao mesmo ponto da tela
+let tapAt = null; // último toque: {key, y, t}
+const mealBox = id => document.querySelector(`#view .mc-head[data-meal="${CSS.escape(id)}"]`)?.closest('.meal');
+const screenKey = () => cur.area + ':' + cur.tab;
+function posKey(el) {
+  const m = el.closest('#view .meal')?.querySelector('.mc-head[data-meal]'); if (m) return {meal: m.dataset.meal};
+  const a = el.closest('#view [data-action]'); if (!a) return null;
+  return {sel: '#view ' + [...a.attributes].filter(x => x.name.startsWith('data-')).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('')};
+}
+function posFind(k) {
+  if (k.meal) return mealBox(k.meal);
+  const l = document.querySelectorAll(k.sel); return l.length === 1 ? l[0] : null; // repetido na tela: não dá para saber qual era
+}
+document.addEventListener('click', ev => { const key = ev.target.closest && posKey(ev.target); tapAt = {key, y: scrollY, t: Date.now()}; }, true);
+function posSave() {
+  const tap = tapAt && Date.now() - tapAt.t < 800 ? tapAt : null, y = lockY != null ? lockY : scrollY;
+  if (tap && tap.y > 0 && lockY == null && y === 0) return null; // a ação mandou para o topo de propósito
+  let key = tap && tap.key;
+  if (!key && y > 0) {
+    const h = $('.top').offsetHeight, m = [...view.querySelectorAll('.meal')].find(e => { const b = e.getBoundingClientRect(); return b.bottom > h + 24 && b.top < innerHeight * .6; });
+    if (m) key = posKey(m);
+  }
+  const el = key && posFind(key);
+  return el ? {key, scr: lastScr, top: el.getBoundingClientRect().top} : null;
+}
+function posBack(p) {
+  // mudou de tela com a folha ainda descendo: a tela nova começa do alto, não na altura da antiga
+  if (lockY != null && lastScr && lastScr !== screenKey()) { lockY = 0; document.body.style.top = '0px'; }
+  if (!p || p.scr !== screenKey()) return;
+  const el = posFind(p.key); if (!el) return;
+  const d = Math.round(el.getBoundingClientRect().top - p.top); if (!d) return;
+  // com uma folha aberta a página está presa: acerta o ponto para onde ela volta
+  if (lockY != null) { lockY = Math.max(0, lockY + d); document.body.style.top = -lockY + 'px'; } else scrollTo(0, scrollY + d);
+}
+// os desenhos já carregados são reaproveitados: imagem recriada a cada toque pisca no iPhone
+const artImgs = () => [...document.querySelectorAll('#cena img, #view img')];
+let lastScr = null;
+function render() {
+  const pos = posSave(), imgs = artImgs();
+  render0();
+  for (const n of artImgs()) { const i = imgs.findIndex(o => o.outerHTML === n.outerHTML); if (i >= 0) n.replaceWith(imgs.splice(i, 1)[0]); }
+  posBack(pos); lastScr = screenKey();
+  afterRender(); if (demo) demoPaint();
+}
+const setHtml = (el, h) => { if (el.htmlNow !== h) { el.innerHTML = h; el.htmlNow = h; } };
 function afterRender() {
   const vk = !S.settings.owner ? 'welcome' : acctGate() ? 'conta' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
   if (lastView && lastView !== vk) {
@@ -1363,8 +1412,9 @@ function afterRender() {
     else if (a0 === a1 && s0 === s1) dir = (d1 || '').localeCompare(d0 || '');
     else if (a0 === a1) { const subs = (AREAS[a1]?.subs || []).map(x => x[0]); dir = subs.indexOf(s1) - subs.indexOf(s0); }
     else { const order = Object.keys(AREAS); dir = order.indexOf(a1) - order.indexOf(a0); }
-    view.classList.remove('v-in', 'v-in-l', 'v-in-r'); void view.offsetWidth;
-    view.classList.add(dir > 0 ? 'v-in-r' : dir < 0 ? 'v-in-l' : 'v-in');
+    view.classList.remove('v-in', 'v-in-l', 'v-in-r');
+    // só mudou o dia: troca direto, sem apagar a tela e acender de novo
+    if (!(a0 === a1 && s0 === s1 && d0 !== d1)) { void view.offsetWidth; view.classList.add(dir > 0 ? 'v-in-r' : dir < 0 ? 'v-in-l' : 'v-in'); }
   }
   lastView = vk; swHint();
   if (animKey) { view.querySelectorAll('[data-anim]').forEach(e => { if (e.dataset.anim === animKey) e.classList.add('anim-in'); }); animKey = null; }
@@ -1388,12 +1438,12 @@ function render0() {
   if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
   if (cur.area === 'hoje') cur.date = todayISO();
-  $('#tabs').innerHTML = tabBar(); $('#tabs').classList.toggle('tres', !TREINO_PROG);
+  setHtml($('#tabs'), tabBar()); $('#tabs').classList.toggle('tres', !TREINO_PROG);
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
   const subs = tabOf(cur.area) === 'evo' ? evoSubs().map(([a, k, l]) => [k, l, a]) : A.subs;
   const onSub = ([k, , a]) => a ? a === cur.area && (a === 'evo' || k === cur.tab) : k === cur.tab;
-  $('#subtabs').innerHTML = subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join('');
+  setHtml($('#subtabs'), subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join(''));
   $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
   const showDate = A.subs.length && cur.tab === 'dia';
   $('.datebar').style.display = showDate ? '' : 'none';
@@ -8483,9 +8533,19 @@ if (!NAT && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   // o iPhone deixa o app aberto em segundo plano: ao voltar para ele, procura versão nova
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
   }).catch(() => {});
-  // quando uma versão nova assume, recarrega uma vez para já mostrar a nova
+  // versão nova assumiu: recarrega na hora só se ninguém tocou em nada ainda. No meio do uso, espera o app sair da tela
+  // (recarregar ali piscava, voltava para o topo e perdia o dia aberto)
   let reloaded = false; const hadSW = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && hadSW) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadSW) return; pend = true; if (!used) go(); });
+  let pend = false, used = false;
+  const go = () => {
+    if (!pend || reloaded || !$('#sheet').hidden || S.settings.wiz != null || demo || document.activeElement?.matches('input, select, textarea')) return;
+    reloaded = true;
+    sessionStorage.setItem('shape-volta', JSON.stringify({area: cur.area, sub: cur.sub, date: cur.date, hoje: todayISO(), y: scrollY}));
+    location.reload();
+  };
+  for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { used = true; }, {capture: true, passive: true});
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') go(); });
 }
 
 S.plan.id = S.plan.id || 'p0';
@@ -8494,7 +8554,7 @@ rotatePlans();
 applyTheme();
 // quem já tinha conta antes da v125: os dados daqui são dela, e a próxima sincronização confere se falta algo
 { const a = acct(); if (a && a.last && !a.first && !dono()) setDono({uid: a.uid, label: a.email || a.name || '', dirty: 1}); }
-render();
+render(); if (volta) scrollTo(0, volta.y);
 fixSoon(1200, true);
 if (cloud()) cloudSync().catch(() => {});
 if (gBack) googleBack(gBack); else if (acctGate() === 'first') acctFirst(); else if (acct()) acctSync().catch(() => {});
