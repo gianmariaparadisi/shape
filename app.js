@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 172; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 173; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -7049,16 +7049,19 @@ const dzNoMes = ym => { const z = dzSt(); return Math.max(Object.values(z.f).fil
 const prevMonth = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 2, 1)).slice(0, 7); };
 // meta do mês (Gian 29/12): 10 no primeiro. Bateu, sobe um quinto no mês seguinte. Não bateu, alivia: a média do que a pessoa
 // cumpriu nos dois últimos meses, no máximo três quartos da meta que passou, nunca menos de 8. Só olha dois meses para trás
+// Quem começa nos últimos dias tem uma meta que cabe neles, 3 desafios a cada 2 dias, e no mês seguinte começa do 10
 const DZ_META = [8, 10, 40];
+const dzMeta1 = t => Math.max(2, Math.min(DZ_META[1], Math.round(1.5 * (daysBetween(t, iso(new Date(+t.slice(0, 4), +t.slice(5, 7), 0))) + 1))));
 function dzMeta(a, b) { // a = mês passado, b = o anterior, cada um {m: meta, n: cumpridos} ou nada
   const [min, ini, max] = DZ_META; if (!a && !b) return ini;
+  if (a && a.n >= a.m && a.m < min) return ini;
   if (a && a.n >= a.m) return Math.min(max, a.m + Math.max(2, Math.round(a.m / 5)));
   const l = [a || {n: 0}, b].filter(Boolean), md = Math.round(l.reduce((s, x) => s + x.n, 0) / l.length);
   return Math.max(min, Math.min(Math.round((a || b).m * .75), md));
 }
 function dzMesMeta(t) {
   const m1 = prevMonth(t.slice(0, 7)), de = m => (dzSt().mes[m] || {}).m ? {m: dzSt().mes[m].m, n: dzNoMes(m)} : null;
-  return dzMeta(de(m1), de(prevMonth(m1)));
+  const a = de(m1), b = de(prevMonth(m1)); return a || b ? dzMeta(a, b) : dzMeta1(t);
 }
 // sorteio que dá igual em qualquer aparelho da mesma conta, no mesmo dia
 function dzRnd(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
@@ -7082,6 +7085,8 @@ function dzTick() {
   if (!z.ini) { z.ini = t; ch = true; for (const p of DZ_PRIM) if (p.on() && p.ok()) z.f['p:' + p.k] = ''; }
   const ym = t.slice(0, 7);
   if (!z.mes[ym]) { z.mes[ym] = {m: dzMesMeta(t)}; ch = true; }
+  // a v172 deu 10 a quem começou no fim do mês
+  else if (z.ini.startsWith(ym) && Object.keys(z.mes).length === 1 && z.mes[ym].m > dzMeta1(z.ini)) { z.mes[ym].m = dzMeta1(z.ini); ch = true; }
   for (const p of dzPrim()) if (p.ok()) cumpriu('p:' + p.k, t, p.t);
   // os de ontem ainda valem hoje: dá para marcar o jantar na manhã seguinte
   for (const c of z.cur) if (!c.ok && DZ_TIPOS[c.k] && dzVal(c) >= c.m) {
