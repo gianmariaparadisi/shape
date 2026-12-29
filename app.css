@@ -1308,7 +1308,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .dz-x { flex: none; min-height: 36px; min-width: 36px; padding: 4px 12px; margin: 0; }
 .dz-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; min-height: 36px; font: inherit; color: inherit; text-align: left; }
 .dz-s { color: var(--muted); font-size: 20px; }
-.dz-mes .dz-b { margin: 2px 0 8px; }
 /* a estampa de frutas: banner da pessoa */
 .est-c { margin-bottom: 12px; }
 .capa.est-b { height: auto; aspect-ratio: 366 / 252; margin: 0; display: block; }
@@ -1316,6 +1315,16 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .est-t { text-align: center; font-size: 14px; margin-top: 8px; }
 .dz-frs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dz-frs .estp, .est-a .estp { background: var(--e-fundo); border-radius: 14px; overflow: hidden; }
+.mes-p { display: grid; gap: 10px; }
+.mes-p > * { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 14px; }
+.mes-p > button { border-radius: 20px; background: var(--accent-soft); color: var(--sec-strong); }
+.mes-p > button:active { transform: scale(.97); }
+.mes-i { position: relative; width: 88px; height: 88px; }
+.mes-i > span { position: absolute; inset: 0; }
+.mes-i img { display: block; width: 100%; height: 100%; }
+.mes-i > img { filter: grayscale(1); opacity: .28; }
+.dz-mes h2 .sub { white-space: nowrap; }
+.mes-t { text-align: center; margin-top: 8px; }
 .est-a { text-align: center; margin-bottom: 14px; }
 .est-a .estp { border-radius: 20px; margin-bottom: 8px; }
 .am-i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg); color: var(--text); display: grid; place-items: center; font-weight: 700; }
