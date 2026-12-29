@@ -1397,7 +1397,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .fin .ok b { color: var(--accent-strong); }
 .daystat.done .linkish { margin-top: 8px; }
 .daystat.done > .small { margin-top: 8px; }
-.mi-hub .mi-s + .mi-s { margin-top: 18px; }
+.hub .mi-s + .mi-s { margin-top: 18px; }
 .mi-do { margin: 8px 0 6px; }
 .gap-f { margin-bottom: 12px; }
 .fo-btn { display: block; margin: 4px auto 20px; }
@@ -1412,3 +1412,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub .comp-tg[aria-expanded=true] .caret { transform: rotate(180deg); }
 .hub.closed .comp-tg { margin-bottom: 0; }
 .hub > .fin { margin-bottom: 8px; }
+.hub-seg { display: flex; margin-bottom: 12px; }
+.hub-seg button { flex: 1; min-height: 38px; }
+.hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }
