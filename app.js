@@ -869,7 +869,7 @@ let introNew = '';
 // depois dos primeiros dias, uma novidade por vez (saíram do cadastro, que ficou mais curto)
 const TIPS = [
   {k: 'supps', d: 1, on: () => mod('supps') && !supps().length, t: 'Toma algum suplemento?', x: 'Ele vira uma tarefa do dia, para marcar quando tomar.', y: 'Adicionar'},
-  {k: 'carry', d: 2, on: () => mod('diet') && !diaryOnly() && !S.settings.carry, t: 'Equilibrar entre dias', x: 'O que passar ou faltar de carbo e gordura num dia é compensado nos próximos, até 20% por dia. A proteína não cai.', y: 'Ligar'},
+  {k: 'carry', d: 2, on: () => mod('diet') && !diaryOnly() && !S.settings.carry, t: 'Equilibrar entre dias', x: 'O que passar ou faltar de carbo e gordura num dia é compensado nos próximos, até 20% por dia. A proteína não muda.', y: 'Ligar'},
   {k: 'price', d: 4, on: () => mod('diet') && !S.settings.priceOn, t: 'Quer ver quanto custa?', x: 'O app mostra o preço de cada porção, refeição e troca. Começa com preços de São Paulo, e você põe os seus quando quiser.', y: 'Ligar'},
 ];
 function tipCard() {
@@ -2766,7 +2766,7 @@ function planVersionEdit(name, mutate) {
    O que muda o plano aparece ao tocar em Pronto, uma coisa de cada vez: restrições (trocas), prioridade (trocas;
    só fica se aceitar) e objetivo/proteína/treino (meta nova: ajustar as porções ou gerar outro; senão volta). */
 let prefsState = null, prefQ = [];
-const META_KEYS = ['goal', 'ppk', 'train', 'trMin', 'cMin', 'act', 'kSrc'];
+const META_KEYS = ['goal', 'ppk', 'ppkV', 'train', 'trMin', 'cMin', 'act', 'kSrc'];
 function prefsSheet() {
   const g = S.settings.gen || {}, st = S.settings;
   if (!prefsState) prefsState = {gen0: JSON.parse(JSON.stringify(g)), prio0: g.prio || 'meio', set0: setSig()};
@@ -2776,7 +2776,7 @@ function prefsSheet() {
     <h3>Objetivo e meta</h3>
     <div class="grid2">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
-      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
+      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(ppkOf(g))}"></div>
       <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
     </div>
     ${bornOk(g) ? '' : `<div class="field"><label for="pg-born">Nascimento</label><input class="input" id="pg-born" type="date" max="${todayISO()}" value="${g.born || ''}"></div>`}
@@ -2797,7 +2797,7 @@ function prefsSheet() {
     ${noBox('avoid-add-pf')}
     <h3>Como o app ajusta o dia</h3>
     ${diaryOnly() ? '' : `<label class="row" style="gap:10px;align-items:flex-start"><input type="checkbox" id="s-carry" ${st.carry ? 'checked' : ''} style="margin-top:3px">
-      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura é compensado nos dias seguintes, até 20% da meta por dia. A proteína não diminui.</span></span></label>`}
+      <span><b>Equilibrar entre dias</b><br><span class="small muted">O que passou ou faltou de carbo e gordura é compensado nos dias seguintes, até 20% da meta por dia. A proteína não muda.</span></span></label>`}
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label for="s-water">Água por dia (ml)</label><input class="input" id="s-water" inputmode="numeric" value="${st.water || 3000}"></div></div>
     ${priceCfg()}
@@ -2806,7 +2806,7 @@ function prefsSheet() {
   if (top) $('#sheet-body').scrollTop = top;
   const upd = () => { if (!$('#pf-prio')) return; const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); prefsPaint(); };
   $('#sheet-body').addEventListener('input', upd);
-  $('#sheet-body').addEventListener('change', ev => { if (!$('#pf-prio')) return; if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } upd(); if (ev.target.id === 's-price') prefsSheet(); });
+  $('#sheet-body').addEventListener('change', ev => { if (!$('#pf-prio')) return; ppkFollow(ev.target.id); upd(); if (ev.target.id === 's-price') prefsSheet(); });
   $('#sheet-body').addEventListener('click', () => setTimeout(prefsPaint, 0));
   prefsPaint();
 }
@@ -2840,7 +2840,7 @@ function prefsDone() {
   prefQ = [];
   prefQ.push(() => { const prev = fixPrev; fixPrev = null; const fx = planFixes(); if (fx.length && fixSig(fx) !== (prev ? prev.sig : S.settings.fixNo)) { planFixSheet(fx, prev); sheetCtx.onClose = nextPref; sheetCtx.after = nextPref; return true; } return false; });
   if ((g.prio || 'meio') !== ps.prio0) prefQ.push(() => { const v = g.prio || 'meio', fx = prioFixes(v); if (!fx.length) { toast(`Prioridade: ${prioLabel(v)}. Nada muda no plano de agora; vale para o próximo gerado.`); return false; } prioFixSheet(fx, {prio: v, old: ps.prio0}); return true; });
-  if (META_KEYS.some(k => JSON.stringify(ps.gen0[k] ?? null) !== JSON.stringify(g[k] ?? null))) prefQ.push(() => metaSheet(ps.gen0));
+  if (META_KEYS.some(k => k !== 'ppkV' && JSON.stringify(ps.gen0[k] ?? null) !== JSON.stringify(g[k] ?? null))) prefQ.push(() => metaSheet(ps.gen0));
   nextPref();
 }
 function nextPref() { while (prefQ.length) { const f = prefQ.shift(); if (f()) { if (sheetCtx) sheetCtx.lock = true; return; } } render(); }
@@ -4399,29 +4399,43 @@ function measuredTDEE(span = 35) {
   const avg = intake.reduce((a, b) => a + b, 0) / intake.length;
   return {k: avg - slope * KCAL_KG, avg, slope, n: intake.length, nw: pts.length};
 }
-const defPpk = goal => goalRate(goal) < 0 ? 2.2 : 1.8;
+// 2,2 só para quem treina e está em déficit; sem musculação, 1,6 (dentro da faixa dos estudos, escolha do app)
+const gymWeek = g => +(g.train ?? Object.values(S.settings.split || {}).filter(Boolean).length) || 0;
+const defPpk = g => gymWeek(g) < 1 ? 1.6 : goalRate(g.goal) < 0 ? 2.2 : 1.8;
+// até a v170 o número vinha preenchido (2,2 na perda, 1,8 no resto) e ficava salvo mesmo sem a pessoa escolher: esse
+// valor antigo sem a marca ppkV vira o padrão de agora. O plano em uso não muda sozinho: a meta nova passa pela prévia
+const ppkOf = g => g.ppk && !(!g.ppkV && g.ppk === (goalRate(g.goal) < 0 ? 2.2 : 1.8)) ? +g.ppk : defPpk(g);
+// proteína por kg vale até o peso de IMC 30: acima disso o peso a mais é quase todo gordura e a conta exagerava
+const ppkW = g => g.h > 100 ? Math.min(g.w, 30 * (g.h / 100) ** 2) : g.w;
+// ao mudar objetivo ou musculação, o campo acompanha o padrão; número digitado pela pessoa só muda com o objetivo
+function ppkFollow(id) {
+  const pp = $('#pg-ppk'); if (!pp || (id !== 'pg-goal' && id !== 'pg-train')) return;
+  if (id === 'pg-train' && ![1.6, 1.8, 2.2].includes(num(pp.value))) return;
+  const g = {...(S.settings.gen || {}), goal: ($('#pg-goal') || {}).value ?? (S.settings.gen || {}).goal}, tr = $('#pg-train'); if (tr) g.train = num(tr.value) || 0;
+  pp.value = dec(defPpk(g));
+}
 // por que esse número e quais outros caberiam (Gian 23/12). Morton 2018: com musculação o ganho de massa magra
 // para de subir por volta de 1,6 g/kg (limite de cima 2,2). Helms 2014: magro, treinado e em déficit, 2,3 a 3,1 g por kg
 // de massa magra. Moore 2015: idoso precisa de ~0,40 g/kg por refeição (jovem 0,24). Devries 2018: rim saudável, sem problema.
 function ppkWhy(g) {
-  const cut = goalRate(g.goal) < 0, age = ageOf(g) || 0, lvl = (S.settings.tgen || {}).level, v = num(String(g.ppk || defPpk(g.goal)));
+  const cut = goalRate(g.goal) < 0, age = ageOf(g) || 0, lvl = (S.settings.tgen || {}).level, v = ppkOf(g), gym = gymWeek(g) > 0, wk = ppkW(g);
   const lean = g.bf > 2 && g.bf <= (g.sex === 'f' ? 24 : 15), lbm = g.bf > 2 && g.w ? g.w * (1 - g.bf / 100) : 0;
   const hi = cut && lean && lvl === 'av' && lbm ? Math.round(2.7 * lbm / g.w * 10) / 10 : 0;
-  const ch = [[1.6, 'mínimo'], [1.8, 'com folga'], [2.2, 'déficit']];
+  const ch = [[1.6, 'suficiente'], [1.8, 'com folga'], [2.2, 'déficit']];
   if (hi > 2.2) ch.push([hi, 'magro no déficit']);
-  const why = cut ? 'No déficit, 2,2 g/kg ajuda a não perder massa magra.' : 'Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg; 1,8 dá uma folga.';
-  return `<div class="ppk-why small muted">${why}${hi > 2.2 ? ` Para quem já é magro, treina há anos e está em déficit, dá para ir a 2,3–3,1 g por kg de massa magra: com ${dec(g.bf)}% de gordura, uns ${dec(hi)} g/kg.` : ''}${age >= 65 ? ' Com 65 anos ou mais o músculo responde menos à proteína: fique perto de 1,6 se treina, com uns 0,4 g/kg em cada refeição, e confira os rins.' : ''} Com doença nos rins, quem define é o médico.
+  const why = !gym ? 'Sem musculação, 1,6 g/kg é suficiente.' : cut ? 'Para quem treina e quer perder peso, 2,2 g/kg ajuda a não perder massa magra.' : 'Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg; 1,8 dá uma folga.';
+  return `<div class="ppk-why small muted">${why}${wk < g.w - 0.5 ? ` A conta usa ${fmt0(wk)} kg, o peso de IMC 30, para não exagerar.` : ''}${hi > 2.2 ? ` Para quem já é magro, treina há anos e está em déficit, dá para ir a 2,3–3,1 g por kg de massa magra: com ${dec(g.bf)}% de gordura, uns ${dec(hi)} g/kg.` : ''}${age >= 65 ? ' Com 65 anos ou mais o músculo responde menos à proteína: fique perto de 1,6 se treina, com uns 0,4 g/kg em cada refeição, e confira os rins.' : ''} Com doença nos rins, quem define é o médico.
     <div class="chips" style="margin-top:6px">${ch.map(([x, l]) => `<button class="chip ${Math.abs(x - v) < 0.05 ? 'on' : ''}" data-action="ppk-set" data-v="${x}">${dec(x)} · ${l}</button>`).join('')}</div></div>`;
 }
 function genTargets(g) {
   const e = energyEst(g), m = measuredTDEE(), useReg = g.kSrc === 'reg' && m;
   const tdee = useReg ? m.k : e.tdee;
   // ritmo em % do peso por semana × 7.700 kcal/kg ÷ 7 dias. Na perda, piso de 1.200 kcal (mulheres) e 1.500 (homens),
-  // o mínimo das dietas sem acompanhamento (diretriz AHA/ACC/TOS 2013)
+  // regra do app a partir das faixas da diretriz AHA/ACC/TOS 2013 (ela só exige supervisão abaixo de 800)
   const rate = goalRate(g.goal), floor = g.sex === 'f' ? 1200 : 1500;
   let k = Math.round((tdee + rate / 100 * g.w * KCAL_KG / 7) / 10) * 10, floored = false;
   if (rate < 0 && k < floor) { k = floor; floored = true; }
-  const P = Math.round((g.ppk || defPpk(g.goal)) * g.w), G = Math.round(Math.max(0.7 * g.w, k * 0.25 / 9)), C = Math.max(0, Math.round((k - P * 4 - G * 9) / 4));
+  const P = Math.round(ppkOf(g) * ppkW(g)), G = Math.round(Math.max(0.7 * g.w, k * 0.25 / 9)), C = Math.max(0, Math.round((k - P * 4 - G * 9) / 4));
   return {e, m, useReg, tdee, k, P, C, G, floored, floor};
 }
 /* ---------- de onde vem cada cálculo (lista pedida para a loja: "mostrar a fonte de cada cálculo") ----------
@@ -4432,7 +4446,7 @@ const FONTES = [
     'Gasto em repouso: fórmula de Mifflin-St Jeor, a mais precisa em adultos em geral. Com % de gordura e treino de 2 vezes e 3 horas por semana ou mais, a de Cunningham, que usa a massa magra.',
     'Dia a dia: fator de atividade de 1,4 a 1,7, da FAO e da OMS. Cada treino soma o gasto da atividade (musculação 3,5 MET, aeróbico moderado 4,5 MET), menos o que aquela hora já gastaria.',
     'Ritmo: perder até 0,5 a 1% do peso por semana ajuda a não perder músculo. Ganhar: 0,25 a 0,5% por semana. Cada kg conta como 7.700 kcal.',
-    'Na perda, a meta não fica abaixo de 1.200 kcal para mulheres e 1.500 kcal para homens, o mínimo das dietas sem acompanhamento.',
+    'Na perda, a meta não fica abaixo de 1.200 kcal para mulheres e 1.500 kcal para homens. Esse piso é regra do app, baseada nas faixas da diretriz americana de 2013.',
     'Pelo meu registro: a média do que você comeu em até 35 dias, corrigida pela tendência do peso. Precisa de 14 dias registrados.'],
     ['Mifflin e cols., Am J Clin Nutr, 1990', 'Frankenfield e cols., J Am Diet Assoc, 2005', 'Cunningham, Am J Clin Nutr, 1980', 'ten Haaf e Weijs, PLoS One, 2014',
       'FAO/OMS/UNU, Human energy requirements, 2004', 'Ainsworth e cols., Compendium of Physical Activities, 2011', 'Helms e cols., J Int Soc Sports Nutr, 2014',
@@ -4440,14 +4454,14 @@ const FONTES = [
   ['projecao', 'Projeção do peso', [
     'Ritmo: uma reta pelas pesagens da balança mais usada nos últimos 21 dias. Precisa de 6 pesagens ou mais, cobrindo 2 semanas.',
     'O que você come: o gasto medido nesse tempo (a média do que comeu menos a variação do peso) contra a média dos últimos 7 dias. Cada kg conta como 7.700 kcal.',
-    'Faixa: 90% de chance se nada mudar, somando o erro da reta e metade do ajuste pela comida. Vai até 12 semanas, porque com o tempo o corpo se adapta e o ritmo costuma diminuir.',
+    'Faixa provável se nada mudar, somando o erro da reta e metade do ajuste pela comida. Vai até 12 semanas, porque com o tempo o corpo se adapta e o ritmo costuma diminuir.',
     'Sem projeção quando o peso cai mais de 1% por semana (aparece o ritmo da meta) e abaixo do peso de IMC 18,5.'],
     ['Hall e cols., Lancet, 2011', 'Wishnofsky, Am J Clin Nutr, 1958', 'Helms e cols., J Int Soc Sports Nutr, 2014', 'OMS, Physical status: the use and interpretation of anthropometry, 1995']],
   ['nota', 'Nota da semana', [
     'Conta a média dos últimos dias com comida registrada e a tendência do peso, não um dia só.',
     'Para perder peso, pesam mais o peso e as calorias. Para manter, as calorias. Para ganhar, o treino.'], []],
   ['macros', 'Proteína, gordura e carboidrato', [
-    'Proteína: 1,8 g por kg de peso, ou 2,2 g/kg quando o objetivo é perder. Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg. Em quem tem rim saudável, mais proteína não piorou o rim.',
+    'Proteína: 1,6 g por kg de peso. Com musculação, 1,8, ou 2,2 quando o objetivo é perder. Com IMC acima de 30, a conta usa o peso de IMC 30. Com musculação, o ganho de massa magra para de subir por volta de 1,6 g/kg. Em quem tem rim saudável, mais proteína não piorou o rim.',
     'A proteína é dividida entre as refeições, uns 0,4 g por kg em cada. A partir dos 65 anos o músculo precisa de mais proteína por refeição.',
     'Gordura: 25% das calorias, e nunca menos de 0,7 g por kg.',
     'Carboidrato: o que sobra das calorias.'],
@@ -4514,6 +4528,7 @@ function planGenRead() {
   const F = [['pg-sex', 'sex'], ['pg-born', 'born'], ['pg-w', 'w', 1], ['pg-h', 'h', 1], ['pg-bf', 'bf', 1], ['pg-train', 'train', 1], ['pg-trmin', 'trMin', 1], ['pg-cmin', 'cMin', 1], ['pg-act', 'act'], ['pg-goal', 'goal'], ['pg-ppk', 'ppk', 1],
     ['pg-wake', 'wake'], ['pg-sleep', 'sleep'], ['pg-tr', 'tr'], ['pg-from', 'from'], ['pg-prio', 'prio']];
   for (const [id, k, isNum] of F) { const el = $('#' + id); if (!el) continue; if (isNum) { const v = parseFloat(el.value.replace(',', '.')); g[k] = isNaN(v) ? null : v; } else g[k] = el.value; }
+  if ($('#pg-ppk')) g.ppkV = 2;
   if (!(g.bf > 2)) g.bf = null;
   if (g.born) g.age = ageOf(g); // a idade vem da data de nascimento (e atualiza sozinha)
   g.wake ||= '07:00'; g.sleep ||= '23:00';
@@ -4657,7 +4672,7 @@ function planGenSheet0() {
     <details class="more-d" ${me ? '' : 'open'}><summary>${me ? 'Seus dados: ' + esc(me) : 'Seus dados'}</summary>${aboutFields(g)}</details>
     <div class="grid2" style="margin-top:8px">
       <div class="field" style="grid-column:1/-1"><label for="pg-goal">Objetivo</label>${goalSel(g)}</div>
-      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(g.ppk || defPpk(g.goal))}"></div>
+      <div class="field"><label for="pg-ppk">Proteína (g por kg)</label><input class="input" id="pg-ppk" inputmode="decimal" value="${dec(ppkOf(g))}"></div>
       <div class="field" id="pg-ppk-why" style="grid-column:1/-1;margin-top:-4px">${ppkWhy(g)}</div>
       <div class="field"><label for="pg-train">Musculação por semana</label><input class="input" id="pg-train" inputmode="numeric" value="${g.train ?? (Object.values(S.settings.split || {}).filter(Boolean).length || 0)}"></div>
       <div class="field"><label for="pg-trmin">Duração do treino (min)</label><input class="input" id="pg-trmin" inputmode="numeric" value="${g.trMin || 60}"></div>
@@ -4676,7 +4691,7 @@ function planGenSheet0() {
   const upd = () => { const x = planGenRead(); const el = $('#pg-est'); if (el) el.innerHTML = genEstHtml(x); const w = $('#pg-ppk-why'); if (w) w.innerHTML = ppkWhy(x); };
   upd();
   $('#sheet-body').addEventListener('input', upd);
-  $('#sheet-body').addEventListener('change', ev => { if (ev.target.id === 'pg-goal') { const pp = $('#pg-ppk'); if (pp) pp.value = dec(defPpk(ev.target.value)); } upd(); });
+  $('#sheet-body').addEventListener('change', ev => { ppkFollow(ev.target.id); upd(); });
 }
 const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const toMin = v => { const x = /^(\d{1,2}):(\d{2})/.exec(v || ''); return x ? +x[1] * 60 + +x[2] : null; };
@@ -5262,9 +5277,10 @@ const planDayTotal = date => pmeals(date ? planFor(date) : S.plan).reduce((t, m)
 // Equilibrar entre dias (opcional; Gian 25/12: "pode", levar o que sobra até zerar): o app guarda um saldo do que passou
 // ou faltou desde que a pessoa ligou. Cada dia compensa até 20% da meta de cada macro, e o que não cabe vai para os dias
 // seguintes, até zerar (antes, o que passava de 3 dias se perdia). Dia sem registro, hoje e dias adiante contam como se
-// a pessoa seguisse a meta ajustada. Proteína é piso: só a falta é compensada; proteína a mais primeiro paga uma falta
-// de proteína e o resto sai metade do carbo, metade da gordura.
+// a pessoa seguisse a meta ajustada. A meta de proteína não muda: a falta de um dia não vira dívida (sem base para isso)
+// e a proteína a mais sai metade do carbo, metade da gordura. O ajuste não leva a meta abaixo do piso de calorias.
 const CARRY_CAP = 0.20;
+const kFloor = () => (S.settings.gen || {}).sex === 'm' ? 1500 : 1200;
 // o que a pessoa comeu a mais (+) ou a menos (−) que o plano do dia, sem o ajuste; null = dia sem registro
 function dayRawDev(d) {
   const x = S.days[d];
@@ -5289,11 +5305,18 @@ function carryCalc(date) {
     if (dv && kOf(dv) < -0.4 * planDayTotal(prev).k) dv = null;
     dv ||= pa;
     const L = {p: (pm ? pm.L.p : 0) + dv.p, c: (pm ? pm.L.c : 0) + dv.c, g: (pm ? pm.L.g : 0) + dv.g};
-    if (L.p > 0) { L.c += L.p / 2; L.g += L.p * 4 / 9 / 2; L.p = 0; }
+    if (L.p > 0) { L.c += L.p / 2; L.g += L.p * 4 / 9 / 2; }
+    L.p = 0;
     // dieta que desliga as sugestões (feita para tratar doença): sem ajuste e o saldo zera
     if (sugOff(x)) { carryMemo[x] = {a: {...Z0, k: 0}, L: {...Z0}}; continue; }
-    const plan = planDayTotal(x), a = {};
-    for (const m of ['p', 'c', 'g']) { const cap = plan[m] * CARRY_CAP; a[m] = Math.round(Math.max(-cap, Math.min(cap, -L[m]))); }
+    const plan = planDayTotal(x), a = {p: 0}, room = Math.max(0, plan.k - kFloor());
+    // plano já no piso: não há de onde tirar, e o que passou não fica guardado para sempre
+    if (room < 1 && kOf(L) > 0) { L.c = 0; L.g = 0; }
+    for (const m of ['c', 'g']) { const cap = plan[m] * CARRY_CAP; a[m] = Math.round(Math.max(-cap, Math.min(cap, -L[m]))); }
+    if (kOf(a) < -room) {
+      const cut = Math.min(0, a.c) * 4 + Math.min(0, a.g) * 9, f = Math.max(0, (cut - kOf(a) - room) / cut);
+      for (const m of ['c', 'g']) if (a[m] < 0) a[m] = Math.ceil(a[m] * f) || 0;
+    }
     a.k = kOf(a);
     carryMemo[x] = {a, L};
   }
@@ -6577,6 +6600,14 @@ function evoTiles(start) {
 const NOTA_W = {perder: {w: 0.35, k: 0.35, p: 0.2, t: 0.1}, manter: {w: 0.25, k: 0.4, p: 0.2, t: 0.15}, ganhar: {w: 0.25, k: 0.3, p: 0.25, t: 0.2}};
 const lin = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const pctTxt = v => String(Math.round(Math.abs(v) * 100) / 100).replace('.', ',');
+// começo de uma meta nova (4 semanas): a queda rápida inclui água. Volta pelos planos seguidos com calorias parecidas,
+// para um ajuste de porção não contar como meta nova
+function metaNova() {
+  const t = todayISO(), vs = allPlans().filter(v => (v.from || '') <= t), kc = v => (v.gen && v.gen.k) || pmeals(v).reduce((a, m) => a + (v.meals[m.id] || []).reduce((b, it) => { const o = it.opts[0], f = o && food(o.f); return b + (f ? f.k * o.q / 100 : 0); }, 0), 0);
+  let i = vs.length - 1; if (i < 0) return false;
+  const k = kc(vs[i]); while (i > 0 && Math.abs(kc(vs[i - 1]) - k) <= k * 0.05) i--;
+  return !!vs[i].from && daysBetween(vs[i].from, t) < 28;
+}
 function notaSemana() {
   const t = todayISO(), y = addDays(t, -1), g = S.settings.gen || {};
   const hasGoal = g.goal != null, r = hasGoal ? goalRate(g.goal) : null;
@@ -6591,14 +6622,15 @@ function notaSemana() {
       const slope = xs.reduce((a, x, i) => a + (x - mx) * (last[i].y - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
       const o = slope * 7 / my * 100, want = r ?? 0, inner = Math.max(0.1, Math.abs(want) * 0.3), dev = Math.abs(o - want);
       let s = 1 - lin(dev, inner, inner + 0.5);
-      // perder mais de 1% por semana tira músculo junto (o mesmo limite da meta)
-      const fast = o < -1 && want <= 0;
+      // perder mais de 1% por semana pode custar músculo (o mesmo limite da meta). No começo sai água também: avisa,
+      // mas o peso fica fora da nota
+      const quickLoss = o < -1 && want <= 0, early = quickLoss && metaNova(), fast = quickLoss && !early;
       if (fast) s = Math.min(s, 0.3);
       const dir = Math.abs(o) < 0.1 ? 'estável' : `${o < 0 ? 'caindo' : 'subindo'} ${String(Math.round(Math.abs(o) * 10) / 10).replace('.', ',')}% por semana`;
       const meta = !hasGoal ? '' : want ? `a meta é ${want < 0 ? 'perder' : 'ganhar'} ${pctTxt(want)}%` : 'a meta é manter';
-      parts.w = {s, o, fast, slow: hasGoal && want < 0 && o > want + inner, quick: hasGoal && want > 0 && o > want + inner, wrong: hasGoal && !want && dev > inner,
+      parts.w = {s, o, fast, early, slow: hasGoal && want < 0 && o > want + inner, quick: hasGoal && want > 0 && o > want + inner, wrong: hasGoal && !want && dev > inner,
         n: 'Peso', v: `${dir.replace(/^./, c => c.toUpperCase())}`, m: meta, txt: `Peso ${dir}${meta ? `; ${meta}` : ''}`};
-      if (!hasGoal) delete parts.w.s;
+      if (!hasGoal || early) delete parts.w.s;
     } else falta.push('pese-se 3 vezes por semana ou mais para o app ver a tendência do peso');
   }
   // dieta: os 7 dias que já acabaram, com algo registrado
@@ -6633,8 +6665,9 @@ const notaFraca = N => N.ks.filter(k => N.parts[k].s < 0.8).sort((a, b) => (1 - 
 // o que fazer: a parte mais fraca diz o próximo passo; as travas vêm antes de tudo
 function notaPasso(N) {
   const P = N.parts, carry = S.settings.carry && !diaryOnly();
-  if (P.w && P.w.fast) return 'O peso está caindo mais rápido do que é seguro. Coma perto da meta: abaixo dela, sai músculo junto.';
-  if (P.k.low) return 'Comer bem abaixo da meta não ajuda: sai músculo junto e fica difícil manter. Tente chegar perto dela nos próximos dias.';
+  if (P.w && P.w.fast) return 'O peso está caindo rápido. Coma mais perto da meta, para preservar o músculo.';
+  if (P.k.low) return 'Comer bem abaixo da meta pode custar músculo e é difícil de manter. Tente chegar perto dela nos próximos dias.';
+  if (P.w && P.w.early) return 'O peso está caindo rápido. No começo é normal, sai água também. Se continuar, coma mais perto da meta.';
   // o que mais tira da nota: (1 − parte) × peso. Peso fora do ritmo com as calorias fora da meta: a causa são as calorias
   let weak = notaFraca(N);
   if (!weak) return 'Siga assim.';
@@ -6753,7 +6786,7 @@ function projCardHtml() {
   if (P.fast) {
     const gw = P.want != null && P.want < 0 ? P.goalAt(H) : null;
     return `<section class="card nota-card proj-card">${head}<b class="nota-big nota-wait">Rápido demais para projetar</b>
-      <p class="nota-why">O peso está caindo ${pctS(Math.min(P.bPct, P.rPct))} por semana. Nesse ritmo sai músculo junto, e não é um ritmo para manter.</p>
+      <p class="nota-why">O peso está caindo ${pctS(Math.min(P.bPct, P.rPct))} por semana. ${metaNova() ? 'No começo é normal, sai água também. A projeção aparece quando o ritmo assentar.' : 'Nesse ritmo pode sair músculo junto, e é difícil de manter.'}</p>
       <p class="nota-next">${gw ? `Comendo perto da meta, a perda fica em ${pctS(P.want)} por semana: por volta de ${fmt1(gw)} kg em ${H} semanas.` : 'Coma perto da meta de calorias e pese-se de novo em uma semana.'}</p>${gw ? chips : ''}</section>`;
   }
   // IMC 18,5: perdendo, a projeção não passa dele; quem já está abaixo e perde vê só o aviso
@@ -8835,7 +8868,7 @@ document.addEventListener('click', ev => {
     case 'carry-info': {
       const a = carryDelta(date), base = planDayTotal(date), g = dayGoal(date), left = carryLeft(date), row = (lab, m, u) => `<tr><td>${lab}</td><td>${fmt0(base[m])}${u}</td><td><b>${fmt0(g[m])}${u}</b></td><td class="muted">${a[m] ? (a[m] > 0 ? '+' : '−') + fmt0(Math.abs(a[m])) : '='}</td></tr>`;
       openSheet(`<h2>Meta ajustada</h2>
-        <div class="small muted" style="margin-bottom:10px">Com “Equilibrar entre dias” ligado, o que sobrou ou faltou nos dias anteriores entra na meta ${date === todayISO() ? 'de hoje' : 'deste dia'}, até 20% por dia. O que não cabe vai para os próximos dias, até zerar.</div>
+        <div class="small muted" style="margin-bottom:10px">Com “Equilibrar entre dias” ligado, o que sobrou ou faltou nos dias anteriores entra na meta ${date === todayISO() ? 'de hoje' : 'deste dia'}, até 20% por dia, sem descer de ${fmt0(kFloor())} kcal. A proteína não muda. O que não cabe vai para os próximos dias, até zerar.</div>
         <table class="carry-t"><tr><th></th><th>Plano</th><th>${date === todayISO() ? 'Hoje' : 'Neste dia'}</th><th></th></tr>${row('Calorias', 'k', '')}${row('Proteína', 'p', ' g')}${row('Carbo', 'c', ' g')}${row('Gordura', 'g', ' g')}</table>
         ${Math.abs(left.k) >= 30 ? `<div class="small" style="margin-top:10px">Seguindo esta meta, ainda ficam <b>${fmt0(Math.abs(left.k))} kcal</b> para ${left.k > 0 ? 'tirar dos' : 'somar aos'} próximos dias.</div>` : ''}
         <div class="small muted" style="margin-top:10px">Para desligar: Plano › Revisar preferências › Equilibrar entre dias.</div>
