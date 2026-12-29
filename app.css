@@ -1374,9 +1374,12 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
    do pop-up */
 .subs-t svg, .sw-open-b svg, .gp-t svg { width: 1.25em; height: 1.25em; stroke-width: 2.1; flex: none; vertical-align: -.25em; }
 .subs-t.ic { display: inline-grid; place-items: center; min-width: 38px; }
-.food-main .subs-t, .mc .food:not(.done) .food-main .subs-t { position: relative; display: flex; width: max-content; align-items: center; gap: 5px; margin: 5px 0 0; padding: 4px 11px 4px 9px; font-size: 13px; font-weight: 600; line-height: 1.3; background: var(--accent-soft); color: var(--sec-strong); }
-.mc .food:not(.done) .food-q:has(+ .subs-t) { flex-basis: 100%; }
-.food-main .subs-t::after { content: ""; position: absolute; inset: -7px -10px -11px; }
+.food-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 100%; margin-top: 5px; }
+.food-acts .swap-tag { margin: 0; }
+.mc .food .food-acts .subs-t { position: relative; display: flex; align-items: center; gap: 5px; margin: 0; padding: 4px 11px 4px 9px; font-size: 13px; font-weight: 600; line-height: 1.3; background: var(--accent-soft); color: var(--sec-strong); }
+.food-acts .subs-t::after { content: ""; position: absolute; inset: -7px -3px -11px; }
+.mc .food .food-main b, .mc .food:not(.done) .food-main b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mc .food:not(.done) .food-q:has(+ .food-acts) { flex-basis: 100%; }
 .sw-open-b { margin: 2px 0 14px; }
 /* projeção do peso na Evolução (Gian 29/12): mesma família do cartão da nota */
 .proj-h { margin: 10px 0 4px; }
