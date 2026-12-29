@@ -1373,10 +1373,16 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .tweek.bandeiras .tw { background: linear-gradient(color-mix(in srgb, var(--f) 62%, transparent) 0 0), url(arte/pincel.webp) 0 0 / 180px 180px, var(--f); background-blend-mode: normal; }
 .bandeiras .tw:not(.today) span, .bandeiras .tw:not(.today) sup { color: var(--text); }
 
-/* trocar com folga para o dedo (Gian 28/12): o ⇆ da linha maior e com área de toque de uns 44 px, e um botão largo no
-   alto do pop-up */
-.food-q .subs-t, .mc .food:not(.done) .subs-t { position: relative; margin-left: 4px; padding: 3px 9px; font-size: 14px; background: var(--accent-soft); color: var(--sec-strong); }
-.food-q .subs-t::after { content: ""; position: absolute; inset: -11px -8px -12px; }
+/* trocar (Gian 28 e 29/12): setas e a palavra embaixo das gramas, com área de toque de uns 44 px, e um botão largo no alto
+   do pop-up */
+.subs-t svg, .sw-open-b svg, .gp-t svg { width: 1.25em; height: 1.25em; stroke-width: 2.1; flex: none; vertical-align: -.25em; }
+.subs-t.ic { display: inline-grid; place-items: center; min-width: 38px; }
+.food-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 100%; margin-top: 5px; }
+.food-acts .swap-tag { margin: 0; }
+.mc .food .food-acts .subs-t { position: relative; display: flex; align-items: center; gap: 5px; margin: 0; padding: 4px 11px 4px 9px; font-size: 13px; font-weight: 600; line-height: 1.3; background: var(--accent-soft); color: var(--sec-strong); }
+.food-acts .subs-t::after { content: ""; position: absolute; inset: -7px -3px -11px; }
+.mc .food .food-main b, .mc .food:not(.done) .food-main b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mc .food:not(.done) .food-q:has(+ .food-acts) { flex-basis: 100%; }
 .sw-open-b { margin: 2px 0 14px; }
 /* projeção do peso na Evolução (Gian 29/12): mesma família do cartão da nota */
 .proj-h { margin: 10px 0 4px; }
@@ -1400,7 +1406,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .fin .ok b { color: var(--accent-strong); }
 .daystat.done .linkish { margin-top: 8px; }
 .daystat.done > .small { margin-top: 8px; }
-.mi-hub .mi-s + .mi-s { margin-top: 18px; }
+.hub .mi-s + .mi-s { margin-top: 18px; }
 .mi-do { margin: 8px 0 6px; }
 .gap-f { margin-bottom: 12px; }
 .fo-btn { display: block; margin: 4px auto 20px; }
@@ -1423,3 +1429,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .kcal { position: relative; }
 .kcal > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
 @media (max-width: 359px) { .kcal > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }
+.hub-seg { display: flex; margin-bottom: 12px; }
+.hub-seg button { flex: 1; min-height: 38px; }
+.hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }

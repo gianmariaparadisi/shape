@@ -79,7 +79,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 164; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 165; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -811,7 +811,7 @@ const INTRO = [
   {k: 'meal', on: () => mod('diet'), tips: [
     ['#view .meal.mc', 'Esta é a sua próxima refeição', 'O app mostra uma de cada vez, com as quantidades do seu plano.'],
     ['#view .meal.mc .food:not(.done) .check', 'Comeu? Marque aqui', 'Toque no círculo de cada alimento depois de comer.'],
-    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O ⇆ mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
+    ['#view .meal.mc .food:not(.done) .subs-t', 'Quer trocar?', 'O botão Trocar mostra outras opções parecidas. O × tira o alimento só de hoje.']]},
   {k: 'goals', on: () => mod('diet'), go: () => introFood() > 0, tips: [
     ['#view .goals', 'Suas metas do dia', 'O que você marcou já entrou aqui: quanto comeu e quanto falta até o fim do dia.']]},
   {k: 'alim', on: () => mod('diet'), go: introMealDone, tips: [
@@ -936,7 +936,7 @@ const DEMO_STEPS = [
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para voltar à meta.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
   {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
-  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em ⇆ para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
+  {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em Trocar para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
   {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
   {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
@@ -947,6 +947,7 @@ const DEMO_STEPS = [
 ];
 function demoStart() {
   closeSheet(true); $('#guide')?.remove(); guideI = -1;
+  hubTab = 'macro'; delete compOpen.day;
   demo = {saved: JSON.stringify(S), area: cur.area, i: 0, shown: -1};
   S = demoState(); S.demo = true;
   carryMemo = {}; fieldMemo = {}; parMemo = null; miMemo = {}; miDayMemo = {}; compMemo = {}; compCache = {}; stayReset();
@@ -1137,6 +1138,8 @@ function themeCard() {
 // ícones das abas: pincelada de uma cor só, a do tema (máscara arte/abas.webp, na ordem de ABAS). Os outros são de traço
 const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes'];
 const ICONS = {
+  volta: '<path d="M8.5 4 4 8.5 8.5 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3.5"/>',
+  troca: '<path d="M4 7.5h15M15 3.5l4 4-4 4M20 16.5H5M9 12.5l-4 4 4 4"/>',
   mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
   camera: '<path d="M3.5 9a2 2 0 0 1 2-2h2l1.4-2.2A1.7 1.7 0 0 1 10.3 4h3.4a1.7 1.7 0 0 1 1.4.8L16.5 7h2a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>',
   corpo: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M8.5 10.5a3.5 3.5 0 0 1 7 0M12 10.5l1.7-1.9"/>',
@@ -1144,6 +1147,12 @@ const ICONS = {
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/>',
 };
 const icon = k => ABAS.includes(k) ? `<i class="aba" aria-hidden="true" style="--p:${ABAS.indexOf(k) * 25}%"></i>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+// botão de troca da linha do alimento: setas e a palavra, embaixo das gramas, sem o número de opções (Gian 29/12: "é
+// difícil entender que a pecinha do trocar é de trocar mesmo"; escolheu a opção 2 de 4)
+const trocaBtn = (act, k, on) => `<button class="subs-t ${on ? 'on' : ''}" data-action="${act}" data-k="${k}" aria-expanded="${!!on}">${icon('troca')}Trocar</button>`;
+// linha do alimento sem poluição (Gian 29/12: "um alimento super poluído, de nome longo, pra gente se preparar"): nome em
+// até 2 linhas, gramas e kcal embaixo, e uma linha só de botões, Trocar e Desfazer iguais, com os avisos depois deles
+const foodActs = (swap, undo, tags) => swap || undo || tags ? `<div class="food-acts">${swap || ''}${undo ? `<button class="subs-t undo" ${undo}>${icon('volta')}Desfazer</button>` : ''}${tags || ''}</div>` : '';
 // <details> que continuam abertos quando a tela redesenha
 const keepOpen = new Set();
 
@@ -1698,24 +1707,23 @@ function mealCardHtml(date, m, forceOpen) {
       const nSubs = it ? it.opts.length - 1 : aSubs.length;
       const sk = `${date}:${m.id}:${it ? it.id : e.id}`;
       const so = (nSubs || (it && !sugOff(date))) && openSubs[sk];
-      const toggle = nSubs || (it && !sugOff(date)) ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="Trocas">⇆${nSubs ? ' ' + nSubs : ''}</button>` : '';
+      const toggle = nSubs || (it && !sugOff(date)) ? trocaBtn('toggle-subs', sk, so) : '';
       const ak = it ? 'it:' + it.id : 'e:' + e.id;
       let row;
       if (e) {
         const em = entryMacros(e);
-        const swapped = e.pl && e.oi !== 0;
         row = `<div class="food sw-row done" data-anim="${ak}" data-fid="${esc(e.f || '')}" data-meal="${m.id}" data-e="${e.id}"${e.pl ? ` data-pl="${e.pl}"` : ''}${toggle ? ` data-sk="${sk}"` : ''}>
           ${foodArt(food(e.f) || e, `data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}"`)}<div class="food-main" data-action="edit-entry" data-meal="${m.id}" data-id="${e.id}">
-            <b>${esc(e.n)}${swapped ? '<span class="swap-tag">troca</span>' : ''}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
-            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal${toggle}</div></div>
+            <b>${esc(e.n)}${e.comp ? ' <span class="adj">sugestão</span>' : ''}</b>
+            <div class="food-q">${fmt0(e.q)} g${mq(food(e.f), e.q)} · ${fmt0(em.k)} kcal</div>${foodActs(toggle)}</div>
           <button class="check on" data-action="uneat" data-meal="${m.id}" data-id="${e.id}" aria-label="Desmarcar ${esc(e.n)}">✓</button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${it ? planOptsHtml(it, e.oi, 'swap-to', `data-meal="${m.id}" data-entry="${e.id}"`, `data-meal="${m.id}" data-entry="${e.id}"`) + `<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}" data-entry="${e.id}">Buscar outro alimento</button>` : autoSubsHtml(aSubs, `data-meal="${m.id}" data-id="${e.id}" data-kind="entry"`)}</div>`;
       } else {
         const oi = planOi(date, it), aq = planQ(date, it), f = food(it.opts[oi].f), pm = macrosOf(f, aq), adjd = aq !== it.opts[oi].q || oi !== 0;
         row = `<div class="food sw-row ${adjd ? 'sug' : ''} ${avoided(f.id) ? 'avoid' : ''}" data-anim="${ak}" data-fid="${esc(f.id)}" data-meal="${m.id}" data-item="${it.id}">
           ${foodArt(f, `data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}"`)}<div class="food-main" data-action="pending-sheet" data-meal="${m.id}" data-item="${it.id}">
-            <b>${esc(f.n)}${oi ? '<span class="swap-tag">troca</span>' : ''}${avoidTag(f.id) || algTag(f)}${outTag(f.id, date)}</b>
-            <div class="food-q">${fmt0(aq)} g${mq(f, aq)}${adjd ? `${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''} <button class="adj" data-action="unadj" data-item="${it.id}">desfazer</button>` : ''} · ${fmt0(pm.k)} kcal${toggle}</div></div>
+            <b>${esc(f.n)}</b>
+            <div class="food-q">${fmt0(aq)} g${aq !== it.opts[oi].q ? ` <s>${fmt0(it.opts[oi].q)}</s>` : ''}${mq(f, aq)} · ${fmt0(pm.k)} kcal</div>${foodActs(toggle, adjd ? `data-action="unadj" data-item="${it.id}"` : '', (avoidTag(f.id) || algTag(f)) + outTag(f.id, date))}</div>
           <button class="x-btn" data-action="skip-item" data-item="${it.id}" aria-label="Não vou comer ${esc(f.n)}">×</button>
           <button class="check" data-action="eat-item" data-meal="${m.id}" data-item="${it.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
         if (so) row += `<div class="subs" data-anim="subs:${sk}">${planOptsHtml(it, (day.adjO || {})[it.id] ?? 0, 'eat-opt', `data-meal="${m.id}" data-item="${it.id}"`, `data-meal="${m.id}" data-item="${it.id}"`)}<button class="linkish small" data-action="eat-other" data-meal="${m.id}" data-item="${it.id}">Buscar outro alimento</button></div>`;
@@ -1726,7 +1734,7 @@ function mealCardHtml(date, m, forceOpen) {
       const f = food(x.f); if (!f) continue;
       const xm = macrosOf(f, x.q);
       const sk = `${date}:${m.id}:${x.id}`, subs = autoSubs(f, x.q), so = subs.length && openSubs[sk];
-      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}">${foodArt(f, `data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"`)}<div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '<span class="swap-tag">troca</span>' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}${outTag(x.f, date)}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)}${x.rep ? ` <button class="adj" data-action="extra-del" data-meal="${m.id}" data-id="${x.id}">desfazer</button>` : ''} · ${fmt0(xm.k)} kcal${subs.length ? `<button class="subs-t ${so ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}" aria-label="${subs.length} trocas">⇆ ${subs.length}</button>` : ''}</div></div>
+      html += `<div class="food sug sw-row" data-anim="x:${x.id}" data-fid="${esc(x.f)}" data-meal="${m.id}" data-x="${x.id}">${foodArt(f, `data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"`)}<div class="food-main" data-action="extra-sheet" data-meal="${m.id}" data-id="${x.id}"><b>${esc(f.n)}${x.rep ? '' : ` <span class="adj">${x.own ? 'planejado' : 'sugestão'}</span>`}</b><div class="food-q">${fmt0(x.q)} g${mq(f, x.q)} · ${fmt0(xm.k)} kcal</div>${foodActs(subs.length ? trocaBtn('toggle-subs', sk, so) : '', x.rep ? `data-action="extra-del" data-meal="${m.id}" data-id="${x.id}"` : '', outTag(x.f, date))}</div>
         <button class="x-btn" data-action="extra-out" data-meal="${m.id}" data-id="${x.id}" aria-label="Tirar ${esc(f.n)} de hoje">×</button>
         <button class="check" data-action="extra-eat" data-meal="${m.id}" data-id="${x.id}" aria-label="Marcar ${esc(f.n)} como comido"></button></div>`;
       if (so) html += `<div class="subs" data-anim="subs:${sk}">${autoSubsHtml(subs, `data-meal="${m.id}" data-id="${x.id}" data-kind="extra"`)}</div>`;
@@ -2930,7 +2938,7 @@ function avoidRow(f) {
 const swA = (l, r) => ` data-sw="${esc(JSON.stringify({l, r}))}"`;
 const foodSw = row => {
   const d = row.dataset, f = d.fid, meal = d.meal, l = [];
-  // trocar fica no toque e no ⇆; aqui entra "Acabou" (Gian 28/12)
+  // trocar fica no toque e no botão Trocar; aqui entra "Acabou" (Gian 28/12)
   if (f && cur.date >= todayISO()) l.push(['food-out', '○', 'Acabou', 1, {f, meal, ...(d.item ? {item: d.item} : d.x ? {x: d.x} : {})}]);
   if (f) l.push(['avoid-quick', '✕', 'Não como', 2, {f, k: 'd'}]);
   if (d.item) l.push(['skip-item', '−', 'Tirar hoje', 3, {item: d.item}]);
@@ -3147,7 +3155,7 @@ function qtyBind(f, onQ) {
 // trocar pelo pop-up do alimento (Gian 28/12: "só consegue trocar se for muito certeira pra clicar", "aparecer no pop up
 // tb"): um botão largo no alto, antes da quantidade, em qualquer alimento do dia (por marcar, marcado ou fora do plano).
 // Abre a folha só da troca, sem campo de número, para o teclado não cobrir as opções
-const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}><span aria-hidden="true">⇆</span> Trocar por outro alimento</button>`;
+const swapBtn = w => `<button class="btn soft wide sw-open-b" data-action="swap-sheet" ${Object.entries(w).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${icon('troca')} Trocar por outro alimento</button>`;
 // o que está sendo trocado: item do plano (por marcar ou marcado) ou alimento solto. it é o item do plano, ou um de
 // mentira com o próprio alimento, para as trocas e a quantidade saírem da mesma conta
 function swapWhat({meal, item, entry, x}) {
@@ -4967,7 +4975,7 @@ function genPreviewHtml(v, first) {
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · ${LM.p} ${v.gen.p} · ${LM.c} ${v.gen.c} · ${LM.g} ${v.gen.g} g. Toque num alimento para trocar. No ×, sai o que você não come.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
       const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
-      return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small>⇆ ${ch.alts.length}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
+      return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small class="gp-t">${icon('troca')}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
         ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}${outOf(a.id) ? ' <small>acabou</small>' : ''}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
     <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
@@ -5041,7 +5049,7 @@ function renderPlan() {
           const f = food(it.opts[0]?.f), k = `plan:${P.id}:${m.id}:${it.id}`, so = openSubs[k], n = it.opts.length - 1;
           const pc = f && pricesOn() ? costOf(f.id, it.opts[0].q) : null, cheap = n && pricesOn() ? cheapestOpt(it) : -1;
           return `<div class="plan-ro sw-row"${swA([['plan-edit', '±', 'Editar', 1, {meal: m.id}], ['plan-del-item', '−', 'Apagar', 3, {meal: m.id, item: it.id}]])}>${f ? foodArt(f) : ''}<div class="nm"><b>${f ? esc(f.n) : '(alimento apagado)'}</b>${f ? avoidTag(f.id) || algTag(f) : ''}${pc != null ? `<span class="pr">${fmtR(pc)}${cheap > 0 && !so ? ' · tem troca mais barata' : ''}</span>` : ''}${f && measure(f, it.opts[0].q) ? `<span class="med">${measure(f, it.opts[0].q)}</span>` : ''}</div><span class="q">${fmt0(it.opts[0]?.q || 0)} g</span>
-            ${n ? `<button class="subs-t ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}">⇆ ${n}</button>` : '<span style="width:38px"></span>'}</div>
+            ${n ? `<button class="subs-t ic ${so ? 'on' : ''}" data-action="plan-subs" data-k="${k}" aria-label="Ver as trocas" aria-expanded="${!!so}">${icon('troca')}</button>` : '<span style="width:38px"></span>'}</div>
             ${so ? `<div class="plan-subs" data-anim="ps:${k}">${it.opts.slice(1).map((o, j) => { const g = food(o.f); if (!g) return ''; const c = pricesOn() ? costOf(o.f, o.q) : null; const nr = subNear(f, g); return `<div class="${nr ? 'near' : ''}"><b>${esc(g.n)}${nr ? '' : ' ' + FAR_TAG}${j + 1 === cheap ? ' <span class="chip">mais barata</span>' : ''}</b><span>${fmt0(o.q)} g${mq(g, o.q)}${c != null ? `<br><small>${fmtR(c)}${pc != null ? ` · ${fmtRd(c - pc)}` : ''}</small>` : ''}</span></div>`; }).join('')}</div>` : ''}`;
         }).join('') : ''}
         <div class="row pl-f"><button class="btn soft sm" data-action="plan-edit" data-meal="${m.id}">Editar</button><button class="btn soft sm" data-action="plan-add-item" data-meal="${m.id}">+ Alimento</button></div></div></section>`}`;
@@ -5455,7 +5463,7 @@ function toEat(date) {
   }
   return out;
 }
-function compState(date) {
+function compState(date, sempre) {
   const t = todayISO();
   if (date < t) return null;
   // dia adiante (planejando): nenhuma refeição passou ainda
@@ -5497,7 +5505,7 @@ function compState(date) {
   const def = {...ext}; for (const m of remaining) for (const k of ['k', 'p', 'c', 'g']) def[k] += own[m.id][k];
   const cs = {def: protFloor(def), raw: def, ext, own, next: remaining[0] || null, remaining, open};
   // sem refeição em aberto: não tem o que sugerir, mas o saldo aparece (antes dizia "fechando" mesmo fora)
-  if (shareOk(cs.def)) return null;
+  if (!sempre && shareOk(cs.def)) return null;
   return cs;
 }
 // Procura 1 ou 2 ajustes (adicionar alimento e/ou comer menos de um item do plano da próxima refeição)
@@ -5885,11 +5893,21 @@ function miKnown(date) {
   for (const P of allPlans()) for (const its of Object.values(P.meals || {})) for (const it of its) for (const o of it.opts) ids.add(o.f);
   return ids;
 }
+// sugestão de micro não estraga os macros (Gian 29/12: "tá dando muita sugestão que tá estragando os macros"): com ela, P, C
+// e G do dia ficam no ✓ ou, se já estavam fora, não pioram. Parte do dia como ele está agora, então as já aceitas contam.
+// d = o que a sugestão soma ao dia. Volta o quanto mexe (0 = nada) ou null se não pode
+function microCabe(raw, d) {
+  const a = protFloor(raw), b = protFloor({k: raw.k - d.k, p: raw.p - d.p, c: raw.c - d.c, g: raw.g - d.g});
+  const ok = (x, y, t) => Math.abs(y) < t || Math.abs(y) <= Math.abs(x);
+  if (!['p', 'c', 'g'].every(m => ok(a[m], b[m], STOL[m])) || !ok(kcalLeft(a), kcalLeft(b), 30)) return null;
+  return ['p', 'c', 'g'].reduce((t, m) => t + Math.max(0, Math.abs(b[m]) - Math.abs(a[m])) / STOL[m], 0);
+}
+const MI_GAIN = 0.1; // ganho mínimo para valer a sugestão: 10% da meta do dia
 const GEN_ALL = new Set(Object.values(GEN).flat());
 // troca num item ainda não comido do plano: primeiro da mesma família (fruta por fruta), com os mesmos macros, e do que a
 // pessoa já come; fruta rara ou cara (amora, mirtilo) fica por último. Volta o item e até 3 opções.
 function microSwap(date, k, used, need, known) {
-  const day = getDay(date), G = microGoals(), no = new Set(day.miNo || []); let best = null;
+  const day = getDay(date), G = microGoals(), no = new Set(day.miNo || []), raw = (compState(date, true) || {}).raw; let best = null; if (!raw) return null;
   for (const m of microOpenMeals(date)) for (const p of pendOf(date, m.id)) {
     if ((day.adj || {})[p.it.id] != null || used.has(p.it.id)) continue;
     const mi0 = microOf(p.f); if (!mi0) continue;
@@ -5899,67 +5917,71 @@ function microSwap(date, k, used, need, known) {
     for (const c of cands) {
       if (!c.f || avoided(c.f.id) || outOf(c.f.id) || no.has(c.f.id) || c.f.id === p.f.id || opts.some(o => o.c.f.id === c.f.id)) continue;
       const mi = microOf(c.f); if (!mi || mi[k] == null) continue;
-      const gain = mi[k] * c.q / 100 - v0; if (gain < G[k] * 0.06) continue;
+      const gain = mi[k] * c.q / 100 - v0; if (gain < G[k] * MI_GAIN) continue;
       if (c.q > Math.max(p.q * 2.2, p.q + 150)) continue;
+      const x = macrosOf(c.f, c.q), y = macrosOf(p.f, p.q), mexe = microCabe(raw, {k: x.k - y.k, p: x.p - y.p, c: x.c - y.c, g: x.g - y.g}); if (mexe == null) continue;
       const pr = genPrice(c.f.id), dear = pr != null && pr > 6 && pr > (pr0 || 3) * 2;
       const sc = (subNear(p.f, c.f) ? 10 : 0) + Math.min(gain / need, 1.2) * 2 - Math.max(0, c.q / p.q - 1.3) + (c.oi > 0 ? 1 : 0)
-        + (known.has(c.f.id) ? 1 : GEN_ALL.has(c.f.n) ? 0.5 : 0) - (dear ? 1.5 : 0);
+        + (known.has(c.f.id) ? 1 : GEN_ALL.has(c.f.n) ? 0.5 : 0) - (dear ? 1.5 : 0) - mexe * 0.5;
       opts.push({c, gain, sc});
     }
     if (!opts.length) continue;
     opts.sort((a, b) => b.sc - a.sc);
-    if (!best || opts[0].sc > best.opts[0].sc) best = {k, m, p, opts: opts.slice(0, 3).sort((a, b) => b.gain - a.gain)};
+    if (!best || opts[0].sc > best.opts[0].sc) best = {k, m, p, opts: opts.slice(0, 2).sort((a, b) => b.gain - a.gain)};
   }
   return best;
 }
-// boas fontes, para quando não há troca no plano de hoje. Gian 23/12 ("chocolate fibra?"): ordena pelo nutriente por
-// caloria (não por 100 g), com uma porção normal dando pelo menos 8% da meta, sem doces nem frituras;
-// os alimentos do dia a dia (os que o gerador usa) vêm na frente
+// o que não se sugere pelo nutriente (Gian 23/12: "chocolate fibra?")
 const MI_SRC_NO = /chocolate|cacau|doce|bolo|biscoito|bolacha|sorvete|acucar|\bmel\b|geleia|refrigerante|pudim|brigadeiro|achocolatado|frit|whey|proteina isolada|suplement|farinha lactea/;
-function microSources(k, n = 4) {
-  const g = microGoals()[k] || 1;
-  return window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f) && !MI_SRC_NO.test(norm(f.n)))
-    .map(f => { const v = (microOf(f) || {})[k] || 0; return {f, por: v * (f.u || 100) / 100, sc: v / f.k * (GEN_ALL.has(f.n) ? 1.5 : 1)}; })
-    .filter(x => x.por >= g * 0.08).sort((a, b) => b.sc - a.sc)
-    .map(x => x.f.n.replace(/ (cozid|cru|crua|grelhad|assad)\w*.*$/i, '')).filter((x, i, A) => A.indexOf(x) === i).slice(0, n);
-}
 // sem troca possível (Gian 23/12: "escreveu isso e não deu sugestão nenhuma"): acrescentar uma porção leve
 // (verdura, fruta, leguminosa) numa refeição que ainda vai acontecer; o sugestor de macros ajusta o resto
 function microAdd(date, k, need, known, used) {
   const open = microOpenMeals(date); if (!open.length) return null;
   const m = open.find(x => /almo|jant/i.test(x.name)) || open[0];
-  const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []);
+  const day = getDay(date), g = microGoals()[k] || 1, no = new Set(day.miNo || []), raw = (compState(date, true) || {}).raw; if (!raw) return null;
   // o que já está no dia (comido ou sugestão aceita) não aparece de novo
   for (const arr of [...Object.values(day.meals || {}), ...Object.values(day.extra || {})]) for (const e of arr) no.add(e.f);
   const opts = window.BASE_FOODS.map(f => food('b:' + slug(f.n))).filter(f => f && f.k >= 15 && !avoided(f.id) && !outOf(f.id) && !hardHere(f, known) && !no.has(f.id) && !used.has(f.id) && !MI_SRC_NO.test(norm(f.n)))
     .map(f => { const q = round5(f.u || 100), gain = ((microOf(f) || {})[k] || 0) * q / 100, kc = f.k * q / 100;
-      return {f, q, gain, kc, sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
-    .filter(x => x.gain >= g * 0.08 && x.kc <= 120).sort((a, b) => b.sc - a.sc)
+      return {f, q, gain, kc, mexe: microCabe(raw, macrosOf(f, q)), sc: Math.min(gain / need, 1.2) * 2 + (known.has(f.id) ? 1 : GEN_ALL.has(f.n) ? 0.5 : 0) - kc / 100}; })
+    .filter(x => x.mexe != null && x.gain >= g * MI_GAIN && x.kc <= 120).sort((a, b) => (b.sc - b.mexe * 0.5) - (a.sc - a.mexe * 0.5))
     // um de cada (cenoura crua, cozida e baby contam como uma só)
-    .filter((x, i, A) => A.findIndex(y => norm(y.f.n).split(' ')[0] === norm(x.f.n).split(' ')[0]) === i).slice(0, 3);
+    .filter((x, i, A) => A.findIndex(y => norm(y.f.n).split(' ')[0] === norm(x.f.n).split(' ')[0]) === i).slice(0, 2);
   return opts.length ? {m, opts} : null;
 }
 function microHubHtml(date) {
   if (date < todayISO() || S.settings.microHub === false || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
-  const needs = microNeeds(date).slice(0, 2); if (!needs.length) return '';
-  const used = new Set(), usedF = new Set(), known = miKnown(date), list = needs.map(n => { const sw = microSwap(date, n.k, used, n.need, known); if (sw) used.add(sw.p.it.id); const add = sw ? null : microAdd(date, n.k, n.need, known, usedF); if (add) add.opts.forEach(o => usedF.add(o.f.id)); return {...n, sw, add}; });
+  // um nutriente por vez: o que mais falta e tem o que fazer sem mexer nos macros. Sem nada assim, não sugere
+  const known = miKnown(date), list = [];
+  for (const n of microNeeds(date)) {
+    const sw = microSwap(date, n.k, new Set(), n.need, known), add = sw ? null : microAdd(date, n.k, n.need, known, new Set());
+    if (sw || add) { list.push({...n, sw, add}); break; }
+  }
+  if (!list.length) return '';
   compCache.micro = list;
   const G = microGoals(), short = m => esc(m.name.replace(/^.*·\s*/, ''));
-  return `<div class="comp hub mi-hub ${hubOpen('mi') ? '' : 'closed'}" data-anim="comp:mi">${hubHead('mi', 'Micronutrientes', list.length)}${!hubOpen('mi') ? '</div>' : `
-    ${list.map((x, i) => { const u = MINFO[x.k][1], nl = miLow(x.k);
+  return {n: list.length, html: `${list.map((x, i) => { const u = MINFO[x.k][1], nl = miLow(x.k);
       const head = `<div class="mi low"><div class="mi-h"><span>${MINFO[x.k][0]}</span><b>${fmt0(x.pct * 100)}%<small> da meta · média de ${x.n} dias</small></b></div><div class="mi-t"><span class="db-a" style="width:${Math.min(100, x.pct * 100)}%"></span></div></div>`;
       const vegB12 = x.k === 'b12' && restrOn().includes('vegano') ? '<div class="small muted">No vegano, a B12 só vem de suplemento ou alimento fortificado: vale falar com o nutricionista.</div>' : '';
       if (!x.sw && x.add) return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">Acrescentar no ${short(x.add.m)}</div>
         ${x.add.opts.map((o, j) => `<button class="comp-o" data-action="micro-add" data-i="${i}" data-j="${j}"><span><b>+ ${esc(o.f.n)} ${fmt0(o.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl} · ${fmt0(o.kc)} kcal</small></button>`).join('')}
         <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${x.add.opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`;
-      if (!x.sw) return `<div class="mi-s">${head}${vegB12}<div class="small muted mi-do">Boas fontes: ${esc(microSources(x.k).join(', ').toLowerCase())}.</div></div>`;
       const {p, m, opts} = x.sw;
       return `<div class="mi-s">${head}${vegB12}<div class="small mi-do">No ${short(m)}, trocar <s>${esc(p.f.n)} ${fmt0(p.q)} g</s> por</div>
         ${opts.map((o, j) => `<button class="comp-o" data-action="micro-swap" data-i="${i}" data-j="${j}"><span><b>${esc(o.c.f.n)} ${fmt0(o.c.q)} g</b></span><small>+${fmtMi(o.gain)} ${u} de ${nl}${subNear(p.f, o.c.f) ? '' : ' · outro tipo'}</small></button>`).join('')}
-        <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`; }).join('')}
-  </div>`}`;
+        <button class="linkish small" data-action="micro-no" data-i="${i}">Não tenho ${opts.length > 1 ? 'nenhum destes' : 'esse'}</button></div>`; }).join('')}`};
 }
-function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'hq') return S.settings.meals.some(m => planMealTotal(m.id).k) || Object.values((S.days[date] || {}).meals || {}).some(a => a && a.length) ? hqCardHtml() : ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; return hubMacroHtml(date) + microHubHtml(date); }
+function hubHtml(date) { const st = sugState(date); if (st === 'off' || date < todayISO()) return ''; if (st === 'hq') return S.settings.meals.some(m => planMealTotal(m.id).k) || Object.values((S.days[date] || {}).meals || {}).some(a => a && a.length) ? hqCardHtml() : ''; if (st === 'ask') return S.settings.meals.some(m => planMealTotal(m.id).k) ? sqHtml() : ''; 
+  // uma caixa só, com macros e micros para alternar (Gian 29/12: "o micronutrientes teria que estar ali dentro também").
+  // Sem sugestão de macro, hubMacroHtml devolve só o aviso de como está o dia, que fica fora da caixa
+  const ma = hubMacroHtml(date), mi = microHubHtml(date), has = {macro: ma && ma.html, micro: mi && mi.html}, aviso = has.macro ? '' : ma;
+  if (!has.macro && !has.micro) return aviso;
+  const both = has.macro && has.micro, tab = both ? hubTab : has.macro ? 'macro' : 'micro', open = compOpen.day ?? !!demo, n = (ma.n || 0) + (mi.n || 0);
+  const bt = (k, l, x) => `<button class="${tab === k ? 'on' : ''}" data-action="hub-tab" data-v="${k}" aria-pressed="${tab === k}">${l} <small>${x}</small></button>`;
+  return `${aviso}<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
+    <button class="comp-h comp-tg" data-action="comp-toggle" aria-expanded="${open}"><span class="hub-t">Sugestões do dia</span><span class="hub-n" aria-label="${n} ${n === 1 ? 'sugestão' : 'sugestões'}">${n}</span><span class="caret">▾</span></button>
+    ${!open ? '' : `${both ? `<div class="seg hub-seg" role="group">${bt('macro', 'Macros', ma.n)}${bt('micro', 'Micros', mi.n)}</div>` : has.micro ? '<div class="fin-l">Micronutrientes</div>' : ''}${has[tab]}`}</div>`;
+}
 function hubMacroHtml(date) {
   if (date < todayISO() || !S.settings.meals.some(m => planMealTotal(m.id).k)) return '';
   const fut = date > todayISO(), esteDia = fut ? 'Esse dia' : 'Hoje', prox = fut ? 'do dia seguinte' : 'de amanhã';
@@ -5977,7 +5999,7 @@ function hubMacroHtml(date) {
   // nada mais resolve hoje (já comeu a mais e não sobra de onde tirar): para de sugerir. Com "Equilibrar entre dias"
   // ligado, o resto entra na meta de amanhã
   if (!opts.length) return nearOk(cs.def) ? okBadge : fim;
-  const open = hubOpen('day'), more = compMore.day;
+  const more = compMore.day;
   const itemTxt = it => it.c.kind === 'add' ? `+ ${esc(it.c.f.n)} <b>${fmt0(it.x)} g</b>` : `${esc(it.c.f.n)} <s class="muted">${fmt0(it.c.q)} g</s> → <b>${it.c.q + it.x ? fmt0(it.c.q + it.x) + ' g' : 'tirar'}</b>`;
   // itens agrupados pela refeição onde entram
   const optTxt = o => S.settings.meals.map(m => [m, o.items.filter(it => (it.c.meal ? it.c.meal.id : cs.next.id) === m.id)]).filter(x => x[1].length)
@@ -5985,17 +6007,14 @@ function hubMacroHtml(date) {
   // primeiro as opções que fecham o dia de uma vez; os ajustes pequenos ficam em "Ver mais opções"
   // na tela Hoje só a primeira (Gian 23/12: a caixa ocupava muito espaço)
   const nFull = opts.filter(o => o.full).length, nVis = cur.area === 'hoje' ? 1 : Math.min(3, nFull || opts.length);
-  return `<div class="comp hub ${open ? '' : 'closed'}" data-anim="comp:day">
-    ${hubHead('day', 'Sugestões do dia', Math.min(3, nFull || opts.length))}
-    ${open ? `<span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}
+  return {n: Math.min(3, nFull || opts.length), html: `<span class="fin-l">Sem mudar nada, ${fut ? 'o dia' : 'hoje'} termina assim</span>${finHtml(cs.def)}
     ${opts.map((o, i) => `${i === nFull && i > 0 && more && nFull < opts.length ? '<div class="comp-sep small muted">Pequenos ajustes</div>' : ''}<button class="comp-o ${o.full ? 'full' : ''} ${i >= nVis && !more ? 'hide' : ''}" data-action="comp-add" data-i="${i}"><span>${optTxt(o)}</span><span class="selo ${o.full ? 'cheio' : 'meio'}"><i aria-hidden="true">${o.full ? '✓' : ''}</i>${o.full ? 'Meta fechada' : 'Meta parcial'}</span></button>`).join('')}
-${opts.length > nVis || nAdj ? `<div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}${undoAdj}</div>` : ''}` : ''}</div>`;
+${opts.length > nVis || nAdj ? `<div class="comp-f">${opts.length > nVis ? `<button class="linkish small" data-action="comp-more">${more ? 'Ver menos' : 'Ver mais opções'}</button>` : ''}${undoAdj}</div>` : ''}`};
 }
 let compCache = {}, undoComp = () => {}, compSplit = true, compMore = {}, compOpen = {};
-// caixas de sugestão fechadas por padrão (Gian 29/12: "para a pessoa ver que tem, mas sem ocupar tanto espaço"): título,
-// quantas são e a setinha. No dia de mentira já vêm abertas, porque o passo aponta para a sugestão
-const hubOpen = k => compOpen[k] ?? !!demo;
-const hubHead = (k, t, n) => `<button class="comp-h comp-tg" data-action="comp-toggle" data-k="${k}" aria-expanded="${hubOpen(k)}"><span class="hub-t">${t}</span><span class="hub-n" aria-label="${n} ${n === 1 ? 'sugestão' : 'sugestões'}">${n}</span><span class="caret">▾</span></button>`;
+// a caixa de sugestões vem fechada (Gian 29/12: "para a pessoa ver que tem, mas sem ocupar tanto espaço"): título,
+// quantas são e a setinha. No dia de mentira já vem aberta, porque o passo aponta para a sugestão
+let hubTab = 'macro';
 // como o dia termina, por macro (Gian 29/12: "P 0 · C +2 · G −9 g" não dizia se era o que falta, o que sobra ou o efeito de
 // aceitar). Fica só no alto da caixa; cada sugestão leva um selo, "Meta fechada" ou "Meta parcial" (Gian 29/12: "não precisa detalhar")
 const finTxt = (def, m) => { const d = Math.round(def[m]); return Math.abs(d) < STOL[m] ? '' : d > 0 ? `faltam ${d} g` : `${-d} g a mais`; };
@@ -7915,7 +7934,8 @@ document.addEventListener('click', ev => {
     case 'add-supp': supps().push('Novo suplemento'); S.settings.u = now(); save(); render(); break;
     case 'del-supp': supps().splice(+el.dataset.i, 1); S.settings.u = now(); save(); render(); break;
     case 'comp-more': compMore.day = !compMore.day; render(); break;
-    case 'comp-toggle': { const k = el.dataset.k; compOpen[k] = !hubOpen(k); if (compOpen[k]) animKey = 'comp:' + k; render(); break; }
+    case 'comp-toggle': compOpen.day = !(compOpen.day ?? !!demo); if (compOpen.day) animKey = 'comp:day'; render(); break;
+    case 'hub-tab': hubTab = el.dataset.v; render(); break;
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
     case 'plan-auto': {
       const {meal, item, entry, f: fid} = el.dataset;
