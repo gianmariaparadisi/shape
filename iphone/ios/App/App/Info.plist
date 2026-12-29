@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Para ler a tabela nutricional e o código de barras dos alimentos. A imagem não sai do aparelho.</string>
+	<string>Para ler a tabela nutricional e o código de barras e para listar os alimentos de uma foto que você tirar.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Para trazer peso, % de gordura e treinos da sua balança e do seu relógio para o acompanhamento no Shape Up.</string>
 	<key>NSHealthUpdateUsageDescription</key>
