@@ -75,7 +75,7 @@ p { margin: 0; text-wrap: pretty; }
 .sug { top: 21%; padding: 14px 18px; font-size: 15px; line-height: 1.5; }
 .cartao .sug p { font-size: 15px; margin: 0; max-width: none; }
 .sug small { display: block; color: #6d5648; font-weight: 600; margin-top: 4px; } .sug small:first-child { margin: 0; }
-.sug s { color: #6d5648; } .sug em { display: block; font-style: normal; font-weight: 700; color: #725a0f; margin-top: 6px; }
+.sug s { color: #6d5648; } .sug em { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 12px 4px 5px; border-radius: 16px; background: #c19819; color: #2b1409; font-style: normal; font-weight: 700; font-size: 14px; } .sug em i { width: 20px; height: 20px; border-radius: 50%; background: #fffdf8; display: grid; place-items: center; font-style: normal; font-size: 12px; }
 .troca { top: 50%; padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .troca[hidden] { display: none; }
 .troca .ic { width: 58px; flex: none; } .troca span:nth-child(2) { flex: 1; } .troca b { display: block; font-size: 17px; line-height: 1.2; } .troca i { font-style: normal; font-size: 14px; color: #6d5648; }
