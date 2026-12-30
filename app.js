@@ -7126,13 +7126,13 @@ const dzPonto = () => !S.demo && (!!localStorage.getItem('shape-dz-novo') || !!S
 /* ---------- parabéns (Gian 29/12, 14h14) ----------
    Cumpriu: o app para, mostra o que foi feito e quanto o mês andou, e volta para a tela onde a pessoa estava. Fechou o mês: escolhe ali a
    fruta ou a flor. Nunca abre por cima de uma folha, de um campo aberto, do guia ou de um aviso com Desfazer: espera na fila, que
-   sobrevive a fechar o app. {uid, i: textos, de: quantos no mês antes, ym, passos: ganhou o cacau, du: [[amigo, desafio]]} */
+   sobrevive a fechar o app. {uid, i: textos, de: quantos no mês antes, ym, passos: ganhou o cacau, av: aviso da dupla sem aceite, du: [[amigo, desafio]]} */
 const FS_KEY = 'shape-dz-festa';
 const fsFila = () => { try { const q = JSON.parse(localStorage.getItem(FS_KEY)); return q && q.uid === amEu() ? q : null; } catch { return null; } };
 function fsPoe(o) {
   if (S.demo) return; const q = fsFila() || {uid: amEu(), i: [], du: []}, ym = todayISO().slice(0, 7);
   if (o.i && o.i.length) { if (q.ym !== ym || q.de == null) { q.ym = ym; q.de = o.de; } q.i.push(...o.i); }
-  if (o.passos) q.passos = 1; if (o.du) q.du.push(...o.du);
+  if (o.passos) q.passos = 1; if (o.av) q.av = 1; if (o.du) q.du.push(...o.du);
   localStorage.setItem(FS_KEY, JSON.stringify(q));
 }
 let fsTimer = 0, fsPag = [], fsVolta = null;
@@ -7146,7 +7146,7 @@ function festaSoon(ms = 350) {
 function festaAbre() {
   const q = fsFila(); if (!q || S.demo || acctGate()) return;
   localStorage.removeItem(FS_KEY); const pend = escPend();
-  fsPag = [...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...pend.map(m => ({k: 'mes', m})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
+  fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...pend.map(m => ({k: 'mes', m})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
   if (!fsPag.length) return;
   fsVolta = document.activeElement; $('#toast').classList.remove('show');
   const el = document.createElement('div'); el.id = 'festa'; el.innerHTML = '<div class="fs-c" role="dialog" aria-modal="true" aria-labelledby="fs-t" tabindex="-1"></div>';
@@ -7157,7 +7157,8 @@ const fsLin = t => `<div class="fs-l">${esc(t)}</div>`, fsBt = (t = 'Ok') => `<b
 function festaPag() {
   const el = $('#festa'), c = el && el.firstChild; if (!el) return;
   const p = fsPag[0]; if (!p) { el.remove(); lockBody(false); if (fsVolta && fsVolta.isConnected) fsVolta.focus({preventScroll: true}); render(); return festaSoon(); }
-  if (p.k === 'du') c.innerHTML = `${fsChuva()}<h2 id="fs-t">${esc(p.d[0])} escolheu você</h2>${fsLin(p.d[1])}<div class="small muted">O app soma o que vocês dois registram.</div>${fsBt()}`;
+  if (p.k === 'av') c.innerHTML = `<h2 id="fs-t">A dupla mudou</h2><div class="fs-l">Agora um amigo pode escolher você para um desafio, sem você precisar aceitar.</div><div>Enquanto ele dura, o app manda para esse amigo a sua conta no desafio, como em quantos dias você bateu a meta de água. Os outros amigos veem só que você já está em um.</div><div class="small muted" style="margin-top:10px">Para sair, vá em Perfil › Amigos › Mudar meu nome ou sair.</div>${fsBt('Entendi')}`;
+  else if (p.k === 'du') c.innerHTML = `${fsChuva()}<h2 id="fs-t">${esc(p.d[0])} escolheu você</h2>${fsLin(p.d[1])}<div class="small muted">O app soma o que vocês dois registram.</div>${fsBt()}`;
   else if (p.k === 'ok') {
     const ym = p.q.ym, z = dzSt(), m = (z.mes[ym] || {}).m || 10, n = dzNoMes(ym), de = Math.min(n, p.q.de), pe = v => v >= m ? 0 : v ? 86 - 78 * v / m : 100, mostra = de < m;
     c.innerHTML = `${fsChuva()}<h2 id="fs-t">Parabéns!</h2>${p.q.i.map(fsLin).join('')}
@@ -7177,7 +7178,7 @@ function festaAct(a, el) {
   const id = el.dataset.id, z = dzSt();
   if (a === 'fs-esc') { if (!(z.es ||= {})[id]) { z.es[id] = el.dataset.c + now(); dzSave(); amSoon(); } fsPag[0] = {k: 'est', t: estNome(z.es[id][0]) + ' na sua estampa', s: 'Você completou ' + MESES[+id.slice(5) - 1], m: id}; }
   else if (a === 'fs-volta') { delete z.es[id]; dzSave(); amSoon(); fsPag[0] = {k: 'mes', m: id}; }
-  else fsPag.shift();
+  else if ((fsPag.shift() || {}).k === 'av' && z.am) { Object.assign(z.am, {dv: 1, u: now()}); dzSave(); amSoon(300); }
   festaPag();
 }
 /* ---------- Estampa de frutas e flores (Gian 29/12) ----------
@@ -7398,10 +7399,12 @@ function amSync() {
     const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0, t: +(P[u] || {}).t || 0, b: String((P[u] || {}).b || '').slice(-EST_V), ...(J && V.has(`${u}_${J.ini}`) ? {oc: J.ini} : {})}));
     const vivos = [], lixo = [];
     for (const x of cj) (uids.includes(amOutro(x)) && x.fim >= addDays(todayISO(), -10) ? vivos : lixo).push(x);
-    for (const x of vivos) { const v = cjMeu(x); if (x.p[me] !== v && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
+    for (const x of vivos) { const v = cjMeu(x); if (x.p[me] !== v && (am.dv || x.p[me] != null) && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
     if (lixo.length) await fsCommit(lixo.flatMap(cjDel)).catch(() => {});
     if (amEu() !== me) return; // saiu da conta no meio
     const novos = old.last ? l.filter(a => !old.l.some(b => b.uid === a.uid)) : [];
+    // quem entrou quando era preciso aceitar vê o aviso antes de mandar a conta de uma dupla em que foi escolhido (am.dv)
+    if (!am.dv) { fsPoe({av: 1}); festaSoon(); }
     // quem me escolheu desde a última vez
     const du = vivos.filter(x => x.fim >= todayISO() && x.p[amOutro(x)] != null && x.por !== me && !old.c.some(o => o.id === x.id));
     amSet({uid: me, l, c: vivos, last: Date.now(), mine});
@@ -7417,7 +7420,7 @@ const amErr = e => e && e.status === 403 ? 'não deu para confirmar o convite' :
 async function amStart(nome) {
   const z = dzSt(), cod = amCod();
   await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7)), t: dzSeq().length, b: dzSeq().slice(-EST_V)})]);
-  z.nome = nome; z.am = {nome, cod, u: now()}; dzSave(); await amSync();
+  z.nome = nome; z.am = {nome, cod, dv: 1, u: now()}; dzSave(); await amSync();
 }
 async function amBusca(cod) {
   try { return fsO((await fsReq('/convites/' + cod)).fields); }
