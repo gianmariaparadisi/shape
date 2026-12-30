@@ -7001,7 +7001,8 @@ function renderFoods() {
 /* ---------- desafios (Gian 29/12) ----------
    Primeiro os individuais, "faça o primeiro isso, o primeiro aquilo" (DZ_PRIM); depois um rodízio que o app sorteia
    sozinho: 2 do dia e 1 da semana (DZ_TIPOS), com a meta subindo quando a pessoa cumpre e descendo quando não cumpre.
-   Cada um conta para a meta do mês, e só a meta dá uma fruta ou flor para a estampa (Gian 29/12, 9h02). Tudo sai do que já está registrado, nada é marcado à mão.
+   Os do dia e da semana contam para a meta do mês, e só a meta dá uma fruta ou flor para a estampa (Gian 29/12, 9h02).
+   Os primeiros passos são à parte: não contam para o mês, e quem completa ganha um cacau (Gian 30/12, 5h19). Tudo sai do que já está registrado, nada é marcado à mão.
    Limites: nenhum desafio pede para comer menos, perder peso, pular refeição ou passar da meta de água ou proteína.
    S.dz = {u, ini, f: {id: dia em que cumpriu}, pul: {passo pulado}, lv: {tipo: nível}, cur: [{id, k, m, i, f, ok}],
    ult: [últimos tipos], tr (trocas), mes: {'AAAA-MM': {m: meta, n}}, es: {'AAAA-MM': letra + hora da escolha}, am: {nome, cod, u}}. */
@@ -7042,10 +7043,9 @@ const DZ_TIPOS = {
   smov: {p: 's', on: () => mod('gym') || mod('cardio'), lv: () => [1, 2, 3, 4, 5], v: ds => ds.filter(dzMoved).length, t: m => m === 1 ? 'Mexa o corpo em 1 dia da semana' : `Mexa o corpo em ${m} dias da semana`},
 };
 const dzVal = c => Math.min(c.m, DZ_TIPOS[c.k].v(dzDays(c.i, c.f)));
-const dzPrim = () => { const z = dzSt(); return DZ_PRIM.filter(p => z.f['p:' + p.k] == null && !z.pul[p.k] && p.on()); };
-// o rodízio começa quando faltam 3 primeiros passos ou menos, ou depois de uma semana: um passo que a pessoa não quer não segura o resto
-const dzRoda = () => dzPrim().length <= 3 || daysBetween(dzSt().ini || todayISO(), todayISO()) >= 7;
-const dzNoMes = ym => { const z = dzSt(); return Math.max(Object.values(z.f).filter(d => d && d.startsWith(ym)).length, (z.mes[ym] || {}).n || 0); };
+const dzPrim = () => { const z = dzSt(); return (z.es || {}).passos ? [] : DZ_PRIM.filter(p => z.f['p:' + p.k] == null && !z.pul[p.k] && p.on()); };
+const DZ_CACAU = 'Primeiros passos completos: um cacau na sua estampa', dzPassos = () => DZ_PRIM.filter(p => dzSt().f['p:' + p.k] != null).length;
+const dzNoMes = ym => { const z = dzSt(); return Math.max(Object.entries(z.f).filter(([id, d]) => d && d.startsWith(ym) && !id.startsWith('p:')).length, (z.mes[ym] || {}).n || 0); };
 const prevMonth = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 2, 1)).slice(0, 7); };
 // meta do mês (Gian 29/12): 10 no primeiro. Bateu, sobe um quinto no mês seguinte. Não bateu, alivia: a média do que a pessoa
 // cumpriu nos dois últimos meses, no máximo três quartos da meta que passou, nunca menos de 8. Só olha dois meses para trás
@@ -7088,6 +7088,8 @@ function dzTick() {
   // a v172 deu 10 a quem começou no fim do mês
   else if (z.ini.startsWith(ym) && Object.keys(z.mes).length === 1 && z.mes[ym].m > dzMeta1(z.ini)) { z.mes[ym].m = dzMeta1(z.ini); ch = true; }
   for (const p of dzPrim()) if (p.ok()) cumpriu('p:' + p.k, t, p.t);
+  // pular vale, mas o cacau pede ao menos 5 passos feitos
+  if (!(z.es ||= {}).passos && !dzPrim().length && dzPassos() >= 5) { z.es.passos = 'o' + now(); feitos.push(DZ_CACAU); ch = true; }
   // os de ontem ainda valem hoje: dá para marcar o jantar na manhã seguinte
   for (const c of z.cur) if (!c.ok && DZ_TIPOS[c.k] && dzVal(c) >= c.m) {
     c.ok = 1; z.lv[c.k] = Math.min(DZ_TIPOS[c.k].lv().length - 1, (z.lv[c.k] ?? Math.max(0, DZ_TIPOS[c.k].lv().indexOf(c.m))) + 1);
@@ -7095,7 +7097,7 @@ function dzTick() {
   }
   const fica = z.cur.filter(c => DZ_TIPOS[c.k] && c.f >= addDays(t, -1));
   if (fica.length < z.cur.length) { for (const c of z.cur) if (!c.ok && !fica.includes(c)) z.lv[c.k] = Math.max(0, (z.lv[c.k] ?? 1) - 1); z.cur = fica; ch = true; }
-  if (dzRoda()) for (const [p, n] of [['d', 2], ['s', 1]]) {
+  for (const [p, n] of [['d', 2], ['s', 1]]) {
     while (z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k].p === p).length < n) { const c = dzNovo(p, t, z); if (!c) break; z.cur.push(c); ch = true; }
   }
   // meses antigos: guarda só a conta
@@ -7123,7 +7125,7 @@ const dzPonto = () => !S.demo && (!!localStorage.getItem('shape-dz-novo') || !!S
    (referência dele: a estampa de cacau da Dengo). As folhas ficam sempre atrás de todas as frutas e flores. Com EST_N os
    lugares acabam e as novas vão coladas por cima das mais antigas (Gian 29/12, 11h40). A pessoa escolhe entre a fruta e a
    flor do mês (escPend, dz-esc). Desafio do dia ou da semana não põe nada. Passar o dedo mexe tudo. Especiais: na 3ª meta
-   seguida (e na 6ª, na 9ª) aparece uma terceira opção (escPar). O desenho de cada fruta é o mesmo do app todo.
+   seguida (e na 6ª, na 9ª) aparece uma terceira opção, carambola ou pitaia (escPar). O cacau é dos primeiros passos. O desenho de cada fruta é o mesmo do app todo.
    Frutas: CEAGESP, volumes de 2025 (pitanga não está na tabela). Flores: Prefeitura de SP, USP, Viva Decora.
    Recusados: bowl de vidro; uma fruta por desafio, com 30 lugares; folhagem cheia desde o começo com 12 frutas em fileiras. */
 const EST_N = 36, EST_V = 72, EW = 366, EH = 252, EST_L = 'abcdefghijklmnoABCDEFGHIJKL';
@@ -7137,17 +7139,17 @@ const dzBateu = m => { const M = dzSt().mes[m]; return !!(M && M.m && dzNoMes(m)
 // meses com a meta batida que ainda esperam a escolha
 const escPend = () => Object.keys(dzSt().mes).sort().filter(m => dzBateu(m) && !(dzSt().es ||= {})[m]);
 const escSeg = ym => { let k = 0; for (let m = prevMonth(ym); dzBateu(m); m = prevMonth(m)) k++; return k; }; // metas seguidas antes deste mês
-function escPar(ym) { const j = +ym.slice(5) - 1, k = escSeg(ym) + 1; return [EST_L[j], EST_L[15 + j], ...(k % 3 ? [] : ['mno'[(k / 3 - 1) % 3]])]; }
+function escPar(ym) { const j = +ym.slice(5) - 1, k = escSeg(ym) + 1; return [EST_L[j], EST_L[15 + j], ...(k % 3 ? [] : ['mn'[(k / 3 - 1) % 2]])]; }
 // o desafio do mês: os desenhos ganham cor de baixo para cima conforme a pessoa cumpre; cheio, viram botões
 function mesHtml(ym) {
   const t = todayISO(), z = dzSt(), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym), ok = n >= m, c = (z.es ||= {})[ym], P = escPar(ym), d = daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0)));
-  const pe = ok ? 0 : 92 - 84 * n / m, cor = x => `<span class="mes-i">${ok ? '' : arteImg(estArq(x))}<span style="clip-path:inset(${pe.toFixed(1)}% 0 0 0)">${arteImg(estArq(x))}</span></span><span>${estNome(x)}</span>`;
+  const pe = ok ? 0 : n ? 86 - 78 * n / m : 100, cor = x => `<span class="mes-i">${ok ? '' : arteImg(estArq(x))}<span style="clip-path:inset(${pe.toFixed(1)}% 0 0 0)">${arteImg(estArq(x))}</span></span><span>${estNome(x)}</span>`;
   return `<section class="card dz-mes"><h2>Desafio de ${MESES[+ym.slice(5) - 1]} <span class="sub">${ok ? 'cumprido' : d > 0 ? `faltam ${d + 1} dias` : 'último dia'}</span></h2>
     ${c ? `<div class="small">Você cumpriu <b>${n}</b> desafios. ${estNome(c[0])} na sua estampa.</div>` : `<div class="mes-p" style="grid-template-columns:repeat(${P.length},1fr)">${P.map(x => ok ? `<button data-action="dz-esc" data-id="${ym}" data-c="${x}">${cor(x)}</button>` : `<div>${cor(x)}</div>`).join('')}</div>
     <div class="mes-t">${ok ? 'Escolha uma para a sua estampa' : `<b>${n}</b> de ${m} desafios`}</div>`}
     ${c || ok || P.length > 2 || !escSeg(ym) ? '' : `<div class="small muted mes-t">Na terceira meta seguida, aparece também uma fruta especial</div>`}</section>`;
 }
-const dzAviso = f => toast(escPend().length ? 'Meta do mês cumprida. Escolha a sua fruta ou flor' : f.length === 1 ? 'Desafio cumprido: ' + f[0] : f.length + ' desafios cumpridos');
+const dzAviso = f => toast(f.includes(DZ_CACAU) ? DZ_CACAU : escPend().length ? 'Meta do mês cumprida. Escolha a sua fruta ou flor' : f.length === 1 ? 'Desafio cumprido: ' + f[0] : f.length + ' desafios cumpridos');
 const EST_FO = ['folha-1', 'folha-2', 'folha-3', 'folha-1v', 'folha-2o', 'folha-1', 'folha-3', 'folha-2v'];
 const estImg = {}, estCar = {}; // desenhos abertos e carimbos prontos, já com a sombra
 function estCarimbo(n, k, cb) {
@@ -7171,30 +7173,33 @@ function estNova(chave, q, t, novas, mexe) {
     let b = 0; for (let j = 1; j < L.length; j++) if (nota(L[j]) > nota(L[b])) b = j;
     O.push(L.splice(b, 1)[0]);
   }
+  // folhinhas soltas que já estão lá antes da primeira (Gian 29/12, 13h36); as frutas e flores caem por cima delas
+  const B = O.slice(0, 8).map((p, j) => ({x: p.x, y: p.y, a: rn(j, 'b') * 6.283, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}));
   for (let j = t - N; j < t; j++) { const p = O[j % EST_N], v = j >= EST_N ? 24 : 0; F.push({x: p.x + (rn(j, 'u') - 0.5) * v, y: p.y + (rn(j, 'v') - 0.5) * v, a: rn(j, 'a') * 6.283, r: (rn(j, 'r') - 0.5) * 2.2, t: 88 + rn(j, 't') * 12, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}); }
-  const nov = calmo ? 0 : Math.min(novas, N); F.slice(N - nov).forEach((f, j) => { f.e = 0; f.d = 12 + j * Math.min(14, 150 / nov); });
+  const T = [...B, ...F], nov = calmo ? 0 : Math.min(novas, N); F.slice(N - nov).forEach((f, j) => { f.e = 0; f.d = 12 + j * Math.min(14, 150 / nov); });
   let raf = 0;
   const poe = (n, x, y, w, r, e) => { const c = estCarimbo(n, k, pinta); if (!c || e <= 0) return; const s = w * e / 124 / k; g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); g.drawImage(c, -c.width / 2, -c.height / 2); g.restore(); };
   const el = t => t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2); // passa um pouco do tamanho e volta
   function pinta() {
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, EW, EH);
+    for (const f of B) for (let j = 0; j < 1 + f.i % 2; j++) { const a = f.a + j * 1.1; poe(EST_FO[(f.i * 3 + j) % 8], f.x + Math.cos(a) * 26 + f.dx, f.y + Math.sin(a) * 26 + f.dy, 100, a + f.w, 1); }
     for (const f of F) for (let j = 0; j < 4; j++) { const a = f.a + j * 1.571, L = j % 2 ? 104 : 118; poe(EST_FO[(f.i + j * 3) % 8], f.x + Math.cos(a) * 34 + f.dx * 0.6, f.y + Math.sin(a) * 34 + f.dy * 0.6, L, a + f.w * 0.7, el(f.e * 1.5)); }
     F.forEach((f, j) => { const c = q[j]; poe(estArq(c), f.x + f.dx, f.y + f.dy, f.t + ('mno'.includes(c) ? 10 : 0), f.r + f.w, el(f.e * 1.5 - 0.5)); });
   }
   const anda = () => {
     raf = 0; if (!cv.isConnected) return; let m = 0;
-    for (const f of F) {
+    for (const f of T) {
       if (f.d > 0) { f.d--; m = 1; continue; } if (f.e < 1) { f.e = Math.min(1, f.e + 0.035); m = 1; }
       f.vx = (f.vx - f.dx * 0.05) * 0.92; f.vy = (f.vy - f.dy * 0.05) * 0.92; f.vw = (f.vw - f.w * 0.05) * 0.93; f.dx += f.vx; f.dy += f.vy; f.w += f.vw;
       m = Math.max(m, Math.abs(f.vx) + Math.abs(f.vy) + Math.abs(f.dx) + Math.abs(f.dy) + 20 * Math.abs(f.w));
     }
-    if (m < 0.15) for (const f of F) f.dx = f.dy = f.vx = f.vy = f.w = f.vw = 0;
+    if (m < 0.15) for (const f of T) f.dx = f.dy = f.vx = f.vy = f.w = f.vw = 0;
     pinta(); if (m >= 0.15) raf = requestAnimationFrame(anda);
   };
   const acorda = () => { if (!raf) raf = requestAnimationFrame(anda); };
   if (mexe) {
     let u = null; const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * EW / r.width, (e.clientY - r.top) * EH / r.height]; };
-    const sopra = (x, y, f0) => { for (const f of F) { const dx = f.x + f.dx - x, dy = f.y + f.dy - y, d = Math.hypot(dx, dy) || 1, p = Math.max(0, 1 - d / 92) * f0; f.vx += dx / d * p; f.vy += dy / d * p; f.vw += (dx > 0 ? 1 : -1) * p * 0.018; } acorda(); };
+    const sopra = (x, y, f0) => { for (const f of T) { const dx = f.x + f.dx - x, dy = f.y + f.dy - y, d = Math.hypot(dx, dy) || 1, p = Math.max(0, 1 - d / 92) * f0; f.vx += dx / d * p; f.vy += dy / d * p; f.vw += (dx > 0 ? 1 : -1) * p * 0.018; } acorda(); };
     cv.addEventListener('pointerdown', e => { u = pt(e); if (!calmo) sopra(...u, 5); });
     cv.addEventListener('pointermove', e => { if (!u || calmo) return; const v = pt(e), d = Math.hypot(v[0] - u[0], v[1] - u[1]); u = v; sopra(...v, Math.min(2.4, d * 0.22)); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) cv.addEventListener(ev, () => { u = null; });
@@ -7222,7 +7227,7 @@ function renderDesafios() {
   { const f = dzTick(); if (f.length && !S.demo) setTimeout(() => dzAviso(f), 300); }
   localStorage.removeItem('shape-dz-novo');
   const z = dzSt(), t = todayISO(), ym = t.slice(0, 7);
-  const prim = dzPrim(), nF = DZ_PRIM.filter(p => z.f['p:' + p.k] != null).length;
+  const prim = dzPrim(), nF = dzPassos();
   const at = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k], d = daysBetween(t, c.f);
     return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q, sub: T.p === 's' && !c.ok ? (d ? `faltam ${d + 1} dias` : 'último dia') : '', bt: c.ok ? '' : `<button class="linkish small dz-x" data-action="dz-outro" data-id="${c.id}" aria-label="Trocar este desafio">⇆</button>`}); };
   const dia = at.filter(c => DZ_TIPOS[c.k].p === 'd'), sem = at.filter(c => DZ_TIPOS[c.k].p === 's'), cj = amCache().c.filter(x => x.fim >= t && x.p[amEu()] != null);
@@ -7230,7 +7235,7 @@ function renderDesafios() {
   view.innerHTML = `${[...escPend().filter(m => m !== ym), ym].map(mesHtml).join('')}
   ${prim.length ? `<section class="card"><h2>Primeiros passos <span class="sub">${nF} de ${nF + prim.length}</span></h2>
     ${prim.slice(0, 3).map(p => `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}
-    ${at.length ? '' : '<div class="small muted" style="margin-top:8px">Logo depois, o app sorteia desafios novos todo dia.</div>'}</section>` : ''}
+    <div class="dz-cac"><span class="mes-i">${arteImg('f-cacau')}<span style="clip-path:inset(${nF ? (86 - 78 * nF / (nF + prim.length)).toFixed(1) : 100}% 0 0 0)">${arteImg('f-cacau')}</span></span><span>Complete e ganhe um cacau</span></div></section>` : ''}
   ${dia.length ? `<section class="card"><h2>Hoje</h2>${dia.map(row).join('')}</section>` : ''}
   ${sem.length ? `<section class="card"><h2>Esta semana</h2>${sem.map(row).join('')}</section>` : ''}
   <section class="card"><h2>Em dupla</h2>${cj.map(cjRow).join('') || `<div class="small" style="margin-bottom:10px">${amCache().l.length ? 'Escolha um amigo e somem os dias dos dois.' : 'Chame um amigo e somem os dias dos dois.'}</div>`}

@@ -1323,6 +1323,8 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .mes-i img { display: block; width: 100%; height: 100%; }
 .mes-i > img { filter: grayscale(1); opacity: .28; }
 .dz-mes h2 .sub { white-space: nowrap; }
+.dz-cac { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; font-weight: 600; font-size: 14px; }
+.dz-cac .mes-i { width: 64px; height: 64px; }
 .mes-t { text-align: center; margin-top: 8px; }
 .est-a { text-align: center; margin-bottom: 14px; }
 .est-a .estp { border-radius: 20px; margin-bottom: 8px; }
