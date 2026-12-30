@@ -1466,3 +1466,35 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .summary .mi-in > summary::before { content: ''; position: absolute; inset: -9px -14px; }
 .summary .mi-in .mi-grid { text-align: left; }
 @media (max-width: 359px) { .mi-grid { grid-template-columns: 1fr; } }
+/* receitas (30/12) */
+.rc-h { display: flex; align-items: flex-start; gap: 8px; }
+.rc-h h2 { flex: 1; min-width: 0; }
+.rc-fav { border: 0; background: none; color: var(--faint); width: 44px; height: 44px; margin: -8px -8px 0 0; display: grid; place-items: center; flex: none; }
+.rc-fav svg { width: 26px; height: 26px; }
+.rc-fav.on { color: var(--sec-strong); }
+.rc-fav.on svg { fill: currentColor; }
+.rc-d { border-top: 1px solid var(--line); }
+.rc-d > summary { padding: 13px 0; font-weight: 650; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.rc-d > summary::-webkit-details-marker { display: none; }
+.rc-d > summary::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .2s; }
+.rc-d[open] > summary::after { transform: rotate(180deg); }
+.rc-d > p { margin: 0 0 14px; line-height: 1.5; }
+.rc-r { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.rc-n { flex: 1; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.rc-g { flex: none; color: var(--muted); }
+.rc-g .input { width: 62px; padding: 8px 6px; text-align: right; }
+.rc-r .x-btn { width: 36px; height: 44px; flex: none; display: grid; place-items: center; }
+.rc-r .rc-t { color: var(--sec-strong); margin-right: -6px; }
+.rc-r .rc-t svg { width: 20px; height: 20px; }
+.rc-x { padding: 8px 0 14px; }
+.rc-foot { margin-top: 14px; }
+.rc-l { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 2px 0 6px; font-size: 14px; color: var(--text); }
+.rc-l span, .rc-c span { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.rc-l b, .rc-c b { font-weight: 600; text-align: right; }
+.rc-l em { display: block; font-style: normal; font-weight: 600; font-size: 13px; color: var(--sec-strong); padding-top: 6px; }
+.rc-i { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 2px 4px; }
+.rc-i .linkish { margin: 0; min-height: 36px; padding: 6px 12px; }
+.rc-c { font-size: 14px; margin: 2px 0; }
+.rc-sep { margin: 2px 0; }
+.rc-n7 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
+.rc-n7 .step { display: flex; align-items: center; gap: 14px; }
