@@ -1,5 +1,5 @@
 rules_version = '2';
-// Cópia das regras dos amigos e desafios (29/12). As de users, alimentos e config já estão no console do Firebase:
+// Cópia das regras dos amigos e desafios (29 e 30/12). As de users, alimentos e config já estão no console do Firebase:
 // estes blocos entram junto delas, sem tirar nada. Testes: teste-regras/amigos.js
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -42,9 +42,20 @@ service cloud.firestore {
         && request.resource.data.p.diff(resource.data.p).affectedKeys().hasOnly([eu()]) && contaOk(request.resource.data.p);
       allow delete: if logado() && eu() in resource.data.uids;
       function contaOk(p) { return p[eu()] is int && p[eu()] >= 0 && p[eu()] < 100; }
-      function cjOk() { let d = request.resource.data; return d.keys().hasOnly(['uids', 'k', 'm', 'ini', 'fim', 'p', 'at']) && parOk(d.uids) && exists(doc('amizades', parId(d.uids[0], d.uids[1])))
+      // cada um só entra se a sua vaga nasceu neste mesmo envio: ninguém fica em dois ao mesmo tempo
+      function vagaNova(u, ini) { return !exists(doc('vagas', u + '_' + ini)) && existsAfter(doc('vagas', u + '_' + ini)); }
+      function cjOk() { let d = request.resource.data; return d.keys().hasOnly(['uids', 'k', 'm', 'ini', 'fim', 'por', 'p', 'at']) && parOk(d.uids) && exists(doc('amizades', parId(d.uids[0], d.uids[1])))
         && d.ini is string && d.ini.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d.fim is string && d.fim.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && id == parId(d.uids[0], d.uids[1]) + '_' + d.ini
+        && d.ini.matches('^.{8}(01|07|13|19|25)$') && d.por == eu() && vagaNova(d.uids[0], d.ini) && vagaNova(d.uids[1], d.ini)
         && d.k in ['dias', 'agua', 'veg', 'mov'] && d.m is int && d.m > 0 && d.m < 100 && d.p.keys().hasOnly([eu()]) && contaOk(d.p) && d.at == request.time; }
+    }
+    // vaga: diz só que a pessoa já está no desafio em dupla que começou naquele dia, sem dizer com quem
+    match /vagas/{id} {
+      function u() { return id.split('_')[0]; }
+      function cj() { return doc('conjuntos', parId(u(), eu()) + '_' + id.split('_')[1]); }
+      allow get: if logado() && (u() == eu() || exists(doc('amizades', parId(u(), eu()))));
+      allow create: if logado() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time && id.matches('^[^_]+_[0-9]{4}-[0-9]{2}-[0-9]{2}$') && (u() == eu() || existsAfter(cj()));
+      allow delete: if logado() && (u() == eu() || (exists(cj()) && !existsAfter(cj())));
     }
     // --- fim: amigos e desafios ---
   }
