@@ -11,7 +11,8 @@ let bad = 0; const eq = (n, r, ok) => { const g = r.s === 200; if (g !== ok) bad
 const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {where: {fieldFilter: {field: {fieldPath: 'uids'}, op: 'ARRAY_CONTAINS', value: {stringValue: u}}}} : {})}});
 (async () => {
   await fetch('http://127.0.0.1:8085/emulator/v1/' + D, {method: 'DELETE'});
-  const cj = (o = {}) => ({uids: ['ana', 'bia'], k: 'dias', m: 10, ini: '2026-12-29', fim: '2027-01-04', p: {ana: 1}, ...o}), id = 'ana_bia_2026-12-29';
+  const cj = (o = {}) => ({uids: ['ana', 'bia'], k: 'dias', m: 6, ini: '2027-01-01', fim: '2027-01-04', por: 'ana', p: {ana: 1}, ...o}), id = 'ana_bia_2027-01-01', nv = {currentDocument: {exists: false}};
+  const vg = (u, i = '2027-01-01') => up(`vagas/${u}_${i}`, {}, nv), dupla = (o, i = id) => up('conjuntos/' + i, cj(o), nv);
   eq('convite próprio', await wr('ana', up('convites/ABCD2345', {uid: 'ana', nome: 'Ana'})), true);
   eq('convite em nome de outro', await wr('caio', up('convites/ABCD2346', {uid: 'ana', nome: 'Ana'})), false);
   eq('tomar convite de outro', await wr('caio', up('convites/ABCD2345', {uid: 'caio', nome: 'C'})), false);
@@ -26,7 +27,7 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('perfil de outro', await wr('bia', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), false);
   eq('perfil com peso', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll', peso: 60})), false);
   eq('ler perfil sem ser amigo', await req('bia', '/perfis/ana'), false);
-  eq('dupla sem ser amigo', await wr('ana', up('conjuntos/' + id, cj())), false);
+  eq('dupla sem ser amigo', await wr('ana', dupla(), vg('ana'), vg('bia')), false);
   eq('amizade com código errado', await wr('bia', up('amizades/ana_bia', {uids: ['ana', 'bia'], cod: 'ZZZZ2222'})), false);
   eq('amizade entre outros dois', await wr('caio', up('amizades/ana_bia', {uids: ['ana', 'bia'], cod: 'ABCD2345'})), false);
   eq('amizade com código do outro', await wr('bia', up('amizades/ana_bia', {uids: ['ana', 'bia'], cod: 'ABCD2345'}, {currentDocument: {exists: false}})), true);
@@ -35,9 +36,22 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('terceiro lê perfil', await req('caio', '/perfis/ana'), false);
   eq('minhas amizades', await req('ana', ':runQuery', q('amizades', 'ana')), true);
   eq('amizades de outro', await req('caio', ':runQuery', q('amizades', 'ana')), false);
-  eq('dupla já com a conta do outro', await wr('ana', up('conjuntos/' + id, cj({p: {ana: 1, bia: 9}}))), false);
-  eq('dupla entre amigos', await wr('ana', up('conjuntos/' + id, cj())), true);
-  eq('outro aceita', await wr('bia', prog(id, 'bia', 2)), true);
+  eq('dupla já com a conta do outro', await wr('ana', dupla({p: {ana: 1, bia: 9}}), vg('ana'), vg('bia')), false);
+  eq('dupla sem ocupar as vagas', await wr('ana', dupla()), false);
+  eq('dupla ocupando só a própria', await wr('ana', dupla(), vg('ana')), false);
+  eq('ocupar a vaga do amigo sem dupla', await wr('ana', vg('bia')), false);
+  eq('dupla fora das datas', await wr('ana', dupla({ini: '2027-01-02'}, 'ana_bia_2027-01-02'), vg('ana', '2027-01-02'), vg('bia', '2027-01-02')), false);
+  eq('dupla em nome do outro', await wr('ana', dupla({por: 'bia'}), vg('ana'), vg('bia')), false);
+  eq('ler vaga livre do amigo', await req('ana', ':batchGet', {documents: [D + '/vagas/bia_2027-01-01']}), true);
+  eq('ler vaga de quem não é amigo', await req('caio', ':batchGet', {documents: [D + '/vagas/bia_2027-01-01']}), false);
+  eq('dupla entre amigos', await wr('ana', dupla(), vg('ana'), vg('bia')), true);
+  await wr('caio', up('convites/CACC2345', {uid: 'caio', nome: 'Caio'})); await wr('bia', up('amizades/bia_caio', {uids: ['bia', 'caio'], cod: 'CACC2345'}));
+  eq('caio escolhe quem já está em outro', await wr('caio', dupla({uids: ['bia', 'caio'], por: 'caio', p: {caio: 1}}, 'bia_caio_2027-01-01'), vg('bia'), vg('caio')), false);
+  eq('caio reusa a vaga ocupada', await wr('caio', dupla({uids: ['bia', 'caio'], por: 'caio', p: {caio: 1}}, 'bia_caio_2027-01-01'), vg('caio')), false);
+  eq('caio vê que ela está ocupada', await req('caio', '/vagas/bia_2027-01-01'), true);
+  eq('caio solta a vaga dela', await wr('caio', del('vagas/bia_2027-01-01')), false);
+  eq('ana solta a vaga da bia com a dupla de pé', await wr('ana', del('vagas/bia_2027-01-01')), false);
+  eq('a escolhida manda a conta', await wr('bia', prog(id, 'bia', 2)), true);
   eq('mexer na conta do outro', await wr('bia', prog(id, 'ana', 9)), false);
   eq('conta absurda', await wr('bia', prog(id, 'bia', 1000)), false);
   eq('terceiro entra', await wr('caio', prog(id, 'caio', 2)), false);
@@ -45,7 +59,8 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('mudar a meta', await wr('ana', {update: {name: D + '/conjuntos/' + id, fields: F({m: 1})}, updateMask: {fieldPaths: ['m']}}), false);
   eq('dados do diário do amigo', await req('bia', '/users/ana/parts/base'), false);
   eq('terceiro desfaz', await wr('caio', del('amizades/ana_bia')), false);
-  eq('desfazer', await wr('bia', del('amizades/ana_bia')), true);
+  eq('desfazer', await wr('bia', del('amizades/ana_bia'), del('conjuntos/' + id), del('vagas/ana_2027-01-01'), del('vagas/bia_2027-01-01')), true);
+  eq('depois de desfazer, caio pode', await wr('caio', dupla({uids: ['bia', 'caio'], por: 'caio', p: {caio: 1}}, 'bia_caio_2027-01-01'), vg('bia'), vg('caio')), true);
   eq('perfil depois de desfazer', await req('bia', '/perfis/ana'), false);
   console.log(bad ? bad + ' ERROS' : 'tudo certo'); process.exit(bad ? 1 : 0);
 })();

@@ -1320,11 +1320,34 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .mes-i img { display: block; width: 100%; height: 100%; }
 .mes-i > img { filter: grayscale(1); opacity: .28; }
 .dz-mes h2 .sub { white-space: nowrap; }
+.dz-cac { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; font-weight: 600; font-size: 14px; }
+.dz-cac .mes-i { width: 64px; height: 64px; }
 .mes-t { text-align: center; margin-top: 8px; }
 .est-a { text-align: center; margin-bottom: 14px; }
 .est-a .estp { border-radius: 20px; margin-bottom: 8px; }
 .am-i { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--bg); color: var(--text); display: grid; place-items: center; font-weight: 700; }
 .dz-cod { text-align: center; letter-spacing: .06em; user-select: all; -webkit-user-select: all; }
+/* nome que falta na estampa */
+.est-q { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; width: auto; white-space: nowrap; }
+/* parabéns: abre por cima de tudo e espera o Ok */
+#festa { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.45); animation: fs-f .2s ease; overflow-y: auto; }
+.fs-c { width: 100%; max-width: 350px; box-sizing: border-box; background: var(--card); border-radius: 28px; padding: 22px 20px 20px; text-align: center; outline: 0; animation: fs-p .42s cubic-bezier(.2,1.5,.4,1); }
+.fs-c h2 { margin: 6px 0 10px; font: 400 44px/1 "Square Peg", cursive; -webkit-text-stroke: .5px currentColor; }
+.fs-l { font-weight: 600; line-height: 1.35; margin-bottom: 8px; }
+.fs-c .btn.wide { margin: 16px 0 0; }
+.fs-c .mes-p { margin-top: 12px; }
+.fs-c .mes-i > span { transition: clip-path .9s ease; }
+.fs-c .est-a { margin: 12px 0 0; }
+.fs-c .est-a .estp { margin: 0; }
+.fs-v { position: relative; height: 170px; margin: 0 -8px; }
+.fs-v > * { position: absolute; left: 50%; top: 50%; }
+.fs-v span { width: 46px; height: 46px; margin: -23px; transform: translate(var(--x), var(--y)) rotate(var(--r)); animation: fs-b .8s cubic-bezier(.15,.9,.3,1.15) backwards; }
+.fs-v img { width: 100%; height: 100%; object-fit: contain; }
+.fs-ok { width: 72px; height: 72px; margin: -36px; border-radius: 50%; background: var(--accent-btn); color: var(--on-accent); font-size: 38px; line-height: 72px; animation: fs-p .5s .1s cubic-bezier(.2,1.6,.4,1) backwards; }
+@keyframes fs-f { from { opacity: 0; } }
+@keyframes fs-p { from { opacity: 0; transform: scale(.7); } }
+@keyframes fs-b { from { opacity: 0; transform: scale(.2) rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #festa, #festa * { animation: none !important; transition: none !important; } }
 /* Hoje: o + da refeição no alto do cartão; Metas do dia embaixo e mais discretas */
 .mc { position: relative; }
 .mc-dia .mc-t { padding-right: 48px; }

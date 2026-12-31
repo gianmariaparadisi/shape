@@ -14,6 +14,12 @@ final class Toques: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "Permitir"])).firstMatch.tap()
     }
 
+    /// O parabéns de um desafio cumprido (o treino que veio do Saúde cumpre um) abre por cima e espera o Ok.
+    private func fecharParabens(_ web: XCUIElement) {
+        let ok = web.buttons["Ok"]
+        for _ in 1...4 where ok.waitForExistence(timeout: 5) { foto("parabens"); ok.tap(); sleep(1) }
+    }
+
     func testSaudeELembretes() throws {
         continueAfterFailure = true
         let vizinho = XCUIApplication(); vizinho.launch()
@@ -40,7 +46,8 @@ final class Toques: XCTestCase {
         chave("Enviar para o Saúde").tap(); permitirSaude(app); sleep(3)
         chave("Trazer peso e treinos").tap(); permitirSaude(app); sleep(5)
         foto("ligados")
-        web.buttons["Hoje"].tap(); sleep(2); foto("hoje-depois")
+        fecharParabens(web)
+        web.buttons["Hoje"].tap(); sleep(2); fecharParabens(web); foto("hoje-depois")
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
         web.buttons["Sair da conta"].tap()
