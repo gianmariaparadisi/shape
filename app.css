@@ -1436,6 +1436,9 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .mc .food:not(.done) .food-q:has(+ .food-acts) { flex-basis: 100%; }
 .sw-open-b { margin: 2px 0 14px; }
 /* projeção do peso na Evolução (Gian 29/12): mesma família do cartão da nota */
+.proj-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.proj-top .nota-eb { margin: 0; }
+.proj-top .seg button { padding: 5px 12px; font-size: 13px; min-height: 36px; }
 .proj-h { margin: 10px 0 4px; }
 .proj-chart { margin-top: 6px; }
 .proj-chart .proj-faixa { opacity: .16; }
