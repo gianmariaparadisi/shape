@@ -48,6 +48,9 @@ final class Toques: XCTestCase {
         foto("ligados")
         fecharParabens(web)
         web.buttons["Hoje"].tap(); sleep(2); fecharParabens(web); foto("hoje-depois")
+        // só fotos: a estampa e o menu do alto com a tela rolada
+        web.buttons["Perfil"].firstMatch.tap(); sleep(2); foto("perfil")
+        web.buttons["Dieta"].firstMatch.tap(); sleep(2); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
         web.buttons["Sair da conta"].tap()
