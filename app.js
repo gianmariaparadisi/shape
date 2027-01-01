@@ -1678,7 +1678,7 @@ const sugOff = date => { const s = sugState(date || cur.date || todayISO()); ret
 function hqCardHtml() {
   return `<section class="card sq-card"><b>Antes das sugestões: alguma destas situações vale para você?</b>
     <ul class="hq-l">${HQ.d.q.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    <div class="row" style="gap:8px"><button class="btn soft wide" data-action="hq-card" data-v="sim">Sim, alguma delas</button><button class="btn soft wide" data-action="hq-card" data-v="nao">Nenhuma delas</button></div>
+    <div style="display:grid;gap:8px"><button class="btn soft wide" style="margin:0" data-action="hq-card" data-v="sim">Sim, alguma delas</button><button class="btn soft wide" style="margin:0" data-action="hq-card" data-v="nao">Nenhuma delas</button></div>
     <div class="small muted" style="margin-top:8px">O app guarda só a resposta, nunca qual situação.</div></section>`;
 }
 function sqHtml(cls = 'card') {
