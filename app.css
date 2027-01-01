@@ -1285,7 +1285,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 @keyframes ft-wait { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .ft-img.wait { animation: none; } }
 /* ícones pintados das abas */
-.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; mask: url(arte/abas.webp) var(--p, 0) 0 / 600% 100% no-repeat; }
+.aba { display: block; width: 32px; height: 32px; background: currentColor; -webkit-mask: url(arte/abas.svg) var(--p, 0) 0 / 600% 100% no-repeat; mask: url(arte/abas.svg) var(--p, 0) 0 / 600% 100% no-repeat; }
 .tabs button:not(.big) .ti { color: var(--sec-strong); }
 .tabs .ti { height: 36px; border-radius: 18px; }
 .tabs button.big .aba { width: 38px; height: 38px; }
@@ -1557,3 +1557,120 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 /* teclado aberto com algo marcado: sobra lugar para a lista */
 .kb .sheet.find:has(#pf-sel:not(:empty)) #sheet-body > h2, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin-l, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin { display: none; }
 .search-list li.pt-all { min-height: 44px; font-weight: 600; color: var(--accent-strong); }
+
+/* ==== visual de 2027 (Gian 01/01): aquarela de ponta a ponta, grandes seções em faixas com curva, seção com uma coisa só sem caixa.
+   As faixas são montadas por faixas(), no app.js. As telas sem capa (entrada, cadastro) ficam como eram. ==== */
+:root { --fx-a: var(--page); --fx-b: color-mix(in srgb, var(--accent-btn) 30%, var(--page));
+  --fx-1: color-mix(in srgb, var(--accent-btn) 78%, var(--page)); --fx-2: color-mix(in srgb, var(--accent-btn) 52%, var(--page));
+  --t0: var(--text); --m0: var(--muted); --s0: var(--accent-soft); --r0: var(--sec-strong); }
+.nb, .date-label { white-space: nowrap; }
+body.com-capa { overflow-x: clip; background: var(--fim, var(--page)); min-height: 100vh; }
+/* capa */
+.com-capa .top { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .2s; }
+.com-capa .top.rolou { background: var(--e-fundo); }
+.com-capa .top::before, .home-head.capa::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 50vh; background: var(--e-fundo); } /* puxar a tela para baixo */
+.com-capa .filter, .com-capa .top .icon-btn { border: 0; }
+.com-capa .top .icon-btn { background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
+.com-capa .filter { background: color-mix(in srgb, var(--card) 70%, var(--e-fundo)); }
+.date-label .caret { color: inherit; }
+.com-capa .cena { max-width: none; padding: 0; }
+.capa, .home-head.capa { border-radius: 0; isolation: isolate; }
+.cena > .capa { margin: calc(-1 * var(--hh, 0px)) 0 0; height: calc(196px + var(--hh, 0px)); padding: var(--hh, 0px) 0 62px; }
+.capa-p { position: absolute; inset: 0; z-index: -1; }
+.cena .capa-p { top: var(--hh, 0px); }
+.home-head.capa { height: calc(286px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) max(22px, calc(50% - 298px)) 48px; align-items: center; overflow: visible; z-index: -3; }
+.home-head.capa .capa-p { top: env(safe-area-inset-top); overflow-x: clip; }
+.home-head.capa h1 { max-width: 3.4em; font-size: 72px; line-height: .86; }
+.home-head.capa .eyebrow { font-size: 16px; }
+.est-c { margin: calc(-1 * var(--hh, 0px)) 0 0; }
+.est-t { margin: 0; }
+/* peças: cada uma gira presa na sua borda */
+.pc { position: absolute; display: block; transform: rotate(var(--r)); }
+.pc b, .pc img { display: block; width: 100%; height: auto; }
+.pc.fo { aspect-ratio: 2; margin-top: -30px; transform-origin: 4% 52%; }
+.pc.fo b { transform-origin: 4% 52%; }
+.pc.fo.pd { transform: rotate(calc(var(--r) - 180deg)) scaleX(-1); transform-origin: 50% 50%; }
+.pc.fr { z-index: 1; }
+.pc.fr b { transform-origin: 50% 4%; }
+/* faixas: todos os fundos embaixo, as curvas por cima deles e o conteúdo por cima de tudo */
+main.faixas { max-width: none; padding: 0; position: relative; isolation: isolate; }
+.fx { position: relative; padding: 16px max(12px, calc(50% - 308px)) 84px; }
+.fx:last-child { padding-bottom: 30px; }
+.fx-f { position: absolute; inset: -1px 0 0; z-index: -2; background: var(--f); }
+.fx-c { position: absolute; left: 0; right: 0; top: -86px; height: 86px; z-index: -1; pointer-events: none; }
+.ondas, .onda { position: absolute; inset: 0; width: 100%; height: 86px; overflow: visible; }
+.ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
+.ramo > .pc { translate: 0 60px; }
+.fx > .section-title:nth-child(3) { margin-top: 10px; }
+.fx > .btn.soft { background: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); color: var(--sec-strong); }
+/* a mesma função, a mesma letra e a mesma forma */
+.section-title, .card > h2, .hub .hub-t, .summary .ring-top .eyebrow, .goals > .eyebrow, .nota-eb, .cfg > summary { font: 650 20px/1.2 "Hanken Grotesk", sans-serif; letter-spacing: -.01em; color: var(--text); text-transform: none; }
+.nota-eb small { display: block; font: 400 14px/1.5 "Hanken Grotesk", sans-serif; letter-spacing: 0; color: var(--muted); }
+.linkish, .ask-b .linkish, .more-d > summary { font-size: 14px; font-weight: 600; }
+#view .card, .hub, .meal.mc, .evo-tile { border-radius: 34px; }
+.mc-head { padding-left: 20px; padding-right: 20px; }
+/* alimento: uma linha fina entre um e outro, sem caixinha */
+.mc .food, .mc .food:not(.done), .mc .food.sug:not(.done) { background: none; border: 0; border-top: 1.5px solid var(--line); border-radius: 0; margin: 0 6px; }
+.mc .food:not(.done) .food-main b, .mc .food:not(.done) .food-q { color: var(--muted); }
+/* abrir mais: a mesma seta de pincel em todo lugar; aberta, vira para cima */
+.seta, .mc .caret, .hub .caret, .top .caret, .more-d > summary::after, .ist-d > summary::after, .mi-in > summary::after, .cfg > summary::after, .fonte > summary::after, .nota-det summary::after, .rc-d > summary::after { content: ''; font-size: 0; display: inline-block; flex: none; width: 15px; height: 15px; margin-left: 7px; border: 0; background: currentColor; opacity: .85; vertical-align: -2px; transform: none; transition: transform .2s; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='xMidYMid'%3E%3Cpath d='M3.500 7.200c1-1 2.200-.8 3 .1l5.200 6 5.700-6.500c1-1 2.600-.5 3 .5.300.900-.2 1.500-.8 2.200l-5.700 7c-1.200 1.400-2.900 1.500-4.100.100L3.700 9.800c-.8-1-.9-1.900-.2-2.600z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='xMidYMid'%3E%3Cpath d='M3.500 7.200c1-1 2.200-.8 3 .1l5.200 6 5.700-6.500c1-1 2.600-.5 3 .5.300.900-.2 1.500-.8 2.200l-5.700 7c-1.200 1.400-2.900 1.500-4.100.100L3.700 9.800c-.8-1-.9-1.900-.2-2.600z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.hub .comp-tg .caret, .rc-d > summary::after { margin-left: auto; }
+.top .caret { vertical-align: middle; }
+.seta.on, .mc.open .caret, .comp-tg[aria-expanded=true] .caret, .more-d[open] > summary::after, .ist-d[open] > summary::after, .mi-in[open] > summary::after, .cfg[open] > summary::after, .fonte[open] > summary::after, .nota-det[open] summary::after, .rc-d[open] > summary::after { content: ''; transform: rotate(180deg); }
+/* seção com uma coisa só: sai a caixa e o conteúdo fica solto na faixa */
+#view .fx > .livre { background: none; border: 0; box-shadow: none; border-radius: 0; margin-bottom: 0; padding: 4px 8px 32px; --accent-soft: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); --line: color-mix(in srgb, var(--accent-btn) 34%, transparent); }
+#view .fx:first-of-type > .livre { padding-top: 20px; }
+#view .fx > .livre:not(.cheia) { --muted: color-mix(in srgb, var(--m0) 70%, var(--t0)); }
+#view .livre :is(input:not([type=checkbox]), textarea, select) { background: var(--card); }
+.fx > .est-t { text-align: left; margin: 2px 130px 14px 8px; }
+/* seção de cor forte: clara e alegre, com texto escuro (Gian 01/01: a escura não lembrava leveza e saúde); cada anel no seu prato branco */
+#view .fx > .cheia { padding-bottom: 36px; --muted: color-mix(in srgb, var(--t0) 84%, var(--fx-c)); --faint: var(--muted); --accent-strong: var(--t0); --sec-strong: var(--t0); --accent-soft: color-mix(in srgb, var(--card) 55%, transparent); --line: color-mix(in srgb, var(--t0) 20%, transparent); }
+.cheia .ring, .cheia :is(.mi-grid, .pl-mac, .macros .macro) { --text: var(--t0); --muted: var(--m0); --faint: var(--m0); --accent-soft: var(--s0); --sec-strong: var(--r0); color: var(--text); }
+.cheia .ring::before { content: ''; position: absolute; inset: -19px; border-radius: 50%; background: var(--card); }
+.cheia .rings3 .ring::before { inset: -11px; }
+.cheia .ring svg { position: relative; }
+.cheia .rings { padding-top: 22px; gap: 26px; }
+.cheia .rings3 { margin-top: 12px; }
+.cheia .rings3 .ring { margin-bottom: 19px; }
+.cheia .rings3 > div, .cheia .rings3 span { font-size: 15px; }
+.cheia .rings3 strong { font-size: 16px; }
+.cheia .ring-in span { font-size: 14px; }
+.cheia .mi-grid { background: var(--card); border-radius: 18px; padding: 14px; }
+.cheia .pl-mac div { background: var(--card); box-shadow: inset 0 -4px 0 var(--m); }
+.cheia .ring-top { justify-content: center; }
+.cheia .ring-top .linkish { margin-left: 12px; }
+.cheia .nota-dot.bom { background: var(--t0); }
+/* bandeirinhas e toldo de ponta a ponta */
+.livre .bandeiras { margin: 0 -8px; }
+.livre .bandeiras::before { display: none; }
+.livre .bandeiras::after { left: calc(50% - 50vw); right: calc(50% - 50vw); }
+#view .fx:first-of-type > .livre:has(.bandeiras) { padding-top: 4px; }
+.livre .wk-avg { text-align: center; }
+#view .fx > .hub.livre { overflow: visible; padding-top: 66px; }
+.hub.livre::before, .hub.livre::after { left: calc(50% - 50vw); right: calc(50% - 50vw); height: 54px; }
+/* barra de baixo: o alto em curva, ícones chapados */
+.tabs { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tabs::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 20px; background: var(--card); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (max-width: 359px) { .home-head.capa h1 { font-size: 60px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .pc.fo b { animation: bal-f calc(6.5s + var(--i) * .7s) ease-in-out var(--t) infinite alternate; }
+  .pc.fr b { animation: bal-p calc(5s + var(--i) * .6s) ease-in-out var(--t) infinite alternate; }
+  .onda { animation: onda var(--s) ease-in-out var(--t) infinite; }
+  .bandeiras .tw-c { animation: bandeira 4.6s ease-in-out var(--t) infinite alternate; transform-origin: 50% 0; }
+  .bandeiras .tw-c:nth-child(2n) { animation-duration: 5.4s; }
+  .fx-para :is(.pc b, .onda, .tw-c) { animation-play-state: paused; }
+  /* ao trocar de tela anda o conteúdo, não as faixas */
+  main.faixas:is(.v-in, .v-in-l, .v-in-r) { animation: none; }
+  .faixas.v-in > .fx > :not(.fx-f, .fx-c) { animation: v-fade .2s ease-out; }
+  .faixas.v-in-r > .fx > :not(.fx-f, .fx-c) { animation: v-r .26s cubic-bezier(.2, .8, .2, 1); }
+  .faixas.v-in-l > .fx > :not(.fx-f, .fx-c) { animation: v-l .26s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes bal-f { from { transform: rotate(-2.6deg); } to { transform: rotate(3.2deg); } }
+@keyframes bal-p { from { transform: rotate(-4deg); } to { transform: rotate(4.5deg); } }
+@keyframes onda { 0%, 100% { transform: skewY(calc(-1 * var(--a))); } 50% { transform: skewY(var(--a)); } }
+@keyframes bandeira { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
+/* aba Alimentos: os números embaixo do nome, sem cortar na borda */
+#foods-list li.sw-row { flex-wrap: wrap; row-gap: 1px; }
+#foods-list li.sw-row .nm { flex: 1 0 calc(100% - 60px); }
+#foods-list li.sw-row .mac { margin-left: 44px; }
