@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 180; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 181; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1949,6 +1949,8 @@ const fillQ = (f, gap) => f && f[gap.main] > 2 ? Math.min(round5(gap[gap.main] /
    "Arroz com lentilhas" não existe na base, mas arroz e lentilha sim: a busca nunca termina vazia se um pedaço do que foi
    escrito existe. foodFind devolve o que bate com tudo; foodParts, um grupo por pedaço, para a pessoa marcar e juntar. */
 const Q_LIGA = /^(com|e|mais|ao|aos|a|c)$/, Q_STOP = /^(com|e|mais|ao|aos|a|as|o|os|c|de|do|da|dos|das|no|na|em|um|uma)$/;
+const Q_QUAL = /^(cozid|assad|grelhad|refogad|frit|mexid|cru$|crua|desfiad|ralad|moid|integra|desnatad|light|zero|diet|natura|inteir|branc|pret|caseir|tradiciona|sem$)/;
+const accOf = (w, L) => L.flatMap(n => n.split(/[^\p{L}\d%]+/u)).find(x => norm(x) === norm(w)) || w; // "pao" → "Pão"
 const qWords = t => t.split(/[^a-z0-9%]+/).filter(Boolean), qKey = f => ' ' + normW((f.fam ? f.fam + ' ' : '') + f.n);
 function foodFind(t, all) {
   const raw = t.split(/\s+/), L = all.filter(f => { const n = norm(f.n); return raw.every(w => n.includes(w)); });
@@ -1957,12 +1959,21 @@ function foodFind(t, all) {
   const have = new Set(L); return all.filter(f => { if (have.has(f)) return true; const k = qKey(f); return W.every(w => k.includes(' ' + w)); }); // "ovos" também acha o ovo
 }
 function foodParts(t, all) {
-  const toks = t.replace(/[,;+&/]+/g, ' e ').split(/[^a-z0-9%]+/).filter(Boolean), runs = [[]];
-  for (const w of toks) { if (Q_LIGA.test(w)) runs.push([]); else if (!Q_STOP.test(w) && w.length > 2) runs[runs.length - 1].push(w); }
+  const toks = t.replace(/[,;+&/]+/g, ' e ').split(/[^a-z0-9%]+/).filter(Boolean), runs = [[]], tied = new Set(); let de = false;
+  for (const w of toks) { if (Q_LIGA.test(w)) { runs.push([]); de = false; } else if (Q_STOP.test(w)) de = true; else if (w.length > 2) { const r = runs[runs.length - 1]; if (de && r.length) tied.add(r[r.length - 1] + ' ' + w); r.push(w); de = false; } }
   const K = all.map(f => [f, qKey(f)]), hits = ws => { const st = ws.map(stem); return K.filter(([, k]) => st.every(w => k.includes(' ' + w))).map(x => x[0]); };
   const near = w => { if (w.length < 5) return null; for (const [, k] of K) for (const x of k.split(' ')) if (x.length > 3 && x[0] === w[0] && lev1(x, w)) return x; return null; }; // "lentilia"
   const out = [], seen = new Set(), put = (w, l) => { const k = stem(w); if (l.length && !seen.has(k)) { seen.add(k); out.push({w, l}); } };
-  for (const r of runs) for (let i = 0; i < r.length;) { // o maior pedaço seguido que existe ("batata doce" antes de "batata")
+  // "pao minas" são duas comidas, mesmo havendo "Pão de queijo Forno de Minas" (Gian 01/01). Ficam juntas só as palavras
+  // ligadas por "de", as vizinhas no nome de um alimento ("queijo minas", "batata doce") e as que só dizem como ele é
+  const bond = (a, b) => tied.has(a + ' ' + b) || Q_QUAL.test(b) || (rx => K.some(([f, k]) => !f.oba && rx.test(k)))(new RegExp(` ${stem(a)}[a-z]{0,2} ${stem(b)}`));
+  const segs = [];
+  for (const r of runs) {
+    const S2 = []; r.forEach((w, i) => { if (i && bond(r[i - 1], w)) S2[S2.length - 1].push(w); else S2.push([w]); });
+    if (S2.length > 1 && r.length < runs.reduce((a, x) => a + x.length, 0)) put(r.join(' '), hits(r).filter(f => !f.oba)); // "iogurte granola" também é uma receita
+    segs.push(...S2);
+  }
+  for (const r of segs) for (let i = 0; i < r.length;) { // o maior pedaço seguido que existe ("batata doce" antes de "batata")
     let j = r.length, L = []; for (; j > i; j--) { L = hits(r.slice(i, j)); if (L.length) break; }
     if (j > i) { put(r.slice(i, j).join(' '), L); i = j; } else { const x = near(r[i]); if (x) put(x, hits([x])); i++; }
   }
@@ -2024,25 +2035,27 @@ function pickFood(title, onPick, opts = {}) {
     }
     // pedaços do que foi escrito: quando nada bate com tudo, ou quando são duas comidas ("arroz com feijão")
     const PT = t ? foodParts(t, sheetCtx.ing ? every.filter(f => !f.ing) : every) : {parts: []}, pts = [];
-    if (t && (!out.length || PT.joined)) for (const p of PT.parts) {
+    if (t && (!out.length || PT.joined || PT.parts.length > 1)) for (const p of PT.parts) {
       const w0 = p.w.split(' ')[0], cru = f => /\bcr[ua]a?$/.test(normW(f.n)), at = f => qKey(f).indexOf(' ' + stem(w0)), one = {}, whole = f => qKey(f).split(' ').some(x => stem(x) === stem(w0));
       const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.oba ? 1 : 0) - (b.oba ? 1 : 0) || a.n.length - b.n.length)
         .filter(f => { const fm = famOf(f); if (!fm) return true; if (one[fm]) return false; return (one[fm] = 1); }); // da mesma família, só o comum
       if (!l.length) continue;
-      // o título com o acento de quem escreveu (ou do nome do alimento, se a palavra foi corrigida)
-      const lab = p.w.split(' ').map(w => [...q.value.split(/[^\p{L}\d%]+/u), ...l[0].n.split(/[^\p{L}\d%]+/u)].find(x => norm(x) === w) || w).join(' ').toLowerCase();
+      // o título com o acento certo, mesmo que a pessoa tenha escrito sem
+      const lab = p.w.split(' ').map(w => accOf(w, [...l.slice(0, 3).map(f => f.n), q.value])).join(' ').toLowerCase();
       const k = '@p:' + p.w, n = famOpen[k] ? 30 : 3, more = l.length > 3 && !famOpen[k];
       pts.push(`<li class="pt-h"><span>${esc(lab[0].toUpperCase() + lab.slice(1))}</span>${more ? `<button class="linkish small" data-action="fam-toggle" data-fam="${esc(k)}" aria-label="Ver mais de ${esc(lab)}">Ver mais</button>` : ''}</li>`, ...l.slice(0, n).map(f => row(f)));
     }
     if (pts.length && PT.parts.length > 1) sheetCtx.joinQ = q.value.trim();
     const none = t && !out.length; if (none) out = [`<li class="pf-none">Nenhum resultado para “${esc(q.value.trim())}”</li>`];
-    if (pts.length) out.push(`<li class="pt"><div class="pt-t">${none ? (PT.parts.length > 1 ? 'Encontramos separado' : 'O mais parecido') : 'Ou separado'}</div><ul>${pts.join('')}</ul></li>`);
+    // muitos resultados não podem esconder o que vem embaixo
+    if (PT.parts.length > 1 && pts.length && out.length > 6 && !famOpen['@all']) out = [...out.slice(0, 5), `<li class="pt-all" data-action="fam-toggle" data-fam="@all">Ver mais ${out.length - 5} resultados</li>`];
+    if (pts.length) out.push(`<li class="pt"><div class="pt-t">${none ? (PT.parts.length > 1 ? 'Encontramos separado' : 'O mais parecido') : 'Também encontramos'}</div><ul>${pts.join('')}</ul></li>`);
     $('#food-results').innerHTML = (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && sheetCtx.ing ? '<li class="muted small" style="cursor:default">Parecidos</li>' : !t ? recListHtml(row) + (recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') : '') +
       (out.length ? out.join('') : t || !sheetCtx.sub ? `<li class="muted" style="cursor:default">Nada encontrado aqui.</li>` : '') +
       (t ? `<li class="muted small tbca" style="cursor:default">Não achou a preparação? <a href="https://www.tbca.net.br/base-dados/composicao_alimentos.php" target="_blank" rel="noopener">Ver na TBCA ↗</a> e toque em Criar novo com os valores de 100 g.</li>` : '');
   };
   famDraw = draw;
-  q.addEventListener('input', draw);
+  q.addEventListener('input', () => { delete famOpen['@all']; draw(); });
   draw(); selBar();
   setTimeout(() => q.focus(), 50);
 }
@@ -4169,7 +4182,7 @@ function mdPick(c, mid, date, plan) {
 const recShort = f => f.n.replace(/\s*[,(].*$/, '').replace(/\s+(cozid|assad|grelhad|refogad|frit|mexid|cru|crua)[a-z]*\b.*$/i, '');
 function mdRecName(D) {
   const q = (D.pick && D.pick.joinQ) || '', W = qWords(norm(q)).filter(w => !Q_STOP.test(w)).map(stem), F = D.items.map(x => food(x.f));
-  if (W.length > 1 && F.every(f => W.some(w => qKey(f).includes(' ' + w) || qWords(normW(f.n)).some(n => lev1(n, w)))) && W.every(w => F.some(f => qKey(f).includes(' ' + w)))) return (q[0].toUpperCase() + q.slice(1)).slice(0, 50);
+  if (W.length > 1 && F.every(f => W.some(w => qKey(f).includes(' ' + w) || qWords(normW(f.n)).some(n => lev1(n, w)))) && W.every(w => F.some(f => qKey(f).includes(' ' + w)))) { const n = q.toLowerCase().replace(/[\p{L}\d%]+/gu, w => accOf(w, F.map(f => f.n)).toLowerCase()); return (n[0].toUpperCase() + n.slice(1)).slice(0, 50); }
   const N = F.slice(0, 3).map(recShort).map((n, i) => i ? n[0].toLowerCase() + n.slice(1) : n); return (N.length > 2 ? `${N[0]}, ${N[1]} e ${N[2]}` : N.join(' com ')).slice(0, 50);
 }
 function mdRec() {

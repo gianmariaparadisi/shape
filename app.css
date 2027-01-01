@@ -1556,3 +1556,4 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-rec .btn { flex: none; }
 /* teclado aberto com algo marcado: sobra lugar para a lista */
 .kb .sheet.find:has(#pf-sel:not(:empty)) #sheet-body > h2, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin-l, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin { display: none; }
+.search-list li.pt-all { min-height: 44px; font-weight: 600; color: var(--accent-strong); }
