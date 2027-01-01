@@ -1150,7 +1150,6 @@ body { background: var(--page, var(--bg)); }
 .icon-btn { background: var(--accent-soft); color: var(--sec-strong); }
 .mc-art { background: var(--bg); }
 .linkish, .hub .linkish, .ask-b .linkish { background: var(--accent-soft); color: var(--sec-strong); border-radius: 999px; }
-.ring-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .rings3 small { font-size: 12px; color: var(--muted); }
 .seg { background: var(--accent-soft); border-color: transparent; }
 .seg button:not(.on) { color: var(--sec-strong); }
@@ -1202,10 +1201,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .gw-t b { font-weight: 600; }
 .gw-t span { color: var(--muted); font-size: 13.5px; }
 .gw-t strong { color: var(--text); }
-/* sugestões: toldo de feira pintado (Gian 29/12); o recorte e os tons vêm de arte/toldo-*.webp, a cor vem do tema */
-.hub { position: relative; overflow: hidden; padding-top: 58px; }
-.hub::before, .hub::after { content: ''; position: absolute; top: -3px; left: -2px; right: -2px; height: 47px; pointer-events: none; background: url(arte/toldo-t.webp) 0 0 / 100% 100%, var(--soft-page); background-blend-mode: soft-light; -webkit-mask: url(arte/toldo-l.webp) 0 0 / 100% 100% no-repeat; mask: url(arte/toldo-l.webp) 0 0 / 100% 100% no-repeat; }
-.hub::after { background: url(arte/toldo-t.webp) 0 0 / 100% 100%, var(--accent-btn); background-blend-mode: soft-light; -webkit-mask: url(arte/toldo-f.webp) 0 0 / 100% 100% no-repeat; mask: url(arte/toldo-f.webp) 0 0 / 100% 100% no-repeat; }
+.hub { position: relative; }
 .evo-tile { position: relative; }
 /* títulos soltos na página: mesma letra dos cartões; a letra à mão fica só na capa (Gian 28/12) */
 .section-title { font-size: 20px; line-height: 1.2; margin: 26px 6px 12px; }
@@ -1477,13 +1473,11 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub.closed .comp-tg { margin-bottom: 0; }
 .hub > .fin { margin-bottom: 8px; }
 /* total do dia: "Meta ajustada" no canto e micronutrientes numa linha só, sem vão (Gian 29/12) */
-.ring-top { min-height: 26px; }
-.ring-top .eyebrow { margin: 0; }
-.summary .ring-top .linkish.small, .summary .mi-in > .linkish.small { margin-top: 0; }
+.summary .mi-in > .linkish.small { margin-top: 0; }
 .summary .mi-in { margin-top: 10px; margin-bottom: -4px; }
 .kcal { position: relative; }
-.kcal > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
-@media (max-width: 359px) { .kcal > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }
+:is(.kcal, .summary) > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
+@media (max-width: 359px) { :is(.kcal, .summary) > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }
 .hub-seg { display: flex; margin-bottom: 12px; }
 .hub-seg button { flex: 1; min-height: 38px; }
 .hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }
@@ -1567,13 +1561,14 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
   --fx-1: color-mix(in srgb, var(--accent-btn) 78%, var(--page)); --fx-2: color-mix(in srgb, var(--accent-btn) 52%, var(--page));
   --t0: var(--text); --m0: var(--muted); --s0: var(--accent-soft); --r0: var(--sec-strong); }
 .nb, .date-label { white-space: nowrap; }
-body.com-capa { overflow-x: clip; background: var(--fim, var(--page)); min-height: 100vh; }
+body.com-capa { overflow-x: clip; background: none; min-height: 100vh; }
+body.com-capa::after { content: ''; position: fixed; inset: 40vh 0 0; z-index: -1; background: var(--fim, var(--page)); } /* fim da tela; o alto é do altoCor() */
 /* capa */
-.com-capa .top { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .2s; }
-.com-capa .top.rolou { background: var(--e-fundo); }
+.com-capa .top { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .com-capa .top::before, .home-head.capa::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 50vh; background: var(--e-fundo); } /* puxar a tela para baixo */
 .com-capa .filter, .com-capa .top .icon-btn { border: 0; }
 .com-capa .top .icon-btn { background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
+.com-capa .date-label { flex: 0 1 auto; margin: 0 auto; padding: 9px 18px; border-radius: 999px; background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
 .com-capa .filter { background: color-mix(in srgb, var(--card) 70%, var(--e-fundo)); }
 .date-label .caret { color: inherit; }
 .com-capa .cena { max-width: none; padding: 0; }
@@ -1587,6 +1582,9 @@ body.com-capa { overflow-x: clip; background: var(--fim, var(--page)); min-heigh
 .home-head.capa .eyebrow { font-size: 16px; }
 .est-c { margin: calc(-1 * var(--hh, 0px)) 0 0; }
 .est-t { margin: 0; }
+.capa.est-b { overflow: visible; isolation: auto; aspect-ratio: auto; height: calc(var(--hh, 0px) + min(100vw, 620px) * 330 / 366); }
+.est-b > .est-q { z-index: 2; }
+.estp.est-g { position: absolute; z-index: 1; /* as frutas ganhas ficam por cima da curva */ left: 50%; translate: -50%; top: calc(var(--hh, 0px) - min(100vw, 620px) * 64 / 366); width: min(100vw, 620px); aspect-ratio: 366 / 480; }
 /* peças: cada uma gira presa na sua borda */
 .pc { position: absolute; display: block; transform: rotate(var(--r)); }
 .pc b, .pc img { display: block; width: 100%; height: auto; }
@@ -1602,12 +1600,20 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .fx-f { position: absolute; inset: -1px 0 0; z-index: -2; background: var(--f); }
 .fx-c { position: absolute; left: 0; right: 0; top: -86px; height: 86px; z-index: -1; pointer-events: none; }
 .ondas, .onda { position: absolute; inset: 0; width: 100%; height: 86px; overflow: visible; }
+.ondas { clip-path: inset(-60px 0 0); } /* daqui para baixo a cor é a da faixa, e a curva não pode tapar o conteúdo */
 .ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
 .ramo > .pc { translate: 0 60px; }
-.fx > .section-title:nth-child(3) { margin-top: 10px; }
+/* véu do menu do alto: tapa só o conteúdo; a curva e as folhas passam por cima dele */
+.veu { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 3; }
+.veu > i { --v: calc(var(--hh, 0px) + 26px); display: block; position: sticky; top: 0; height: var(--v); margin-top: calc(-1 * var(--v)); background: linear-gradient(var(--f, var(--e-fundo)) calc(100% - 40px), transparent); }
+.com-veu .fx-c { z-index: 4; }
+.cena > .capa { overflow: clip; }
+.cena .capa-p { z-index: 4; pointer-events: none; }
+.fx > .section-title:nth-child(4) { margin-top: 10px; }
+.fx > .btn:last-child { margin-bottom: 36px; }
 .fx > .btn.soft { background: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); color: var(--sec-strong); }
 /* a mesma função, a mesma letra e a mesma forma */
-.section-title, .card > h2, .hub .hub-t, .summary .ring-top .eyebrow, .goals > .eyebrow, .nota-eb, .cfg > summary { font: 650 20px/1.2 "Hanken Grotesk", sans-serif; letter-spacing: -.01em; color: var(--text); text-transform: none; }
+.section-title, .card > h2, .hub .hub-t, .nota-eb, .cfg > summary { font: 650 20px/1.2 "Hanken Grotesk", sans-serif; letter-spacing: -.01em; color: var(--text); text-transform: none; }
 .nota-eb small { display: block; font: 400 14px/1.5 "Hanken Grotesk", sans-serif; letter-spacing: 0; color: var(--muted); }
 .linkish, .ask-b .linkish, .more-d > summary { font-size: 14px; font-weight: 600; }
 #view .card, .hub, .meal.mc, .evo-tile { border-radius: 34px; }
@@ -1625,7 +1631,7 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 #view .fx:first-of-type > .livre { padding-top: 20px; }
 #view .fx > .livre:not(.cheia) { --muted: color-mix(in srgb, var(--m0) 70%, var(--t0)); }
 #view .livre :is(input:not([type=checkbox]), textarea, select) { background: var(--card); }
-.fx > .est-t { text-align: left; margin: 2px 130px 14px 8px; }
+.fx > .est-t { text-align: center; margin: 24px 8px 14px; }
 /* seção de cor forte: clara e alegre, com texto escuro (Gian 01/01: a escura não lembrava leveza e saúde); cada anel no seu prato branco */
 #view .fx > .cheia { padding-bottom: 36px; --muted: color-mix(in srgb, var(--t0) 84%, var(--fx-c)); --faint: var(--muted); --accent-strong: var(--t0); --sec-strong: var(--t0); --accent-soft: color-mix(in srgb, var(--card) 55%, transparent); --line: color-mix(in srgb, var(--t0) 20%, transparent); }
 .cheia .ring, .cheia :is(.mi-grid, .pl-mac, .macros .macro) { --text: var(--t0); --muted: var(--m0); --faint: var(--m0); --accent-soft: var(--s0); --sec-strong: var(--r0); color: var(--text); }
@@ -1640,17 +1646,13 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .cheia .ring-in span { font-size: 14px; }
 .cheia .mi-grid { background: var(--card); border-radius: 18px; padding: 14px; }
 .cheia .pl-mac div { background: var(--card); box-shadow: inset 0 -4px 0 var(--m); }
-.cheia .ring-top { justify-content: center; }
-.cheia .ring-top .linkish { margin-left: 12px; }
 .cheia .nota-dot.bom { background: var(--t0); }
-/* bandeirinhas e toldo de ponta a ponta */
+/* bandeirinhas de ponta a ponta */
 .livre .bandeiras { margin: 0 -8px; }
 .livre .bandeiras::before { display: none; }
 .livre .bandeiras::after { left: calc(50% - 50vw); right: calc(50% - 50vw); }
 #view .fx:first-of-type > .livre:has(.bandeiras) { padding-top: 4px; }
 .livre .wk-avg { text-align: center; }
-#view .fx > .hub.livre { overflow: visible; padding-top: 66px; }
-.hub.livre::before, .hub.livre::after { left: calc(50% - 50vw); right: calc(50% - 50vw); height: 54px; }
 /* barra de baixo: o alto em curva, ícones chapados */
 .tabs { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .tabs::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 20px; background: var(--card); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
@@ -1665,9 +1667,9 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .fx-para :is(.pc b, .onda, .tw-c) { animation-play-state: paused; }
   /* ao trocar de tela anda o conteúdo, não as faixas */
   main.faixas:is(.v-in, .v-in-l, .v-in-r) { animation: none; }
-  .faixas.v-in > .fx > :not(.fx-f, .fx-c) { animation: v-fade .2s ease-out; }
-  .faixas.v-in-r > .fx > :not(.fx-f, .fx-c) { animation: v-r .26s cubic-bezier(.2, .8, .2, 1); }
-  .faixas.v-in-l > .fx > :not(.fx-f, .fx-c) { animation: v-l .26s cubic-bezier(.2, .8, .2, 1); }
+  .faixas.v-in > .fx > :not(.fx-f, .fx-c, .veu) { animation: v-fade .2s ease-out; }
+  .faixas.v-in-r > .fx > :not(.fx-f, .fx-c, .veu) { animation: v-r .26s cubic-bezier(.2, .8, .2, 1); }
+  .faixas.v-in-l > .fx > :not(.fx-f, .fx-c, .veu) { animation: v-l .26s cubic-bezier(.2, .8, .2, 1); }
 }
 @keyframes bal-f { from { transform: rotate(-2.6deg); } to { transform: rotate(3.2deg); } }
 @keyframes bal-p { from { transform: rotate(-4deg); } to { transform: rotate(4.5deg); } }
@@ -1679,3 +1681,4 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 #foods-list li.sw-row .mac { margin-left: 44px; }
 .search-list li.pf-fix { display: block; cursor: default; padding: 8px 2px; font-size: 14px; color: var(--muted); }
 .pf-fix b { color: var(--text); }
+@media (min-width: 621px) { .estp.est-g { -webkit-mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); } }
