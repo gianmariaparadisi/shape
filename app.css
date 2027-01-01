@@ -1556,6 +1556,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .md-rec .btn { flex: none; }
 /* teclado aberto com algo marcado: sobra lugar para a lista */
 .kb .sheet.find:has(#pf-sel:not(:empty)) #sheet-body > h2, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin-l, .kb .sheet.find:has(#pf-sel:not(:empty)) .fin { display: none; }
+.search-list li.pt-all { min-height: 44px; font-weight: 600; color: var(--accent-strong); }
 
 /* ==== visual de 2027 (Gian 01/01): aquarela de ponta a ponta, grandes seções em faixas com curva, seção com uma coisa só sem caixa.
    As faixas são montadas por faixas(), no app.js. As telas sem capa (entrada, cadastro) ficam como eram. ==== */
@@ -1669,3 +1670,9 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @keyframes bal-p { from { transform: rotate(-4deg); } to { transform: rotate(4.5deg); } }
 @keyframes onda { 0%, 100% { transform: skewY(calc(-1 * var(--a))); } 50% { transform: skewY(var(--a)); } }
 @keyframes bandeira { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
+/* aba Alimentos: os números embaixo do nome, sem cortar na borda */
+#foods-list li.sw-row { flex-wrap: wrap; row-gap: 1px; }
+#foods-list li.sw-row .nm { flex: 1 0 calc(100% - 60px); }
+#foods-list li.sw-row .mac { margin-left: 44px; }
+.search-list li.pf-fix { display: block; cursor: default; padding: 8px 2px; font-size: 14px; color: var(--muted); }
+.pf-fix b { color: var(--text); }
