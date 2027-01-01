@@ -1559,7 +1559,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 
 /* ==== visual de 2027 (Gian 01/01): aquarela de ponta a ponta, grandes seções em faixas com curva, seção com uma coisa só sem caixa.
    As faixas são montadas por faixas(), no app.js. As telas sem capa (entrada, cadastro) ficam como eram. ==== */
-:root { --fx-a: var(--page); --fx-b: color-mix(in srgb, var(--accent-btn) 30%, var(--page)); --fx-c: color-mix(in srgb, var(--accent-btn) 70%, #47190a);
+:root { --fx-a: var(--page); --fx-b: color-mix(in srgb, var(--accent-btn) 30%, var(--page));
   --fx-1: color-mix(in srgb, var(--accent-btn) 78%, var(--page)); --fx-2: color-mix(in srgb, var(--accent-btn) 52%, var(--page));
   --t0: var(--text); --m0: var(--muted); --s0: var(--accent-soft); --r0: var(--sec-strong); }
 :root[data-mode=dark] { --fx-c: color-mix(in srgb, var(--accent-btn) 58%, #17110d); }
@@ -1623,8 +1623,8 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 #view .fx > .livre:not(.cheia) { --muted: color-mix(in srgb, var(--m0) 70%, var(--t0)); }
 #view .livre :is(input:not([type=checkbox]), textarea, select) { background: var(--card); }
 .fx > .est-t { text-align: left; margin: 2px 130px 14px 8px; }
-/* seção de cor forte: texto claro, cada anel no seu prato branco */
-#view .fx > .cheia { padding-bottom: 36px; color: #fff; --text: #fff; --muted: rgba(255, 255, 255, .9); --faint: rgba(255, 255, 255, .9); --accent-strong: #fff; --sec-strong: #fff; --accent-soft: rgba(255, 255, 255, .2); --line: rgba(255, 255, 255, .26); }
+/* seção de cor forte: clara e alegre, com texto escuro (Gian 01/01: a escura não lembrava leveza e saúde); cada anel no seu prato branco */
+#view .fx > .cheia { padding-bottom: 36px; --muted: color-mix(in srgb, var(--t0) 84%, var(--fx-c)); --faint: var(--muted); --accent-strong: var(--t0); --sec-strong: var(--t0); --accent-soft: color-mix(in srgb, var(--card) 55%, transparent); --line: color-mix(in srgb, var(--t0) 20%, transparent); }
 .cheia .ring, .cheia :is(.mi-grid, .pl-mac, .macros .macro) { --text: var(--t0); --muted: var(--m0); --faint: var(--m0); --accent-soft: var(--s0); --sec-strong: var(--r0); color: var(--text); }
 .cheia .ring::before { content: ''; position: absolute; inset: -19px; border-radius: 50%; background: var(--card); }
 .cheia .rings3 .ring::before { inset: -11px; }
@@ -1639,7 +1639,7 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .cheia .pl-mac div { background: var(--card); box-shadow: inset 0 -4px 0 var(--m); }
 .cheia .ring-top { justify-content: center; }
 .cheia .ring-top .linkish { margin-left: 12px; }
-.cheia .nota-dot.bom { background: #fff; }
+.cheia .nota-dot.bom { background: var(--t0); }
 /* bandeirinhas e toldo de ponta a ponta */
 .livre .bandeiras { margin: 0 -8px; }
 .livre .bandeiras::before { display: none; }

@@ -1114,6 +1114,7 @@ const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i
 const lumC = h => { const [r, g, b] = hx(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
+const fxClara = (c, txt, min) => { let t = 0, r = c; while (contrastC(r, txt) < min && t < 1) { t += .02; r = mixC(c, '#fff6e8', t); } return r; };
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
 // temas antigos → tema de fruta equivalente
 const TH_OLD_PRE = {'azul/azul/gelo': 'mirtilo', 'verde/verde/menta': 'lima', 'coral/laranja/areia': 'pessego', 'roxo/rosa/lavanda': 'uva', 'grafite/azul/branco': 'mirtilo', 'ambar/laranja/areia': 'banana'};
@@ -1144,6 +1145,8 @@ function applyTheme() {
     '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-pd': mixC(P, CACAU, .78),
     // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
     '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
+    // faixa de cor cheia: o tema clareado até o texto escuro ficar bem legível, igual nos seis (no escuro, app.css)
+    ...(dark ? {} : {'--fx-c': fxClara(P, txt, 8)}),
     '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
@@ -1187,10 +1190,12 @@ const FX_PAR = [['f-banana', 'f-caju'], ['f-acerola', 'f-maracuja'], ['f-manga',
 function fxCorte(i, de, para) {
   // três tons: se a cor forte está de um lado, os do meio fazem a passagem; se não, entram dois tons do tema
   const f = [de, para].includes('var(--fx-c)'), m = q => `color-mix(in srgb, ${de} ${q}%, ${para})`;
+  // da capa para a cor cheia os dois tons são parecidos: duas ondas claras no meio deixam a curva aparecer
+  const claro = !i && f && document.documentElement.dataset.mode !== 'dark' ? 'color-mix(in srgb, var(--fx-c) 28%, var(--card))' : '';
   const l = i % 2 ? 'left' : 'right', k = i % 2 ? 0 : 180, s = i % 2 ? 1 : -1;
   const ramo = !i ? fxPc('folha-3', 'right', -14, 62, 132, 160, 0) + fxPc('folha-2', 'right', 40, 76, 104, 188, 2)
     : fxPc('folha-2', l, -18, 36, 124, k + s * -30, 0) + fxPc('folha-1', l, -16, 54, 128, k + s * 2, 1) + fxPc('folha-3', l, 46, 54, 100, k + s * -12, 2) + fxPc(FX_PAR[i % 5][0], l, 20, 14, 54, 10 * s, 1);
-  return `<div class="fx-c" aria-hidden="true"><svg viewBox="0 0 390 86" preserveAspectRatio="none"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(f ? m(66) : 'var(--fx-1)', 0, 15, 8)}${fxOnda(f ? m(33) : 'var(--fx-2)', 10, 11, -6)}${fxOnda(para, 21, 13, 5)}</svg><div class="ramo">${ramo}</div></div>`;
+  return `<div class="fx-c" aria-hidden="true"><svg viewBox="0 0 390 86" preserveAspectRatio="none"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 8)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -6)}${fxOnda(para, 21, 13, 5)}</svg><div class="ramo">${ramo}</div></div>`;
 }
 // onde começa uma grande seção (o resto fica junto com o que veio antes)
 const FX_FORTE = '.goals.kcal, .summary, .nota-card:not(.proj-card)';
