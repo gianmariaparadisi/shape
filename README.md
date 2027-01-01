@@ -10,7 +10,9 @@ Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem depend
 - No iPhone: abrir no Safari › Compartilhar › Adicionar à Tela de Início. O app da tela de início
   não divide os dados com o Safari: entre com a mesma conta nos dois.
 - Bases de alimentos: `taco.js` (TACO 4ª ed., NEPA/Unicamp), `ibge.js` (IBGE POF 2008-2009),
-  `foods.js` e `lanches.js` (porções de lanches e refeições prontas).
+  `foods.js` e `lanches.js` (porções de lanches e refeições prontas). `mercado.js`: alimentos de mercado sem marca
+  (valor típico dos rótulos do Open Food Facts, ODbL, ou USDA). Nenhuma marca aparece nos nomes; `MERC_OLD` e `SEM_MARCA` ligam os
+  ids antigos ao alimento comum, para plano, diário e receitas já salvos seguirem iguais.
 - `receitas.js`: receitas nossas, em ingredientes da base e proporção de peso. kcal, macros e micros saem da soma.
 - Desafios com amigos: as regras do Firestore ficam em `firestore.rules` (cópia do que vai no console do Firebase) e o
   teste delas em `teste-regras/amigos.js`.
