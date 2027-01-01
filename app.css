@@ -537,6 +537,9 @@ body.welcome #tabs, body.welcome .top { display: none; }
 
 .search-list li.fam .nm b { font-weight: 650; }
 .search-list li.fam-v { padding-left: 16px; font-size: 14px; }
+/* variações do alimento, abertas na própria linha */
+.fam-n { display: inline-flex; align-items: center; margin: 0 0 0 10px; padding: 6px 10px; border: 0; border-radius: 99px; background: var(--accent-soft); color: var(--sec-strong); font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.fam-n .seta { width: 11px; height: 11px; margin-left: 5px; }
 .search-list li.tbca { display: block; }
 .search-list li.tbca a { color: var(--accent-strong); }
 
