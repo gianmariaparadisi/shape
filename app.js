@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 182; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 183; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1122,6 +1122,7 @@ const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i
 const lumC = h => { const [r, g, b] = hx(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
+const fxClara = (c, txt, min) => { let t = .2, r = mixC(c, '#fff6e8', t); while (contrastC(r, txt) < min && t < 1) { t += .02; r = mixC(c, '#fff6e8', t); } return r; };
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
 // temas antigos → tema de fruta equivalente
 const TH_OLD_PRE = {'azul/azul/gelo': 'mirtilo', 'verde/verde/menta': 'lima', 'coral/laranja/areia': 'pessego', 'roxo/rosa/lavanda': 'uva', 'grafite/azul/branco': 'mirtilo', 'ambar/laranja/areia': 'banana'};
@@ -1152,6 +1153,8 @@ function applyTheme() {
     '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-pd': mixC(P, CACAU, .78),
     // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
     '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
+    // faixa de cor cheia: o tema clareado até o texto escuro ficar bem legível, igual nos seis; no escuro, o tema escurecido
+    '--fx-c': dark ? mixC('#17110d', readable(P, '#ffffff', false, 2.6), .58) : fxClara(P, txt, 8),
     '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,
@@ -1173,9 +1176,77 @@ function applyTheme() {
   if (NAT) NAT.barra(dark);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
-// capa do alto das telas: cor lisa, folhas e frutas só nas bordas
-// (cada metade fica presa na sua borda: em tela estreita quem perde espaço é o meio, nunca o desenho)
-const capa = k => ['e', 'd'].map(l => arteImg(`c-${k}-${l}`)).join('');
+/* ---------- o visual de 2027 (Gian 01/01) ----------
+   Capa de ponta a ponta, grandes seções em faixas separadas por uma curva em três camadas, com folhas e frutas em cima.
+   As peças são as mesmas aquarelas do resto do app. Cada redesenho da tela recria as peças: a animação começa com atraso
+   negativo (o tempo do aparelho) e continua de onde estava, sem salto. */
+const fxT = () => `-${(performance.now() / 1000).toFixed(1)}s`;
+// uma peça presa na borda: desenho, lado, distâncias, largura, giro e ordem (para não balançarem juntas)
+const fxPc = (n, lado, x, y, w, r, i) => `<i class="pc ${n.startsWith('folha') ? 'fo' : 'fr'} ${lado === 'left' ? 'pe' : 'pd'}" style="${lado}:${x}px;top:${y}px;width:${w}px;--r:${r}deg;--i:${i};--t:${fxT()}"><b>${arteImg(n)}</b></i>`;
+const CAPA_F = {hoje: ['l-heliconia', 'f-banana', 'f-caju'], dieta: ['f-caju', 'f-acerola'], plano: ['f-maracuja', 'f-pitanga'], desp: ['f-cacau', 'f-manga'], alim: ['f-goiaba', 'f-abacaxi'], evo: ['l-heliconia', 'l-primavera'], medidas: ['f-goiaba', 'f-mexerica'], treino: ['f-banana', 'f-acerola'], tplano: ['f-caqui', 'f-limao'], ajustes: ['f-morango', 'f-carambola'], desaf: ['l-ipe', 'f-abacaxi']};
+const capa = k => {
+  const f = CAPA_F[k], p = (...l) => l.map(x => fxPc(...x)).join('');
+  return `<div class="capa-p" aria-hidden="true">${k === 'hoje'
+    ? p(['folha-1', 'right', -6, 40, 190, 172, 0], ['folha-2', 'right', -20, 10, 170, 142, 1], ['folha-3', 'right', 0, 206, 170, 196, 2], ['folha-1', 'right', -16, 240, 190, 168, 3], ['folha-2', 'left', -14, 250, 130, -24, 4], ['folha-3', 'left', 30, 264, 120, -8, 5], [f[0], 'right', 96, 14, 100, 6, 1], [f[1], 'right', 74, 122, 96, 14, 2], [f[2], 'right', 6, 96, 84, -8, 3])
+    : p(['folha-1', 'left', -14, 14, 130, 42, 0], ['folha-2', 'left', -16, 162, 140, -38, 1], ['folha-3', 'left', -24, 86, 90, 2, 2], [f[0], 'left', 14, 48, 76, -8, 1], ['folha-3', 'right', -14, 12, 130, 138, 3], ['folha-1', 'right', -34, 154, 140, 196, 4], ['folha-2', 'right', -24, 86, 90, 178, 5], [f[1], 'right', 14, 46, 78, 8, 2])}</div>`;
+};
+// a curva: um S deitado, sempre o mesmo, em 390 x 86, e espelhado a cada seção. Cada onda é um desenho parado que só
+// inclina (uma ponta sobe, a outra desce): o aparelho move a imagem pronta, sem redesenhar a tela a cada quadro
+const fxOnda = (cor, y, s, a) => `<svg class="onda" viewBox="0 0 390 86" preserveAspectRatio="none" style="--s:${s}s;--a:${a}deg;--t:${fxT()}"><path d="M-6 ${15 + y}C80 ${-8 + y} 148 ${1 + y} 202 ${27 + y}S310 ${62 + y} 396 ${35 + y}V${y > 20 ? 112 : 92}H-6z" style="fill:${cor}"/></svg>`;
+const FX_PAR = [['f-banana', 'f-caju'], ['f-acerola', 'f-maracuja'], ['f-manga', 'f-pitanga'], ['f-goiaba', 'f-cacau'], ['f-limao', 'f-carambola']];
+function fxCorte(i, de, para) {
+  // três tons: se a cor forte está de um lado, os do meio fazem a passagem; se não, entram dois tons do tema
+  const f = [de, para].includes('var(--fx-c)'), m = q => `color-mix(in srgb, ${de} ${q}%, ${para})`;
+  // da capa para a cor cheia os dois tons são parecidos: duas ondas claras no meio deixam a curva aparecer
+  const claro = !i && f && document.documentElement.dataset.mode !== 'dark' ? 'color-mix(in srgb, var(--fx-c) 28%, var(--card))' : '';
+  const l = i % 2 ? 'left' : 'right', k = i % 2 ? 0 : 180, s = i % 2 ? 1 : -1;
+  const ramo = !i ? fxPc('folha-3', 'right', -14, 62, 132, 160, 0) + fxPc('folha-2', 'right', 40, 76, 104, 188, 2)
+    : fxPc('folha-2', l, -18, 36, 124, k + s * -30, 0) + fxPc('folha-1', l, -16, 54, 128, k + s * 2, 1) + fxPc('folha-3', l, 46, 54, 100, k + s * -12, 2) + fxPc(FX_PAR[i % 5][0], l, 20, 14, 54, 10 * s, 1);
+  return `<div class="fx-c" aria-hidden="true"><div class="ondas"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 2.2)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -1.7)}${fxOnda(para, 21, 13, 1.4)}</div><div class="ramo">${ramo}</div></div>`;
+}
+// onde começa uma grande seção (o resto fica junto com o que veio antes)
+const FX_FORTE = '.goals.kcal, .summary, .nota-card:not(.proj-card)';
+function fxNova(e, a, scr) {
+  if (!a || e.matches('.goals.kcal, .hub, .metas-d, .evo-tiles, .nota-card, .summary')) return true;
+  if (a.matches(FX_FORTE)) return true; // a seção de cor forte fica sozinha
+  if (e.matches('.section-title')) return cur.area === 'hoje' ? a.matches('.hub') : true;
+  if (e.matches('.meal')) return a.matches('.hub');
+  if (!e.matches('.card')) return false;
+  if (scr === 'alim:despensa' && a.parentElement.querySelector('.dp-back')) return a === a.parentElement.querySelector('.dp-back + .card'); // lista de compras: o alto e o resto
+  return scr === 'alim:despensa' || scr === 'desafios:meus' || scr === 'corpo:dia' && a === a.parentElement.firstElementChild || scr === 'alim:plano' && a.matches('.prefs-btn');
+}
+// agrupa em faixas o que a tela acabou de desenhar. Roda antes de devolver a posição, para nada andar na tela
+const fxOlho = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(x => x.target.classList.toggle('fx-para', !x.isIntersecting)), {rootMargin: '80px'}) : null;
+function faixas() {
+  const cp = $('#cena .capa') || view.querySelector(':scope > .home-head.capa'), R = document.documentElement;
+  view.classList.remove('v-in', 'v-in-l', 'v-in-r'); // senão as peças novas entrariam de novo a cada toque
+  view.classList.toggle('faixas', !!cp); document.body.classList.toggle('com-capa', !!cp);
+  const cor = getComputedStyle(R).getPropertyValue(cp ? '--e-fundo' : '--page').trim();
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => { if (m.content !== cor) m.content = cor; });
+  fxOlho?.disconnect(); if (!cp) return;
+  const scr = screenKey(), G = []; let ant = null;
+  const L = [...view.children].filter(e => !e.matches('.home-head'));
+  { const t = $('#cena .capa > span'), h = L[0]?.matches('.card') && L[0].querySelector(':scope > h2'); if (t && h && h.textContent.trim() === t.textContent.trim()) h.remove(); } // o nome já está na capa
+  for (const e of L) { if (fxNova(e, ant, scr)) G.push([]); G[G.length - 1].push(e); ant = e; }
+  let tom = 0;
+  const C = G.map((g, i) => {
+    const so = g.filter(e => e.matches('.card, .hub, .meal, .evo-tiles')), livre = so.length === 1 && so[0].matches('.card, .hub') && !g.some(e => e.matches('.section-title')) ? so[0] : null;
+    const forte = g.length === 1 && (g[0].matches(FX_FORTE) || !i && !!g[0].querySelector('.pl-mac'));
+    livre?.classList.add('livre'); if (forte) g[0].classList.add('cheia');
+    return forte ? 'var(--fx-c)' : tom++ % 2 ? 'var(--fx-b)' : 'var(--fx-a)';
+  });
+  G.forEach((g, i) => {
+    const s = document.createElement('div'); s.className = 'fx'; s.style.setProperty('--f', C[i]);
+    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i]); s.append(...g); view.append(s);
+  });
+  { const t = $('#cena .est-t'), s = view.querySelector('.fx-c'); if (t && s) s.after(t); } // a conta da estampa fica embaixo da curva
+  document.body.style.setProperty('--fim', C[C.length - 1] || 'var(--page)');
+  if (fxOlho) document.querySelectorAll('.capa-p, .fx-c, #view .bandeiras').forEach(e => fxOlho.observe(e));
+  view.querySelector('.bandeiras')?.style.setProperty('--t', fxT());
+}
+// a capa passa por baixo da data e das seções, que ganham fundo quando a tela rola
+if ('ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--hh', $('.top').offsetHeight + 'px')).observe($('.top'));
+addEventListener('scroll', () => { if (lockY == null) $('.top').classList.toggle('rolou', scrollY > 6); }, {passive: true});
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:amigos': ['desaf', 'Amigos']};
 function areaScene() {
@@ -1473,7 +1544,7 @@ let lastScr = null;
 function render() {
   const pos = posSave(), imgs = artImgs();
   if (lastScr && lastScr !== screenKey()) { const h = homeMeal; stayReset(); homeMeal = h; }
-  render0();
+  render0(); faixas();
   for (const n of artImgs()) { const i = imgs.findIndex(o => o.outerHTML === n.outerHTML); if (i >= 0) n.replaceWith(imgs.splice(i, 1)[0]); }
   posBack(pos); lastScr = screenKey();
   afterRender(); if (demo) demoPaint();
@@ -2030,7 +2101,7 @@ function pickFood(title, onPick, opts = {}) {
       seen[fm] = 1;
       if (vs.length < 2) { out.push(row(f)); continue; }
       const open = famOpen[fm];
-      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam">${foodArt({n: fm})}<span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span>${normW(vs[0].n) === normW(fm) ? ck(vs[0]) : ''}</li>`);
+      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam">${foodArt({n: fm})}<span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac seta${open ? ' on' : ''}"></span>${normW(vs[0].n) === normW(fm) ? ck(vs[0]) : ''}</li>`);
       if (open) out.push(...vs.map(v => row(v, true)));
     }
     // pedaços do que foi escrito: quando nada bate com tudo, ou quando são duas comidas ("arroz com feijão")
@@ -2638,7 +2709,7 @@ function autoSubs(f, q) {
 function autoSubsHtml(subs, attrs) {
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
     <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
-    + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'} ▾</button>` : '');
+    + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '');
 }
 /* ---------- o que a pessoa não come: sai do gerador e das sugestões ---------- */
 const avoidMap = () => S.settings.avoid || (S.settings.avoid = {});
@@ -3219,7 +3290,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null) {
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
       <div class="top-l">${foodArt(f)}<b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : '<span class="chip">do plano</span>' + (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
-  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'} ▾</button>` : '');
+  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '');
 }
 // trocas calculadas para um item do plano: as mesmas da folha de "+ troca" (mesmo grupo primeiro), na quantidade equivalente
 function itemAutoSubs(it, n = 8) {
@@ -3629,7 +3700,7 @@ function outSheet(k, n, snap) {
   openSheet(`<h2>${esc(n)} acabou</h2><div class="small muted">Está na lista de compras.</div>
     <h3 style="margin:18px 0 8px">Trocar até você comprar</h3>
     ${opts.slice(0, 12).map((o, i) => { const m = macrosOf(o.f, o.q); return `<button class="opt near ${i >= 4 ? 'more' : ''}" data-action="out-swap" data-f="${esc(o.f.id)}"><div class="top-l">${foodArt(o.f)}<b>${esc(o.f.n)} · ${fmt0(o.q)} g${mq(o.f, o.q)}</b></div><div class="delta">${fmt0(m.k)} kcal · ${LM.p} ${fmt1(m.p)} · ${LM.c} ${fmt1(m.c)} · ${LM.g} ${fmt1(m.g)}</div></button>`; }).join('')}
-    ${opts.length > 4 ? '<button class="linkish small show-more" data-action="opts-more">Ver mais opções ▾</button>' : ''}
+    ${opts.length > 4 ? '<button class="linkish small show-more" data-action="opts-more">Ver mais opções<i class="seta"></i></button>' : ''}
     <div class="row wrap" style="margin-top:14px;gap:8px"><button class="btn soft" data-action="out-skip">Tirar</button><div class="spacer"></div><button class="btn primary" data-action="close-sheet">Deixar no plano</button></div>
     ${snap ? '<div class="row" style="margin-top:14px"><button class="linkish small" data-action="out-undo">Desfazer</button></div>' : ''}`);
   return true;
@@ -4347,7 +4418,7 @@ function recListHtml(row) {
   if (sheetCtx.sub || sheetCtx.ref) return '';
   const fv = favs().map(food).filter(f => f.ing), all = Object.values(BASE).filter(f => f.ing), open = famOpen['@rec'];
   return (fv.length ? `<li class="muted small" style="cursor:default">Receitas favoritas</li>${fv.map(f => row(f)).join('')}` : '')
-    + `<li data-action="fam-toggle" data-fam="@rec" class="fam">${faImg('prato')}<span class="nm"><b>Receitas</b> <span class="muted small">${all.length} opções</span></span><span class="mac">${open ? '▴' : '▾'}</span></li>`
+    + `<li data-action="fam-toggle" data-fam="@rec" class="fam">${faImg('prato')}<span class="nm"><b>Receitas</b> <span class="muted small">${all.length} opções</span></span><span class="mac seta${open ? ' on' : ''}"></span></li>`
     + (open ? `<li data-action="rc-new" class="fam-v"><span class="nm"><b>+ Montar a minha</b></span></li>` + [...new Set(all.map(f => f.rgrp))].map(g => `<li class="muted small" style="cursor:default">${esc(g)}</li>${all.filter(f => f.rgrp === g).map(f => row(f)).join('')}`).join('') : '');
 }
 function recSheet() {
@@ -6851,7 +6922,7 @@ function renderHome() {
   const askOut = ask && !shown.some(x => x.m.id === ask.id);
   const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, ''))}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&</span>')}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
@@ -6864,8 +6935,8 @@ function renderHome() {
 
   ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${shown.map(x => `<div class="section-title">${titleOf(x.m)}</div>${mealCardHtml(t, x.m, x.open)}`).join('')}
   ${next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
-  ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
   ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
+  ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
 
   `}
   ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals metas-d">
@@ -7074,7 +7145,7 @@ function notaPasso(N) {
 function notaCardHtml() {
   if (isMinor() || diaryOnly() || (planFor(todayISO()) || {}).sugOff || !(mod('diet') || mod('body'))) return '';
   const N = notaSemana(), OBJ = {perder: 'perder peso', manter: 'manter o peso', ganhar: 'ganhar massa'};
-  const head = `<div class="nota-eb">A sua semana${N.hasGoal ? ` · objetivo: ${OBJ[N.obj]}` : ''}</div>`;
+  const head = `<div class="nota-eb">A sua semana${N.hasGoal ? `<small>Objetivo: ${OBJ[N.obj]}</small>` : ''}</div>`;
   const cap = s => s.replace(/^./, c => c.toUpperCase());
   if (!N.ok) return `<section class="card nota-card">${head}<b class="nota-big nota-wait">Ainda não dá para avaliar</b>
     <p class="nota-why">${cap(N.falta.join('; ') || 'registre a comida e o peso por uma semana')}.</p></section>`;
@@ -7279,7 +7350,7 @@ function renderEvo() {
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
   const head = evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>';
-  if (all) { view.innerHTML = head + notaCardHtml() + projCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card">|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  if (all) { view.innerHTML = head + notaCardHtml() + projCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card"><h2>.*?<\/h2>|<\/section>$/g, '')}</details>`; bindCharts(); return; }
   let html = `<div class="evo-top"><button class="btn soft sm" data-action="evo" data-k="tudo">‹ Voltar</button></div><div class="range">${rangeBtns}</div>`;
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
   if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
