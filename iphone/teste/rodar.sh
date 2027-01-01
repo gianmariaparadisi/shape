@@ -42,7 +42,8 @@ tocar() {
     xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
     hora "fim (resultado $R)"
     grep -E "error:|Test Case|TEST " "$SAIDA/toques.txt" | cut -c1-600 || true
-    if grep -q "Test Case" "$SAIDA/toques.txt"; then break; fi
+    # o Xcode às vezes não consegue abrir o app vizinho numa máquina lenta: o Shape Up ainda nem foi tocado, então conta como não ter começado
+    if grep -q "Test Case" "$SAIDA/toques.txt" && ! grep -q "Failed to launch.*Vizinho.*Timed out" "$SAIDA/toques.txt"; then break; fi
     echo "O teste nem começou:"; tail -c 3000 "$SAIDA/toques.txt"
   done
   sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" > /dev/null || true
