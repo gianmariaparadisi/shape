@@ -1114,7 +1114,7 @@ const mixC = (a, b, t) => { const A = hx(a), B = hx(b); return toHex(A.map((v, i
 const lumC = h => { const [r, g, b] = hx(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 const contrastC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 // escurece (ou clareia, no escuro) até ler bem sobre o fundo
-const fxClara = (c, txt, min) => { let t = 0, r = c; while (contrastC(r, txt) < min && t < 1) { t += .02; r = mixC(c, '#fff6e8', t); } return r; };
+const fxClara = (c, txt, min) => { let t = .2, r = mixC(c, '#fff6e8', t); while (contrastC(r, txt) < min && t < 1) { t += .02; r = mixC(c, '#fff6e8', t); } return r; };
 const readable = (c, on, dark, min = 4.5) => { let t = 0, r = c; while (contrastC(r, on) < min && t < 1) { t += .05; r = mixC(c, dark ? '#ffffff' : '#000000', t); } return r; };
 // temas antigos → tema de fruta equivalente
 const TH_OLD_PRE = {'azul/azul/gelo': 'mirtilo', 'verde/verde/menta': 'lima', 'coral/laranja/areia': 'pessego', 'roxo/rosa/lavanda': 'uva', 'grafite/azul/branco': 'mirtilo', 'ambar/laranja/areia': 'banana'};
@@ -1145,8 +1145,8 @@ function applyTheme() {
     '--e-fundo': dark ? mixC(P, '#17110d', .6) : mixC(P, CRU, .48), '--e-tinta': dark ? CRU : CACAU, '--e-pd': mixC(P, CACAU, .78),
     // o que se toca direto no fundo da página (fora de cartão): o mesmo fundo suave, um tom acima do papel
     '--soft-page': mixC(bg, P, dark ? .26 : .24), '--on-soft-page': readable(P, mixC(bg, P, dark ? .26 : .24), dark),
-    // faixa de cor cheia: o tema clareado até o texto escuro ficar bem legível, igual nos seis (no escuro, app.css)
-    ...(dark ? {} : {'--fx-c': fxClara(P, txt, 8)}),
+    // faixa de cor cheia: o tema clareado até o texto escuro ficar bem legível, igual nos seis; no escuro, o tema escurecido
+    '--fx-c': dark ? mixC('#17110d', readable(P, '#ffffff', false, 2.6), .58) : fxClara(P, txt, 8),
     '--card': card, '--accent-btn': readable(P, '#ffffff', false, 2.6), '--accent': acc, '--accent-strong': readable(P, card, dark),
     '--on-accent': '#ffffff', '--accent-soft': soft, '--sec-strong': readable(Sc, soft, dark),
     // tudo acompanha o tema (Gian 22/12: "não dá pra ter verde, amarelo, cinza, roxo"). Destaque vem da cor principal,

@@ -1562,7 +1562,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 :root { --fx-a: var(--page); --fx-b: color-mix(in srgb, var(--accent-btn) 30%, var(--page));
   --fx-1: color-mix(in srgb, var(--accent-btn) 78%, var(--page)); --fx-2: color-mix(in srgb, var(--accent-btn) 52%, var(--page));
   --t0: var(--text); --m0: var(--muted); --s0: var(--accent-soft); --r0: var(--sec-strong); }
-:root[data-mode=dark] { --fx-c: color-mix(in srgb, var(--accent-btn) 58%, #17110d); }
 .nb, .date-label { white-space: nowrap; }
 body.com-capa { overflow-x: clip; background: var(--fim, var(--page)); min-height: 100vh; }
 /* capa */
