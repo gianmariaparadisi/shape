@@ -1674,3 +1674,5 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 #foods-list li.sw-row { flex-wrap: wrap; row-gap: 1px; }
 #foods-list li.sw-row .nm { flex: 1 0 calc(100% - 60px); }
 #foods-list li.sw-row .mac { margin-left: 44px; }
+.search-list li.pf-fix { display: block; cursor: default; padding: 8px 2px; font-size: 14px; color: var(--muted); }
+.pf-fix b { color: var(--text); }
