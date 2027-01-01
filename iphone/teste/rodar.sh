@@ -36,6 +36,10 @@ abrir() {
 }
 tocar() {
   S=$(sim)
+  # o simulador do GitHub é lento, e abrir o app vizinho passava do tempo do Xcode (01/01/2027, duas vezes): ele já entra
+  # instalado, e o app sai da frente, vivo, para não gastar o processador desenhando (o console dele ainda é lido no fim)
+  xcrun simctl install "$S" build/teste/Build/Products/Debug-iphonesimulator/Vizinho.app
+  xcrun simctl launch "$S" com.apple.Preferences || true; sleep 15
   # segunda tentativa só se o Xcode nem conseguiu começar o teste; teste que começou e falhou não se repete
   for vez in 1 2; do
     hora "tocando ($vez)"; rm -rf "$SAIDA/toques.xcresult"; R=0
