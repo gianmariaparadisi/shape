@@ -1192,10 +1192,9 @@ const capa = k => {
 };
 // a curva: um S deitado, sempre o mesmo, em 390 x 86, e espelhado a cada seção. Cada onda é um desenho parado que só
 // inclina (uma ponta sobe, a outra desce): o aparelho move a imagem pronta, sem redesenhar a tela a cada quadro
-const fxOnda = (cor, y, s, a, t = fxT()) => `<svg class="onda" viewBox="0 0 390 86" preserveAspectRatio="none" style="--s:${s}s;--a:${a}deg;--t:${t}"><path d="M-6 ${15 + y}C80 ${-8 + y} 148 ${1 + y} 202 ${27 + y}S310 ${62 + y} 396 ${35 + y}V${y > 20 ? 112 : 92}H-6z" style="fill:${cor}"/></svg>`;
+const fxOnda = (cor, y, s, a) => `<svg class="onda" viewBox="0 0 390 86" preserveAspectRatio="none" style="--s:${s}s;--a:${a}deg;--t:${fxT()}"><path d="M-6 ${15 + y}C80 ${-8 + y} 148 ${1 + y} 202 ${27 + y}S310 ${62 + y} 396 ${35 + y}V${y > 20 ? 112 : 92}H-6z" style="fill:${cor}"/></svg>`;
 const FX_PAR = [['f-banana', 'f-caju'], ['f-acerola', 'f-maracuja'], ['f-manga', 'f-pitanga'], ['f-goiaba', 'f-cacau'], ['f-limao', 'f-carambola']];
-function fxCorte(i, de, para, toldo) {
-  const t0 = fxT(); // o toldo balança junto com a onda da frente
+function fxCorte(i, de, para) {
   // três tons: se a cor forte está de um lado, os do meio fazem a passagem; se não, entram dois tons do tema
   const f = [de, para].includes('var(--fx-c)'), m = q => `color-mix(in srgb, ${de} ${q}%, ${para})`;
   // da capa para a cor cheia os dois tons são parecidos: duas ondas claras no meio deixam a curva aparecer
@@ -1203,7 +1202,7 @@ function fxCorte(i, de, para, toldo) {
   const l = i % 2 ? 'left' : 'right', k = i % 2 ? 0 : 180, s = i % 2 ? 1 : -1;
   const ramo = !i && $('#cena .est-b') ? '' : !i ? fxPc('folha-3', 'right', -14, 62, 132, 160, 0) + fxPc('folha-2', 'right', 40, 76, 104, 188, 2)
     : fxPc('folha-2', l, -18, 36, 124, k + s * -30, 0) + fxPc('folha-1', l, -16, 54, 128, k + s * 2, 1) + fxPc('folha-3', l, 46, 54, 100, k + s * -12, 2) + fxPc(FX_PAR[i % 5][0], l, 20, 14, 54, 10 * s, 1);
-  return `<div class="fx-c" aria-hidden="true"><div class="ondas"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 2.2)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -1.7)}${fxOnda(para, 21, 13, 1.4, t0)}</div>${toldo ? `<div class="ondas pend"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}><i class="onda toldo" style="--s:13s;--a:1.4deg;--t:${t0}"></i></div>` : ''}<div class="ramo">${ramo}</div></div>`;
+  return `<div class="fx-c" aria-hidden="true"><div class="ondas"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 2.2)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -1.7)}${fxOnda(para, 21, 13, 1.4)}</div><div class="ramo">${ramo}</div></div>`;
 }
 // onde começa uma grande seção (o resto fica junto com o que veio antes)
 const FX_FORTE = '.goals.kcal, .summary, .nota-card:not(.proj-card)';
@@ -1240,7 +1239,7 @@ function faixas() {
   });
   G.forEach((g, i) => {
     const s = document.createElement('div'); s.className = 'fx'; s.style.setProperty('--f', C[i]);
-    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i], g[0].matches('.hub')) + veu; s.append(...g); view.append(s);
+    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i]) + veu; s.append(...g); view.append(s);
   });
   { const t = $('#cena .est-t'), s = view.querySelector('.fx-c'); if (t && s) s.after(t); } // a conta da estampa fica embaixo da curva
   document.body.style.setProperty('--fim', C[C.length - 1] || 'var(--page)');

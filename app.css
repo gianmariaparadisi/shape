@@ -1198,11 +1198,7 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .gw-t b { font-weight: 600; }
 .gw-t span { color: var(--muted); font-size: 13.5px; }
 .gw-t strong { color: var(--text); }
-/* sugestões: toldo de feira pintado (Gian 29/12), pendurado na curva e balançando com ela (Gian 01/01); o recorte e os tons vêm de arte/toldo-c*.webp, a cor vem do tema */
 .hub { position: relative; }
-.toldo { top: 21px; height: 104px; }
-.toldo::before, .toldo::after { content: ''; position: absolute; inset: 0; background: url(arte/toldo-ct.webp) 0 0 / 100% 100%, var(--soft-page); background-blend-mode: soft-light; -webkit-mask: url(arte/toldo-cl.webp) 0 0 / 100% 100% no-repeat; mask: url(arte/toldo-cl.webp) 0 0 / 100% 100% no-repeat; }
-.toldo::after { background: url(arte/toldo-ct.webp) 0 0 / 100% 100%, var(--accent-btn); background-blend-mode: soft-light; -webkit-mask-image: url(arte/toldo-cf.webp); mask-image: url(arte/toldo-cf.webp); }
 .evo-tile { position: relative; }
 /* títulos soltos na página: mesma letra dos cartões; a letra à mão fica só na capa (Gian 28/12) */
 .section-title { font-size: 20px; line-height: 1.2; margin: 26px 6px 12px; }
@@ -1601,10 +1597,10 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .fx-f { position: absolute; inset: -1px 0 0; z-index: -2; background: var(--f); }
 .fx-c { position: absolute; left: 0; right: 0; top: -86px; height: 86px; z-index: -1; pointer-events: none; }
 .ondas, .onda { position: absolute; inset: 0; width: 100%; height: 86px; overflow: visible; }
-.ondas:not(.pend) { clip-path: inset(-60px 0 0); } /* daqui para baixo a cor é a da faixa, e a curva não pode tapar o conteúdo */
+.ondas { clip-path: inset(-60px 0 0); } /* daqui para baixo a cor é a da faixa, e a curva não pode tapar o conteúdo */
 .ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
 .ramo > .pc { translate: 0 60px; }
-/* véu do menu do alto: tapa só o conteúdo; a curva, as folhas e o toldo passam por cima dele */
+/* véu do menu do alto: tapa só o conteúdo; a curva e as folhas passam por cima dele */
 .veu { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 3; }
 .veu > i { --v: calc(var(--hh, 0px) + 26px); display: block; position: sticky; top: 0; height: var(--v); margin-top: calc(-1 * var(--v)); background: linear-gradient(var(--f, var(--e-fundo)) calc(100% - 40px), transparent); }
 .com-veu .fx-c { z-index: 4; }
@@ -1648,13 +1644,12 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .cheia .mi-grid { background: var(--card); border-radius: 18px; padding: 14px; }
 .cheia .pl-mac div { background: var(--card); box-shadow: inset 0 -4px 0 var(--m); }
 .cheia .nota-dot.bom { background: var(--t0); }
-/* bandeirinhas e toldo de ponta a ponta */
+/* bandeirinhas de ponta a ponta */
 .livre .bandeiras { margin: 0 -8px; }
 .livre .bandeiras::before { display: none; }
 .livre .bandeiras::after { left: calc(50% - 50vw); right: calc(50% - 50vw); }
 #view .fx:first-of-type > .livre:has(.bandeiras) { padding-top: 4px; }
 .livre .wk-avg { text-align: center; }
-#view .fx > .hub { padding-top: 30px; }
 /* barra de baixo: o alto em curva, ícones chapados */
 .tabs { background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .tabs::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 20px; background: var(--card); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
