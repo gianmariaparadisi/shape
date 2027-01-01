@@ -1597,7 +1597,7 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .fx:last-child { padding-bottom: 30px; }
 .fx-f { position: absolute; inset: -1px 0 0; z-index: -2; background: var(--f); }
 .fx-c { position: absolute; left: 0; right: 0; top: -86px; height: 86px; z-index: -1; pointer-events: none; }
-.fx-c > svg { display: block; width: 100%; height: 86px; overflow: visible; }
+.ondas, .onda { position: absolute; inset: 0; width: 100%; height: 86px; overflow: visible; }
 .ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
 .ramo > .pc { translate: 0 60px; }
 .fx > .section-title:nth-child(3) { margin-top: 10px; }
@@ -1655,7 +1655,10 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: no-preference) {
   .pc.fo b { animation: bal-f calc(6.5s + var(--i) * .7s) ease-in-out var(--t) infinite alternate; }
   .pc.fr b { animation: bal-p calc(5s + var(--i) * .6s) ease-in-out var(--t) infinite alternate; }
-  .fx-para .pc b { animation-play-state: paused; }
+  .onda { animation: onda var(--s) ease-in-out var(--t) infinite; }
+  .bandeiras .tw-c { animation: bandeira 4.6s ease-in-out var(--t) infinite alternate; transform-origin: 50% 0; }
+  .bandeiras .tw-c:nth-child(2n) { animation-duration: 5.4s; }
+  .fx-para :is(.pc b, .onda, .tw-c) { animation-play-state: paused; }
   /* ao trocar de tela anda o conteúdo, não as faixas */
   main.faixas:is(.v-in, .v-in-l, .v-in-r) { animation: none; }
   .faixas.v-in > .fx > :not(.fx-f, .fx-c) { animation: v-fade .2s ease-out; }
@@ -1664,3 +1667,5 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 @keyframes bal-f { from { transform: rotate(-2.6deg); } to { transform: rotate(3.2deg); } }
 @keyframes bal-p { from { transform: rotate(-4deg); } to { transform: rotate(4.5deg); } }
+@keyframes onda { 0%, 100% { transform: skewY(calc(-1 * var(--a))); } 50% { transform: skewY(var(--a)); } }
+@keyframes bandeira { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
