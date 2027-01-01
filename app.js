@@ -2041,28 +2041,96 @@ const fillQ = (f, gap) => f && f[gap.main] > 2 ? Math.min(round5(gap[gap.main] /
 /* ----- achar pelo que a pessoa escreve (Gian 01/01) -----
    "Arroz com lentilhas" não existe na base, mas arroz e lentilha sim: a busca nunca termina vazia se um pedaço do que foi
    escrito existe. foodFind devolve o que bate com tudo; foodParts, um grupo por pedaço, para a pessoa marcar e juntar. */
-const Q_LIGA = /^(com|e|mais|ao|aos|a|c)$/, Q_STOP = /^(com|e|mais|ao|aos|a|as|o|os|c|de|do|da|dos|das|no|na|em|um|uma)$/;
+const Q_LIGA = /^(com|cum|con|e|mais|ao|aos|a|c)$/, Q_STOP = /^(com|cum|con|e|mais|ao|aos|a|as|o|os|c|de|do|da|dos|das|no|na|em|um|uma)$/;
+const Q_QUAL = /^(cozid|assad|grelhad|refogad|frit|mexid|cru$|crua|desfiad|ralad|moid|integra|desnatad|light|zero|diet|natura|inteir|branc|pret|caseir|tradiciona|sem$)/;
+const accOf = (w, L) => L.flatMap(n => n.split(/[^\p{L}\d%]+/u)).find(x => norm(x) === norm(w)) || w; // "pao" → "Pão"
+const CURADOS = new Set(window.BASE_FOODS.map(f => 'b:' + slug(f.n))), curado = f => CURADOS.has(f.id); // os do foods.js, os mais comuns
 const qWords = t => t.split(/[^a-z0-9%]+/).filter(Boolean), qKey = f => ' ' + normW((f.fam ? f.fam + ' ' : '') + alTxt(f));
 // outros nomes do alimento ("coca", "mussarela"): servem para achar e para falar, nunca aparecem na tela
 const alTxt = f => f.al ? f.n + ' ' + f.al.join(' ') : f.n, alHit = (f, t) => +!!(f.al && f.al.some(x => norm(x) === t));
 function foodFind(t, all) {
   const raw = t.split(/\s+/), L = all.filter(f => { const n = norm(alTxt(f)); return raw.every(w => n.includes(w)); });
   const w0 = qWords(t).filter(w => !Q_STOP.test(w)), W = w0.map(stem);
+  // a base escreve "lasanha" e "lazanha": quem busca uma acha as duas
+  if (L.length && w0.length === 1 && w0[0].length > 4) { const V = vocab(all), a = fon(w0[0]), L2 = V.L.filter(x => x.f === a && x.w !== w0[0] && x.s !== W[0]).map(x => x.w); if (L2.length) return all.filter(f => L.includes(f) || L2.some(w => qKey(f).includes(' ' + w))); }
   if (!W.length || (L.length && W.every((w, i) => w === w0[i]))) return L;
   const have = new Set(L); return all.filter(f => { if (have.has(f)) return true; const k = qKey(f); return W.every(w => k.includes(' ' + w)); }); // "ovos" também acha o ovo
 }
 function foodParts(t, all) {
-  const toks = t.replace(/[,;+&/]+/g, ' e ').split(/[^a-z0-9%]+/).filter(Boolean), runs = [[]];
-  for (const w of toks) { if (Q_LIGA.test(w)) runs.push([]); else if (!Q_STOP.test(w) && w.length > 2) runs[runs.length - 1].push(w); }
+  const toks = t.replace(/[,;+&/]+/g, ' e ').split(/[^a-z0-9%]+/).filter(Boolean), runs = [[]], tied = new Set(); let de = false;
+  for (const w of toks) { if (Q_LIGA.test(w)) { runs.push([]); de = false; } else if (Q_STOP.test(w)) de = true; else if (w.length > 2) { const r = runs[runs.length - 1]; if (de && r.length) tied.add(r[r.length - 1] + ' ' + w); r.push(w); de = false; } }
   const K = all.map(f => [f, qKey(f)]), hits = ws => { const st = ws.map(stem); return K.filter(([, k]) => st.every(w => k.includes(' ' + w))).map(x => x[0]); };
   const near = w => { if (w.length < 5) return null; for (const [, k] of K) for (const x of k.split(' ')) if (x.length > 3 && x[0] === w[0] && lev1(x, w)) return x; return null; }; // "lentilia"
   const out = [], seen = new Set(), put = (w, l) => { const k = stem(w); if (l.length && !seen.has(k)) { seen.add(k); out.push({w, l}); } };
-  for (const r of runs) for (let i = 0; i < r.length;) { // o maior pedaço seguido que existe ("batata doce" antes de "batata")
+  // "pao minas" são duas comidas, mesmo havendo "Pão de queijo Forno de Minas" (Gian 01/01). Ficam juntas só as palavras
+  // ligadas por "de", as vizinhas no nome de um alimento ("queijo minas", "batata doce") e as que só dizem como ele é
+  const bond = (a, b) => tied.has(a + ' ' + b) || Q_QUAL.test(b) || (rx => K.some(([f]) => rx.test(' ' + normW(f.n))))(new RegExp(` ${stem(a)}[a-z]{0,2} ${stem(b)}`));
+  const segs = [];
+  for (const r of runs) {
+    const S2 = []; r.forEach((w, i) => { if (i && bond(r[i - 1], w)) S2[S2.length - 1].push(w); else S2.push([w]); });
+    if (S2.length > 1 && r.length < runs.reduce((a, x) => a + x.length, 0)) put(r.join(' '), hits(r)); // "iogurte granola" também é uma receita
+    segs.push(...S2);
+  }
+  for (const r of segs) for (let i = 0; i < r.length;) { // o maior pedaço seguido que existe ("batata doce" antes de "batata")
     let j = r.length, L = []; for (; j > i; j--) { L = hits(r.slice(i, j)); if (L.length) break; }
     if (j > i) { put(r.slice(i, j).join(' '), L); i = j; } else { const x = near(r[i]); if (x) put(x, hits([x])); i++; }
   }
   return {parts: out, joined: runs.length > 1};
 }
+/* ----- quem escreve de ouvido ou erra a tecla (Gian 01/01) -----
+   Só entra em palavra que nenhum alimento tem: "xuxu", "serveja", "kiui". fon() escreve a palavra pelo som, e duas grafias do
+   mesmo som ficam iguais; depois vem a menor diferença de letras. A tela sempre diz qual palavra usou. */
+function fon(w) {
+  let x = norm(String(w).toLowerCase().replace(/ç/g, 'ss')).replace(/[^a-z0-9]/g, '');
+  x = x.replace(/(ao|aum|on|om)$/, 'un').replace(/ph/g, 'f').replace(/gh/g, 'gu').replace(/(ch|sh)/g, 'x').replace(/lh/g, 'li').replace(/nh/g, 'n').replace(/h/g, '').replace(/y/g, 'i').replace(/w/g, 'u')
+    .replace(/s?c(?=[ei])/g, 's').replace(/g(?=[ei])/g, 'j').replace(/gu(?=[ei])/g, 'g').replace(/qu(?=[ei])/g, 'k').replace(/ck|c|q/g, 'k').replace(/z/g, 's')
+    .replace(/ou/g, 'o').replace(/l(?![aeiou])/g, 'u').replace(/m(?![aeiou])/g, 'n').replace(/^s(?=[^aeiou])/, 'es').replace(/e/g, 'i').replace(/o/g, 'u');
+  return x.replace(/(.)\1+/g, '$1').replace(/(.)s$/, '$1').replace(/(...)fi$/, '$1f');
+}
+function letras(a, b, max) { // quantas letras de diferença (trocar duas vizinhas conta uma); acima de max, devolve 99
+  if (Math.abs(a.length - b.length) > max) return 99;
+  let p2 = null, p = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); }
+    if (Math.min(...c) > max) return 99; p2 = p; p = c;
+  }
+  return p[b.length] <= max ? p[b.length] : 99;
+}
+let vocMemo = null;
+function vocab(all) { // as palavras dos nomes, com o som de cada uma; as dos alimentos comuns ganham no empate
+  if (vocMemo && vocMemo.n === all.length) return vocMemo;
+  const T = new Map(), J = [];
+  for (const f of all) {
+    const ws = ((f.fam ? f.fam + ' ' : '') + alTxt(f)).toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean), g = curado(f) ? 20 : isGeneric(f) || f.ing ? 3 : 1;
+    for (const o of ws) { const w = norm(o); if (w.length < 3 || Q_STOP.test(w)) continue; const x = T.get(w); if (x) x.g += g; else T.set(w, {w, o, f: fon(o), s: stem(w), g}); }
+    const nm = f.n.split(/[,(]/)[0], k = normW(nm); if (k.includes(' ')) J.push({k: fon(k), t: nm.toLowerCase(), g});
+  }
+  return (vocMemo = {n: all.length, T, L: [...T.values()], J});
+}
+function palavra(o, V) { // null = está certa (ou não há nada parecido)
+  const w = norm(o), st = stem(w); if (w.length < 3 || /\d/.test(w) || Q_STOP.test(w) || V.T.has(w)) return null;
+  if (V.L.some(x => x.s === st)) return null;
+  const a = fon(o), best = L => L.sort((x, y) => x.d - y.d || y.g - x.g || x.w.length - y.w.length)[0], half = V.L.some(x => x.w.startsWith(w));
+  const same = a.length > 1 && best(V.L.filter(x => x.f === a).map(x => ({...x, d: letras(w, x.w, 9)}))); if (same && (!half || w.length > 4)) return same.o;
+  if (half) return null; // ainda está escrevendo
+  const jt = w.length >= 7 && best(V.J.filter(x => x.k.startsWith(a) || letras(a, x.k, 1) < 2).map(x => ({...x, w: x.t, d: letras(a, x.k, 1)}))); if (jt) return jt.t; // "paodequeijo"
+  const max = a.length >= 8 ? 2 : a.length >= 4 ? 1 : 0, abc = x => [...x].sort().join(''), osso = x => x.replace(/[aiu]/g, '');
+  const c = best(V.L.map(x => {
+    let d = max && x.w.length > 2 ? Math.min(letras(a, x.f, max), x.w[0] === w[0] && w.length > 3 ? letras(w, x.w, max) : 99) : 99;
+    const h = x.f.slice(0, a.length); if (d > 2 && a.length > 5 && abc(a) === abc(h) && letras(a, h, 2) < 3) d = 2; // "iorgute"
+    if (d < 99 && osso(a) !== osso(x.f)) d += .5; // as consoantes são o que mais se ouve
+    return {...x, d: Math.min(d, a.length > 2 && x.f.startsWith(a) ? 1.1 : 99)}; // pela metade: "xoco"
+  }).filter(x => x.d < 99));
+  return c ? c.o : null;
+}
+// o texto com as palavras acertadas: {q, t (sem acento), fix: trocou alguma coisa}
+function acertar(q, all) {
+  const V = vocab(all); let fix = false;
+  const r = q.replace(/[\p{L}\d]+/gu, o => { const n = palavra(o.toLowerCase(), V); if (!n) return (V.T.get(norm(o)) || {o}).o; fix = true; return n; });
+  return {q: fix ? r : q, t: norm(fix ? r : q), fix};
+}
+const busca = (q, all) => { const t = norm(q.trim()); return foodFind(acertar(q.trim(), all).t || t, all); };
 // abre a busca; onPick(foodId, gramas) é chamado ao confirmar
 let famOpen = {}, famDraw = null;
 function pickFood(title, onPick, opts = {}) {
@@ -2079,15 +2147,18 @@ function pickFood(title, onPick, opts = {}) {
   const q = $('#food-q');
   const refQ = f => swapQ(f, sheetCtx.ref) || bestQ(f, sheetCtx.ref), noFit = f => sheetCtx.ref && !swapQ(f, sheetCtx.ref);
   const draw = () => {
-    const t = norm(q.value.trim()), every = t ? allFoods() : null;
+    const every = q.value.trim() ? allFoods() : null, AC = every ? acertar(q.value.trim(), every) : {q: '', t: ''}, t = AC.t;
     let list; sheetCtx.q = q.value.trim();
     if (!t && sheetCtx.ing) list = sheetCtx.ing;
     else if (!t) list = sheetCtx.sub ? (diaryOnly() ? [] : topSwaps(sheetCtx.ref, sheetCtx.sub)) : recentFoods().length ? recentFoods() : allFoods();
     else {
       const words = t.split(/\s+/);
       const s0 = stem(words[0]), pos = f => { const i = norm(f.n).indexOf(s0); return i < 0 ? 999 : i; };
-      list = foodFind(t, every)
-        .sort((a, b) => (alHit(b, t) - alHit(a, t)) || (pos(a) - pos(b)) || ((a.taco ? 1 : 0) + (a.ibge ? 2 : 0) + (a.ing ? .5 : 0) + (a.ind ? .7 : 0)) - ((b.taco ? 1 : 0) + (b.ibge ? 2 : 0) + (b.ing ? .5 : 0) + (b.ind ? .7 : 0)) || a.n.length - b.n.length);
+      list = foodFind(t, every);
+      // primeiro o que é da pessoa, depois os comuns ("Arroz branco cozido" antes de "Arroz negro cru")
+      const cp = list.some(f => curado(f) && !pos(f)), ord = f => !f.base || isMyRec(f) ? 0 : curado(f) && pos(f) < 999 ? (!pos(f) || !cp ? 1 : 3) : !pos(f) ? 2 : 4;
+      list = list
+        .sort((a, b) => (alHit(b, t) - alHit(a, t)) || ord(a) - ord(b) || (pos(a) - pos(b)) || ((a.taco ? 1 : 0) + (a.ibge ? 2 : 0) + (a.ing ? .5 : 0) + (a.ind ? .7 : 0)) - ((b.taco ? 1 : 0) + (b.ibge ? 2 : 0) + (b.ing ? .5 : 0) + (b.ind ? .7 : 0)) || a.n.length - b.n.length);
       if (sheetCtx.ing) list = list.filter(f => !f.ing).sort((a, b) => isGeneric(b) - isGeneric(a)); // ingrediente: o comum antes de prato e marca
     }
     if (t) { // família: o nome do grupo também acha as variações (ex.: "pizza", "mc")
@@ -2119,25 +2190,28 @@ function pickFood(title, onPick, opts = {}) {
     }
     // pedaços do que foi escrito: quando nada bate com tudo, ou quando são duas comidas ("arroz com feijão")
     const PT = t ? foodParts(t, sheetCtx.ing ? every.filter(f => !f.ing) : every) : {parts: []}, pts = [];
-    if (t && (!out.length || PT.joined)) for (const p of PT.parts) {
+    if (t && (!out.length || PT.joined || PT.parts.length > 1)) for (const p of PT.parts) {
       const w0 = p.w.split(' ')[0], cru = f => /\bcr[ua]a?$/.test(normW(f.n)), at = f => qKey(f).indexOf(' ' + stem(w0)), one = {}, whole = f => qKey(f).split(' ').some(x => stem(x) === stem(w0));
-      const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || a.n.length - b.n.length)
+      const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || curado(b) - curado(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.ind ? 1 : 0) - (b.ind ? 1 : 0) || a.n.length - b.n.length)
         .filter(f => { const fm = famOf(f); if (!fm) return true; if (one[fm]) return false; return (one[fm] = 1); }); // da mesma família, só o comum
       if (!l.length) continue;
-      // o título com o acento de quem escreveu (ou do nome do alimento, se a palavra foi corrigida)
-      const lab = p.w.split(' ').map(w => [...q.value.split(/[^\p{L}\d%]+/u), ...l[0].n.split(/[^\p{L}\d%]+/u)].find(x => norm(x) === w) || w).join(' ').toLowerCase();
+      // o título com o acento certo, mesmo que a pessoa tenha escrito sem
+      const lab = p.w.split(' ').map(w => accOf(w, [...l.slice(0, 3).map(f => f.n), AC.q])).join(' ').toLowerCase();
       const k = '@p:' + p.w, n = famOpen[k] ? 30 : 3, more = l.length > 3 && !famOpen[k];
       pts.push(`<li class="pt-h"><span>${esc(lab[0].toUpperCase() + lab.slice(1))}</span>${more ? `<button class="linkish small" data-action="fam-toggle" data-fam="${esc(k)}" aria-label="Ver mais de ${esc(lab)}">Ver mais</button>` : ''}</li>`, ...l.slice(0, n).map(f => row(f)));
     }
-    if (pts.length && PT.parts.length > 1) sheetCtx.joinQ = q.value.trim();
-    const none = t && !out.length; if (none) out = [`<li class="pf-none">Nenhum resultado para “${esc(q.value.trim())}”</li>`];
-    if (pts.length) out.push(`<li class="pt"><div class="pt-t">${none ? (PT.parts.length > 1 ? 'Encontramos separado' : 'O mais parecido') : 'Ou separado'}</div><ul>${pts.join('')}</ul></li>`);
-    $('#food-results').innerHTML = (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && sheetCtx.ing ? '<li class="muted small" style="cursor:default">Parecidos</li>' : !t ? recListHtml(row) + (recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') : '') +
+    if (pts.length && PT.parts.length > 1) sheetCtx.joinQ = AC.q;
+    const none = t && !out.length; if (none) out = [`<li class="pf-none">Nenhum resultado para “${esc(AC.q)}”</li>`];
+    const dica = AC.fix ? `<li class="pf-fix">Mostrando <b>${esc(AC.q)}</b></li>` : '';
+    // muitos resultados não podem esconder o que vem embaixo
+    if (PT.parts.length > 1 && pts.length && out.length > 6 && !famOpen['@all']) out = [...out.slice(0, 5), `<li class="pt-all" data-action="fam-toggle" data-fam="@all">Ver mais ${out.length - 5} resultados</li>`];
+    if (pts.length) out.push(`<li class="pt"><div class="pt-t">${none ? (PT.parts.length > 1 ? 'Encontramos separado' : 'O mais parecido') : 'Também encontramos'}</div><ul>${pts.join('')}</ul></li>`);
+    $('#food-results').innerHTML = dica + (!t && sheetCtx.sub ? `<li class="muted small" style="cursor:default">${out.length ? 'Principais trocas · toque para adicionar' : 'Busque um alimento para trocar'}</li>` : !t && sheetCtx.ing ? '<li class="muted small" style="cursor:default">Parecidos</li>' : !t ? recListHtml(row) + (recentFoods().length ? '<li class="muted small" style="cursor:default">Recentes</li>' : '') : '') +
       (out.length ? out.join('') : t || !sheetCtx.sub ? `<li class="muted" style="cursor:default">Nada encontrado aqui.</li>` : '') +
       (t ? `<li class="muted small tbca" style="cursor:default">Não achou a preparação? <a href="https://www.tbca.net.br/base-dados/composicao_alimentos.php" target="_blank" rel="noopener">Ver na TBCA ↗</a> e toque em Criar novo com os valores de 100 g.</li>` : '');
   };
   famDraw = draw;
-  q.addEventListener('input', draw);
+  q.addEventListener('input', () => { delete famOpen['@all']; draw(); });
   draw(); selBar();
   setTimeout(() => q.focus(), 50);
 }
@@ -3152,7 +3226,7 @@ function avoidPicker(back) {
   const draw = () => {
     const t = norm($('#av-q').value.trim());
     $('#sheet').classList.toggle('typing', !!t);
-    const res = t.length < 2 ? [] : allFoods().filter(f => t.split(/\s+/).every(w => norm(alTxt(f)).includes(w))).slice(0, 30);
+    const res = t.length < 2 ? [] : busca(t, allFoods()).slice(0, 30);
     $('#av-res').innerHTML = res.map(f => `<li data-action="avoid-pick" data-f="${esc(f.id)}"><span class="nm">${avoidMap()[f.id] ? '✓ ' : ''}${esc(f.n)}</span></li>`).join('');
   };
   $('#av-q').addEventListener('input', draw);
@@ -4080,7 +4154,7 @@ function dpAddSheet() {
   openSheet(`<h2>Adicionar</h2><input class="input" id="dp-q" placeholder="Alimento ou outro item (ex.: café, guardanapo)" autocomplete="off" enterkeyhint="done"><ul class="search-list" id="dp-res"></ul>`);
   const draw = () => {
     const t = normW($('#dp-q').value), have = {};
-    const L = t.length < 2 ? [] : allFoods().filter(f => !f.fam && t.split(' ').every(w => normW(alTxt(f)).includes(w))).sort((a, b) => (isGeneric(b) - isGeneric(a)) || a.n.length - b.n.length).filter(f => { const k = buyOf(f).k; return have[k] ? false : (have[k] = 1); }).slice(0, 20);
+    const L = t.length < 2 ? [] : busca(t, allFoods()).filter(f => !f.fam).sort((a, b) => (isGeneric(b) - isGeneric(a)) || a.n.length - b.n.length).filter(f => { const k = buyOf(f).k; return have[k] ? false : (have[k] = 1); }).slice(0, 20);
     $('#dp-res').innerHTML = (t.length >= 2 ? `<li data-action="dp-add-x"><span class="nm">Anotar “${esc($('#dp-q').value.trim())}”</span></li>` : '') + L.map(f => `<li data-action="dp-add-f" data-f="${esc(f.id)}"><span class="nm">${esc(buyOf(f).n)}</span></li>`).join('');
   };
   $('#dp-q').addEventListener('input', draw); $('#dp-q').focus();
@@ -4180,6 +4254,7 @@ function parseMeal(text, X) {
       const foodAt = (w, lim = max) => {
         for (let n = Math.min(lim, w.length); n > 0; n--) {
           const p = w.slice(0, n).map(stem).join(' '); let k = D.has(p) ? p : null;
+          if (!k && p.length >= 3 && w[0].length > 2 && !MD_STOP.has(w[0]) && !MD_COOK.test(p)) { X.som ||= new Map([...keys].reverse().map(x => [x.split(' ').map(fon).join(' '), x])); k = X.som.get(p.split(' ').map(fon).join(' ')); } // "xuxu", "kejo"
           if (!k && p.length >= 6 && w[0].length > 2 && !MD_STOP.has(w[0]) && !MD_COOK.test(p)) k = keys.find(x => x.length >= 6 && Math.abs(x.length - p.length) < 2 && x.split(' ').length === n && lev1(x, p));
           if (k) return {t: 'food', ...D.get(k), len: n};
         }
@@ -4287,7 +4362,7 @@ function mdPick(c, mid, date, plan) {
 const recShort = f => f.n.replace(/\s*[,(].*$/, '').replace(/\s+(cozid|assad|grelhad|refogad|frit|mexid|cru|crua)[a-z]*\b.*$/i, '');
 function mdRecName(D) {
   const q = (D.pick && D.pick.joinQ) || '', W = qWords(norm(q)).filter(w => !Q_STOP.test(w)).map(stem), F = D.items.map(x => food(x.f));
-  if (W.length > 1 && F.every(f => W.some(w => qKey(f).includes(' ' + w) || qWords(normW(f.n)).some(n => lev1(n, w)))) && W.every(w => F.some(f => qKey(f).includes(' ' + w)))) return (q[0].toUpperCase() + q.slice(1)).slice(0, 50);
+  if (W.length > 1 && F.every(f => W.some(w => qKey(f).includes(' ' + w) || qWords(normW(f.n)).some(n => lev1(n, w)))) && W.every(w => F.some(f => qKey(f).includes(' ' + w)))) { const n = q.toLowerCase().replace(/[\p{L}\d%]+/gu, w => accOf(w, F.map(f => f.n)).toLowerCase()); return (n[0].toUpperCase() + n.slice(1)).slice(0, 50); }
   const N = F.slice(0, 3).map(recShort).map((n, i) => i ? n[0].toLowerCase() + n.slice(1) : n); return (N.length > 2 ? `${N[0]}, ${N[1]} e ${N[2]}` : N.join(' com ')).slice(0, 50);
 }
 function mdRec() {
@@ -4297,7 +4372,7 @@ function mdRec() {
     if (D.plan) return D.plan([{f: fid, q}]);
     const was = JSON.stringify(S.days[D.date] || null), P = D.items.filter(x => x.pl).sort((a, b) => food(b.f).k * b.q - food(a.f).k * a.q);
     // o que estava previsto e entrou na receita não fica esperando: um vira a receita, os outros saem de hoje
-    editDay(D.date, d => { (d.meals[D.mid] ||= []).push(makeEntry(fid, q, P[0] ? {pl: P[0].pl, oi: -1} : {})); for (const x of P.slice(1)) (d.adj ||= {})[x.pl] = 0; });
+    editDay(D.date, d => { (d.meals[D.mid] ||= []).push(makeEntry(fid, q, P[0] ? {pl: P[0].pl, oi: -1, rcp: 1} : {})); for (const x of P.slice(1)) (d.adj ||= {})[x.pl] = 0; });
     compMemo = {}; mdDraft = null; closeSheet(); render();
     toast(`${food(fid).n} está nas suas receitas`, () => { S.days[D.date] = {...(JSON.parse(was) || blankDay()), u: now()}; compMemo = {}; save(); render(); });
   };
@@ -7532,7 +7607,7 @@ function renderFoods() {
   const draw = () => {
     const t = norm(foodFilter.trim());
     const all = allFoods(), w0 = t.split(/\s+/)[0];
-    const list = t.length < 2 ? [...all.filter(isMyRec), ...all.filter(f => !f.base)] : foodFind(t, all)
+    const list = t.length < 2 ? [...all.filter(isMyRec), ...all.filter(f => !f.base)] : busca(foodFilter, all)
       .sort((a, b) => (alHit(b, t) - alHit(a, t)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Suas receitas, seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
     $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA(isMyRec(f) ? [['rc-apaga', '−', 'Apagar', 3, {id: f.id}]] : [['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${isMyRec(f) ? '<span class="tag">sua receita</span>' : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} · ${LM.c} ${fmt1(f.c)} · ${LM.g} ${fmt1(f.g)}</span></li>`).join('');
@@ -7564,7 +7639,7 @@ const DZ_PRIM = [
   {k: 'ref', t: 'Marque a primeira refeição', on: () => mod('diet'), ok: () => dzAny(d => dzMeals(d) > 0), go: ['hoje']},
   {k: 'agua', t: 'Registre o primeiro copo de água', on: () => mod('water'), ok: () => dzAny(d => getDay(d).water > 0), go: ['hoje']},
   {k: 'dia', t: 'Marque 3 refeições no mesmo dia', on: () => mod('diet') && S.settings.meals.length > 2, ok: () => dzAny(d => dzMeals(d) > 2), go: ['alim', 'dia']},
-  {k: 'troca', t: 'Faça a primeira troca de alimento', on: () => mod('diet') && planDayTotal().k > 0, ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => e.pl && e.oi !== 0)), go: ['alim', 'dia']},
+  {k: 'troca', t: 'Faça a primeira troca de alimento', on: () => mod('diet') && planDayTotal().k > 0, ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => e.pl && e.oi !== 0 && !e.rcp)), go: ['alim', 'dia']},
   {k: 'veg', t: 'Coma 3 frutas, verduras ou legumes num dia', on: () => mod('diet'), ok: () => dzAny(d => dzVeg([d]).size > 2), go: ['alim', 'dia']},
   {k: 'rec', t: 'Coma a primeira receita do app', on: () => mod('diet'), ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => (food(e.f) || {}).ing)), go: ['alim', 'dia']},
   {k: 'mov', t: 'Marque o primeiro treino ou aeróbico', on: () => mod('gym') || mod('cardio'), ok: () => dzAny(dzMoved), go: ['hoje']},
