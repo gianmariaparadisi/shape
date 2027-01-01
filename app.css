@@ -1578,7 +1578,7 @@ body.com-capa { overflow-x: clip; background: var(--fim, var(--page)); min-heigh
 .capa-p { position: absolute; inset: 0; z-index: -1; }
 .cena .capa-p { top: var(--hh, 0px); }
 .home-head.capa { height: calc(286px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) max(22px, calc(50% - 298px)) 48px; align-items: center; overflow: visible; z-index: -3; }
-.home-head.capa .capa-p { top: env(safe-area-inset-top); overflow: clip; }
+.home-head.capa .capa-p { top: env(safe-area-inset-top); overflow-x: clip; }
 .home-head.capa h1 { max-width: 3.4em; font-size: 72px; line-height: .86; }
 .home-head.capa .eyebrow { font-size: 16px; }
 .est-c { margin: calc(-1 * var(--hh, 0px)) 0 0; }
