@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 184; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 185; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -137,6 +137,10 @@ for (const [k, v] of Object.entries(window.SEM_MARCA || {})) if (BASE['b:' + k] 
 for (const [k, v] of Object.entries(window.SEM_MARCA || {})) { const f = BASE['b:' + k], t = v[0] === '=' && BASE['b:' + v.slice(1)]; if (f && t) Object.assign(f, {n: t.n, hide: true, to: t.id}); }
 for (const f of Object.values(BASE)) if (f.fam === "McDonald's") f.fam = 'Hambúrguer';
 for (const [k, v] of Object.entries(window.SEM_VALOR || {})) { const f = BASE['b:' + k], t = BASE['b:' + v]; if (f && t) Object.assign(f, {k: t.k, p: t.p, c: t.c, g: t.g, hide: true, to: t.id}); else if (f) f.hide = true; }
+// uma linha por alimento (Gian 01/01): nome do dia a dia, o repetido entre as tabelas vale como um só (grupos.js)
+for (const [k, n] of Object.entries(window.NOMES || {})) if (BASE['b:' + k]) BASE['b:' + k].n = n;
+for (const [k, v] of Object.entries(window.IGUAIS || {})) { const f = BASE['b:' + k], t = BASE['b:' + v]; if (!f || !t) continue; Object.assign(f, {n: t.n, hide: true, to: t.id}); const M = (window.MICRO || {f: {}}).f; if (!M[t.id] && M[f.id]) t.mp ||= f.id; } // vitaminas de um valem para o outro
+for (const k of window.FORA || []) if (BASE['b:' + k]) BASE['b:' + k].hide = true;
 for (const [k, [t, kc, p, c, g, u, tg]] of Object.entries(window.MERC_OLD || {})) { const b = BASE['b:' + t], id = 'o:' + k; if (b) BASE[id] = {id, n: b.n, k: kc, p, c, g, u: u || null, un: u ? 'porção' : '', base: true, hide: true, to: b.id, ...(tg ? {tg} : {})}; }
 for (const f of Object.values(BASE)) while (f.to && BASE[f.to].to) f.to = BASE[f.to].to;
 for (const [k, v] of Object.entries(window.OUTRO_NOME || {})) if (BASE['b:' + k]) BASE['b:' + k].al = v.split(';');
@@ -154,6 +158,16 @@ function recMake(o) { // {id, n, ing, y, un, ...}: soma por 100 g do prato pront
   return {...o, u: r1(u), un: o.un || 'porção', base: true, ...Object.fromEntries(Object.entries(t).map(([m, v]) => [m, r1(v / u * 100)]))};
 }
 for (const r of (window.RECEITAS || [])) { const id = 'r:' + slug(r.n); BASE[id] = recMake({id, rb: id, n: r.n, ing: r.i, y: r.y, un: r.un, x: r.x, h: r.h, m: r.m, rgrp: r.grp}); }
+for (const [k, v] of Object.entries(window.OUTRO_NOME2 || {})) { const f = BASE[/^r:/.test(k) ? k : 'b:' + k]; if (f) f.al = [...(f.al || []), ...v.split(';')]; }
+// grupos da busca: gr = nome, gi = ordem dentro dele; GMAIN = o alimento que aparece na linha do grupo
+const GMAIN = {};
+for (const [n, m, ids] of window.GRUPOS || []) {
+  const l = [m, ...ids.split(' ')].filter(Boolean).map(x => BASE[/^r:/.test(x) ? x : 'b:' + x]).filter(Boolean);
+  l.forEach((f, i) => { f.gr = n; f.gi = i; }); if (!m || !l.length) continue;
+  GMAIN[n] = l[0].id; if (l[0].al) for (const f of l.slice(1)) f.ag = l[0].al.join(' '); // "aipim" abre todos os tipos de mandioca
+  if (!norm(l[0].n).includes(norm(n))) l[0].al = [...(l[0].al || []), norm(n)]; // "carne moída" acha o patinho moído
+}
+for (const f of Object.values(BASE)) if (f.to && BASE[f.to].gr) f.gr = BASE[f.to].gr;
 const recId = o => `x:${encodeURIComponent(o.n.replace(/~/g, ''))}~${(o.rb || '').slice(2)}~${o.y}~${o.ing.map(([id, g]) => id + '=' + r1(g)).join('~')}`;
 function recVirt(id) {
   if (id in recMemo) return recMemo[id];
@@ -275,12 +289,31 @@ function parIndex() {
   }
   return (parMemo = {of, kids});
 }
-// nome do grupo na busca: família (lanches, IBGE) ou o alimento comum de que este é um tipo
+// nome do grupo na busca (grupos.js) ou o alimento comum de que este é um tipo
 function famOf(f) {
-  if (f.fam) return f.fam;
+  const b = BASE[f.id] || f; if (b.gr) return b.gr;
   const P = parIndex(), pid = P.of[f.id];
-  if (pid && food(pid)) return food(pid).n;
+  if (pid && food(pid)) return BASE[pid]?.gr || food(pid).n;
   return P.kids[f.id] ? f.n : null;
+}
+const famRank = (f, fm) => f.id === GMAIN[fm] || (!GMAIN[fm] && normW(f.n) === normW(fm)) ? -1 : BASE[f.id]?.gi ?? 999;
+const famSort = (l, fm) => l.sort((a, b) => famRank(a, fm) - famRank(b, fm) || a.n.localeCompare(b.n, 'pt-BR'));
+// lista da busca com uma linha por alimento: a linha é o mais comum dele, e "+ 6 tipos" abre os outros logo abaixo.
+// Sem um mais comum (sucos, bolos), a linha é só o nome do grupo. row(f, é variação, botão)
+function famFold(list, max, row) {
+  const out = [], by = {}; for (const f of list) { const fm = famOf(f); if (fm) (by[fm] ||= []).push(f); }
+  const done = {};
+  for (const f of list) {
+    if (out.length >= max) break;
+    const fm = famOf(f); if (!fm) { out.push(row(f)); continue; }
+    if (done[fm]) continue; done[fm] = 1;
+    const vs = famSort(by[fm], fm), open = famOpen[fm], head = famRank(vs[0], fm) === -1;
+    if (vs.length < 2 || (vs.length < 3 && !head)) { out.push(...vs.map(v => row(v))); continue; }
+    if (head) out.push(row(vs[0], false, `<button class="fam-n" data-action="fam-toggle" data-fam="${esc(fm)}" aria-expanded="${!!open}">+ ${vs.length - 1} ${vs.length > 2 ? 'tipos' : 'tipo'}<span class="seta${open ? ' on' : ''}"></span></button>`));
+    else out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam">${foodArt({n: fm})}<span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} tipos</span></span><span class="mac seta${open ? ' on' : ''}"></span></li>`);
+    if (open) out.push(...vs.slice(head ? 1 : 0).map(v => row(v, true)));
+  }
+  return out;
 }
 // o que vem depois do nome do comum ("Queijo cottage light da marca" → "light da marca")
 const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsWith(b)) return n; const w = b.split(' ').length; return String(n).trim().split(/\s+/).slice(w).join(' '); };
@@ -2034,7 +2067,7 @@ const accOf = (w, L) => L.flatMap(n => n.split(/[^\p{L}\d%]+/u)).find(x => norm(
 const CURADOS = new Set(window.BASE_FOODS.map(f => 'b:' + slug(f.n))), curado = f => CURADOS.has(f.id); // os do foods.js, os mais comuns
 const qWords = t => t.split(/[^a-z0-9%]+/).filter(Boolean), qKey = f => ' ' + normW((f.fam ? f.fam + ' ' : '') + alTxt(f));
 // outros nomes do alimento ("coca", "mussarela"): servem para achar e para falar, nunca aparecem na tela
-const alTxt = f => f.al ? f.n + ' ' + f.al.join(' ') : f.n, alHit = (f, t) => +!!(f.al && f.al.some(x => norm(x) === t));
+const alTxt = f => f.al || f.ag ? [f.n, ...(f.al || []), f.ag || ''].join(' ') : f.n, alHit = (f, t) => +!!(f.al && f.al.some(x => norm(x) === t));
 function foodFind(t, all) {
   const raw = t.split(/\s+/), L = all.filter(f => { const n = norm(alTxt(f)); return raw.every(w => n.includes(w)); });
   const w0 = qWords(t).filter(w => !Q_STOP.test(w)), W = w0.map(stem);
@@ -2140,12 +2173,14 @@ function pickFood(title, onPick, opts = {}) {
     else if (!t) list = sheetCtx.sub ? (diaryOnly() ? [] : topSwaps(sheetCtx.ref, sheetCtx.sub)) : recentFoods().length ? recentFoods() : allFoods();
     else {
       const words = t.split(/\s+/);
-      const s0 = stem(words[0]), pos = f => { const i = norm(f.n).indexOf(s0); return i < 0 ? 999 : i; };
-      list = foodFind(t, every);
-      // primeiro o que é da pessoa, depois os comuns ("Arroz branco cozido" antes de "Arroz negro cru")
-      const cp = list.some(f => curado(f) && !pos(f)), ord = f => !f.base || isMyRec(f) ? 0 : curado(f) && pos(f) < 999 ? (!pos(f) || !cp ? 1 : 3) : !pos(f) ? 2 : 4;
-      list = list
-        .sort((a, b) => (alHit(b, t) - alHit(a, t)) || ord(a) - ord(b) || (pos(a) - pos(b)) || ((a.taco ? 1 : 0) + (a.ibge ? 2 : 0) + (a.ing ? .5 : 0) + (a.ind ? .7 : 0)) - ((b.taco ? 1 : 0) + (b.ibge ? 2 : 0) + (b.ing ? .5 : 0) + (b.ind ? .7 : 0)) || a.n.length - b.n.length);
+      const s0 = stem(words[0]), at = s => { const i = norm(s).indexOf(s0); return i < 0 ? 999 : i; };
+      const nG = {}; for (const f of every) { const g = famOf(f); if (g) nG[g] = (nG[g] || 0) + 1; }
+      const pos = f => { const h = head(f), i = h ? Math.min(at(f.n), at(famOf(f))) : at(f.n); return f.ing ? i + 2 : i && h && !f.ibge && !f.taco && i < 999 ? 0 : i; }; // "frango": peito de frango antes dos pratos prontos
+      const top = f => normW(famOf(f)) === normW(t) ? 2 : 0, head = f => f.id === GMAIN[famOf(f)] ? 1 : 0, big = f => head(f) * nG[famOf(f)]; // "peixe": o grupo Peixe na frente, depois o que tem mais tipos
+      const rar = f => (f.taco ? 1 : 0) + (f.ibge ? 2 : 0) + (f.ing ? .5 : 0) + (f.ind ? .7 : 0) + (f.mer ? .4 : 0) - (curado(f) ? .3 : 0) - (head(f) ? (big(f) > 3 ? 1.1 : .5) : 0); // o mais comum antes
+      const own = f => +(!f.base || isMyRec(f)); // primeiro o que é da pessoa
+      list = foodFind(t, every)
+        .sort((a, b) => (alHit(b, t) - alHit(a, t)) || (own(b) - own(a)) || (top(b) - top(a)) || (pos(a) - pos(b)) || rar(a) - rar(b) || (big(b) - big(a)) || a.n.length - b.n.length);
       if (sheetCtx.ing) list = list.filter(f => !f.ing).sort((a, b) => isGeneric(b) - isGeneric(a)); // ingrediente: o comum antes de prato e marca
     }
     if (t) { // família: o nome do grupo também acha as variações (ex.: "pizza", "mc")
@@ -2155,31 +2190,19 @@ function pickFood(title, onPick, opts = {}) {
     // troca: sem busca, só o que chega perto; buscando, qualquer um, na quantidade que mais aproxima
     if (sheetCtx.ref) list = list.filter(f => t ? refQ(f) : swapQ(f, sheetCtx.ref));
     if (sheetCtx.ref && sheetCtx.ref.f && !t && !sheetCtx.sub) { const c0 = foodCat(food(sheetCtx.ref.f)); list = list.map((f, i) => ({f, i, t: catTier(c0, foodCat(f))})).sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.f); }
-    const short = f => { const fm = famOf(f) || ''; if (normW(f.n) === normW(fm)) return 'Comum'; const r = f.fam ? (norm(f.n).startsWith(norm(fm)) ? f.n.slice(fm.length).replace(/^[\s,]+/, '') : f.n) : parDetail(f.n, fm); return r ? r[0].toUpperCase() + r.slice(1) : f.n; };
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
     // a bolinha marca mais de um; tocar no nome segue abrindo a quantidade
     const ck = f => sheetCtx.multi ? `<button class="sel-b ${sheetCtx.sel.includes(f.id) ? 'on' : ''}" data-action="sel-toggle" data-id="${esc(f.id)}" aria-pressed="${sheetCtx.sel.includes(f.id)}" aria-label="Marcar ${esc(f.n)}"><i></i></button>` : '';
-    const row = (f, sub) => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${noFit(f) ? NOFIT_TAG : refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(sub ? short(f) : f.n)}${noFit(f) ? NOFIT_TAG : ''}${avoidTag(f.id) || algTag(f)}${f.ing ? `<span class="tag">${isMyRec(f) ? 'sua receita' : 'receita'}</span>` : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ing ? '' : sheetCtx.ref ? `≈ ${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}` : f.u && (f.fam || f.ing) ? `${fmt0(f.k * f.u / 100)} kcal · ${LM.p} ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} /100 g`}</span>${ck(f)}</li>`;
-    // agrupa variações da mesma família num drop-down
-    let out = []; const seen = {};
-    for (const f of list.slice(0, 80)) {
-      const fm = famOf(f);
-      if (!fm) { out.push(row(f)); continue; }
-      if (seen[fm]) continue;
-      // o comum primeiro, depois as marcas
-      const vs = list.filter(x => famOf(x) === fm).sort((a, b) => (normW(b.n) === normW(fm)) - (normW(a.n) === normW(fm)));
-      seen[fm] = 1;
-      if (vs.length < 2) { out.push(row(f)); continue; }
-      const open = famOpen[fm];
-      out.push(`<li data-action="fam-toggle" data-fam="${esc(fm)}" class="fam">${foodArt({n: fm})}<span class="nm"><b>${esc(fm)}</b> <span class="muted small">${vs.length} opções</span></span><span class="mac seta${open ? ' on' : ''}"></span>${normW(vs[0].n) === normW(fm) ? ck(vs[0]) : ''}</li>`);
-      if (open) out.push(...vs.map(v => row(v, true)));
-    }
+    const row = (f, sub, more = '') => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}${more}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : ''}${avoidTag(f.id) || algTag(f)}${f.ing ? `<span class="tag">${isMyRec(f) ? 'sua receita' : 'receita'}</span>` : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ing ? '' : sheetCtx.ref ? `≈ ${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}` : f.u && (f.fam || f.ing) ? `${fmt0(f.k * f.u / 100)} kcal · ${LM.p} ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} /100 g`}${more}</span>${ck(f)}</li>`;
+    let out = famFold(list, 60, row);
     // pedaços do que foi escrito: quando nada bate com tudo, ou quando são duas comidas ("arroz com feijão")
     const PT = t ? foodParts(t, sheetCtx.ing ? every.filter(f => !f.ing) : every) : {parts: []}, pts = [];
+    // "bife a cavalo" existe: "cavalo" só acharia ele mesmo, então não há o que separar
+    if (out.length) { const got = new Set(list); PT.parts = PT.parts.filter(p => p.l.some(f => !got.has(f))); if (PT.parts.length < 2) PT.parts = []; }
     if (t && (!out.length || PT.joined || PT.parts.length > 1)) for (const p of PT.parts) {
-      const w0 = p.w.split(' ')[0], cru = f => /\bcr[ua]a?$/.test(normW(f.n)), at = f => qKey(f).indexOf(' ' + stem(w0)), one = {}, whole = f => qKey(f).split(' ').some(x => stem(x) === stem(w0));
-      const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || curado(b) - curado(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.ind ? 1 : 0) - (b.ind ? 1 : 0) || a.n.length - b.n.length)
+      const w0 = p.w.split(' ')[0], cru = f => /\bcr[ua]a?$/.test(normW(f.n)), at = f => qKey(f).indexOf(' ' + stem(w0)), one = {}, isMain = f => f.id === GMAIN[famOf(f)], whole = f => qKey(f).split(' ').some(x => stem(x) === stem(w0));
+      const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || curado(b) - curado(a) || isMain(b) - isMain(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.ind ? 1 : 0) - (b.ind ? 1 : 0) || a.n.length - b.n.length)
         .filter(f => { const fm = famOf(f); if (!fm) return true; if (one[fm]) return false; return (one[fm] = 1); }); // da mesma família, só o comum
       if (!l.length) continue;
       // o título com o acento certo, mesmo que a pessoa tenha escrito sem
@@ -2792,8 +2815,8 @@ const avoidMap = () => S.settings.avoid || (S.settings.avoid = {});
 // a composição: com alergia, intolerância ou glúten, ficam fora das sugestões automáticas ("confira o rótulo").
 const TAG_RX = {
   boi: /^(patinho|alcatra|carne(?! de (soja|frango|porco|peixe))|bife(?! de (frango|soja))|file mignon|contra ?file|coxao|maminha|picanha|musculo|acem|fraldinha|cupim|costela(?! suina)|lagarto|miolo|paleta|hamburguer(?! (de )?(soja|frango|vegetal|peixe))|almondega|figado(?! de galinha)|cordeiro|cabrito|steak|rosbife|cozido de carne)/,
-  frango: /^(peito de frango|frango|sobrecoxa|coxa|asa\b|file de frango|peru\b|chester|pato|figado de galinha|galinha|peito de peru|nuggets?)/,
-  porco: /^(lombo|pernil|porco|bisteca|costela suina|bacon|presunto|apresuntado|linguica|salame|mortadela|salsicha|copa\b|toucinho|torresmo|panceta|lombo canadense|pastrami|blanquet)/,
+  frango: /^(peito de frango|frango|sobrecoxa|coxa(?!o)|asa\b|file de frango|peru\b|chester|pato|figado de galinha|galinha|peito de peru|nuggets?)|(?<!ovos? )\bde (frango|galinha|peru|pato)\b/,
+  porco: /^(lombo|pernil|porco|bisteca|costela suina|bacon|presunto|apresuntado|linguica|salame|mortadela|salsicha|copa\b|toucinho|torresmo|panceta|lombo canadense|pastrami|blanquet)|\bde porco\b|\bsuin[oa]s?\b/,
   frutos_mar: /^(camarao|lula|polvo|marisco|mexilhao|ostra|siri|caranguejo|lagosta|vieira|kani|surimi|frutos do mar)|camarao|paella|frutos do mar|mariscos?\b|lagosta|caranguejo|\bsiri\b|mexilh|\bostras?\b|\blulas?\b|\bpolvo\b|\bkani\b/,
   // prato com peixe no meio do nome (Gian 23/12: o nome do prato não diz tudo)
   peixe: /de (peixe|bacalhau|atum|salmao|sardinha|tilapia|merluza|pescada)\b|moqueca|sushi|sashimi|temaki|niguiri|uramaki|hot roll/,
@@ -2802,15 +2825,15 @@ const TAG_RX = {
   lactose_free: /(zero|sem|0%) lactose|lactose free|whey protein isolado/,
   gluten: /^(pao(?! de queijo)|torrada|macarrao(?! de arroz)|massa(?! de (mandioca|tapioca))|espaguete|talharim|penne|lasanha|nhoque|biscoito(?! de (arroz|polvilho))|bolacha(?! de arroz)|cream cracker|wrap|rap ?10|tortilha(?! de milho)|pizza|bolo|torta|croissant|cookie|wafer|panqueca|crepe|empanad|milanesa|kibe|quibe|esfiha|coxinha|pastel|sanduiche|cerveja|seitan|cevada|centeio|trigo|farinha de trigo|farelo de trigo|cuscuz marroquino|granola|aveia|farelo de aveia|cereal|sucrilhos|barra de cereal|bisnaguinha|nuggets?|hamburguer de lanchonete|e?strog[ao]n(of|ov)+e?|parmegiana|quiche|empada|empadao|torta|bechamel|molho branco)|empanad|milanesa|parmegiana|a dore\b|farinha de trigo|com farinha|e?strog[ao]n(of|ov)+e?|lasanha|nhoque|panqueca|pastel|coxinha|esfiha|\bkibe|\bquibe/,
   gluten_free: /sem gluten|gluten free/,
-  soja: /^(soja|tofu|edamame|proteina (texturizada|de soja|isolada de soja)|pts\b|leite de soja|iogurte de soja|molho shoyu|shoyu|missô|misso)|texturizada de soja/,
-  amendoim: /^(amendoim|pasta de amendoim|pacoca|pe de moleque|manteiga de amendoim)/,
+  soja: /^(soja|tofu|edamame|proteina (texturizada|de soja|isolada de soja)|pts\b|leite de soja|iogurte de soja|molho shoyu|shoyu|missô|misso)|(texturizada|farinha|farelo|carne|queijo) de soja/,
+  amendoim: /^(amendoim|pasta de amendoim|pacoca|pe[ -]de[ -]moleque|manteiga de amendoim)/,
   castanhas: /^(castanha(?! portuguesa)|amendoa|nozes|noz\b|avela|creme de avela|macadamia|pistache|baru|pecan|mix de (castanhas|nuts)|pasta de (castanha|amendoa)|leite de (castanha|amendoa)|pinoli)|castanha[ -]do[ -]para|castanha de caju/,
   mel: /^(mel\b|melado)/,
   // Gian 23/12: gergelim, açúcar e doces, embutidos e pouco sal
   gergelim: /gergelim|tahine|tahini|homus|hummus|halva/,
   doce: /^(acucar|refrigerante|xarope|calda|sorvete|picole|achocolatado|leite condensado|doce de leite|goiabada|bala\b|chiclete|mel\b|melado|rapadura)/,
   embutido: /^(presunto|apresuntado|salame|mortadela|salsicha|linguica|blanquet|peito de peru|lombo canadense|pastrami|bacon|copa\b|pepperoni|rosbife|chester fatiado|peito de frango defumado)/,
-  salgado: /^(shoyu|molho shoyu|molho ingles|sal\b|caldo|tempero pronto|salgadinho|macarrao instantaneo|miojo|carne seca|charque|carne de sol|bacalhau salgado|azeitona|picles|missô|misso)|defumad/,
+  salgado: /^(shoyu|molho shoyu|molho ingles|sal\b|caldo(?! de cana)|tempero pronto|salgadinho|macarrao instantaneo|miojo|carne seca|charque|carne de sol|bacalhau salgado|azeitona|picles|missô|misso)|defumad/,
 };
 // o que o nome não diz, mas a comida costuma levar
 const TAG_MAIS = [
@@ -2819,7 +2842,7 @@ const TAG_MAIS = [
   [/^(bomba\b|pave\b|cuca\b|tortas?\b|brownie|madeleine|petit gateau|bolinho pronto|brioche|waffle|panqueca|mistura para (brownie|panqueca)|cookie)/, 'gluten leite ovo'],
   [/^(molho para salada cremoso|nuggets|massa recheada)/, 'ovo'],
   [/^(cavala|garoupa|tainha|caviar|kimchi)/, 'peixe'], [/^(carpaccio de carne|coelho|javali|proteina da carne)/, 'boi'], [/^(guioza|orelha de porco|pe de porco)/, 'porco'],
-  [/^(tempeh|molho tare)/, 'soja'], [/^babaganuche/, 'gergelim'], [/^molho pesto/, 'castanhas'],
+  [/^(tempeh|molho tare)/, 'soja'], [/^babaganuche/, 'gergelim'], [/^(empada|empadao|risole)( light)?$|^caruru \(/, 'frutos_mar'], [/^caruru \(/, 'castanhas amendoim'], [/^molho pesto/, 'castanhas'],
 ];
 // feito de planta: o começo do nome engana ("leite de aveia", "linguiça vegetal")
 const TAG_VEG = /^(leite|iogurte|queijo|requeijao|creme de leite|leite condensado|manteiga|carne|hamburguer|linguica|maionese|bebida) (de (soja|aveia|amendoas?|castanhas?|coco|arroz|cacau)\b|vegeta|vegan)|^requeijao de castanha/, TAG_ANIMAL = ['leite', 'lactose', 'boi', 'frango', 'porco', 'ovo', 'embutido'];
@@ -2838,6 +2861,7 @@ function foodTags(f) {
   { const mi = (window.MICRO || {f: {}}).f[f.id]; if (mi && mi[5] >= 800) t.add('salgado'); }
   if (c === 'frios') { if (!t.has('frango')) t.add('porco'); }
   if (c === 'carne' && !t.has('frango') && !t.has('porco') && !/texturizada|soja|tofu|vegetal/.test(n)) t.add('boi');
+  if ((t.has('porco') || t.has('frango')) && /\bde (porco|frango|galinha|peru|pato)\b|\bsuin[oa]s?\b/.test(n) && !/\b(boi|bovin[oa]s?|vaca|mist[oa])\b/.test(n)) t.delete('boi'); // costela de porco, coração de frango
   if (c === 'laticinio' || c === 'proteina_po' && /whey|caseina/.test(n)) t.add('leite');
   if (TAG_VEG.test(n)) for (const x of TAG_ANIMAL) t.delete(x);
   if (t.has('leite') && !t.has('lactose_free') && !/^(parmesao|provolone)/.test(n)) t.add('lactose');
@@ -3213,9 +3237,10 @@ function avoidPicker(back) {
   const draw = () => {
     const t = norm($('#av-q').value.trim());
     $('#sheet').classList.toggle('typing', !!t);
-    const res = t.length < 2 ? [] : busca(t, allFoods()).slice(0, 30);
-    $('#av-res').innerHTML = res.map(f => `<li data-action="avoid-pick" data-f="${esc(f.id)}"><span class="nm">${avoidMap()[f.id] ? '✓ ' : ''}${esc(f.n)}</span></li>`).join('');
+    const res = t.length < 2 ? [] : busca(t, allFoods());
+    $('#av-res').innerHTML = famFold(res, 30, (f, sub, more = '') => `<li${sub ? ' class="fam-v"' : ''} data-action="avoid-pick" data-f="${esc(f.id)}"><span class="nm">${avoidMap()[f.id] ? '✓ ' : ''}${esc(f.n)}</span>${more && `<span class="mac">${more}</span>`}</li>`).join('');
   };
+  famOpen = {}; famDraw = draw;
   $('#av-q').addEventListener('input', draw);
 }
 // "Não como", no pé das folhas de quantidade e troca (antes ficava no toque longo; Gian 28/12: nenhum toque longo)
@@ -3525,13 +3550,13 @@ function extraSheet(mealId, id) {
 // o comum e as marcas ou tipos dele, para trocar no diário (Gian 23/12; no plano alimentar não entra marca)
 function famMembers(f) {
   const fm = f && famOf(f); if (!fm) return [];
-  return allFoods().filter(x => famOf(x) === fm).sort((a, b) => (normW(b.n) === normW(fm)) - (normW(a.n) === normW(fm)) || a.n.localeCompare(b.n));
+  return famSort(allFoods().filter(x => famOf(x) === fm), fm);
 }
 function brandSelHtml(f) {
-  const vs = famMembers(f), fm = famOf(f);
+  const vs = famMembers(f).filter(v => !v.ing);
   if (vs.length < 2) return '';
-  const lab = v => normW(v.n) === normW(fm) ? 'Comum' : parDetail(v.n, fm) || v.n;
-  return `<div class="field"><label for="brand">Tipo ou marca</label><select class="input" id="brand">${vs.map(v => `<option value="${esc(v.id)}" ${v.id === f.id ? 'selected' : ''}>${esc(lab(v))} · ${fmt0(v.k)} kcal · P ${fmt1(v.p)} g</option>`).join('')}</select></div>`;
+  const on = vs.some(v => v.id === f.id) ? f.id : f.to;
+  return `<div class="field"><label for="brand">Tipo</label><select class="input" id="brand">${vs.map(v => `<option value="${esc(v.id)}" ${v.id === on ? 'selected' : ''}>${esc(v.n)} · ${fmt0(v.k)} kcal · P ${fmt1(v.p)} g</option>`).join('')}</select></div>`;
 }
 function editEntrySheet(mealId, entryId) {
   const day = getDay(cur.date);
@@ -4205,6 +4230,9 @@ function mealDict(mid, date) {
   for (const f of all) for (const a of f.al || []) put(a, f);
   for (const f of base) if (!/\bcr[ua]a?$/.test(normW(f.n))) put(buyOf(f).n, f, alts(key(buyOf(f).n)));
   put('suco de laranja', BASE['b:laranja-pera-suco']); put('clara', BASE['b:clara-de-ovo-cozida']); put('refrigerante', BASE['b:refrigerante-comum']); put('refri', BASE['b:refrigerante-comum']); put('cerveja', BASE['b:cerveja-comum']); put('cafezinho', BASE['b:cafe-coado-sem-acucar']); put('batata frita', BASE['b:batata-inglesa-frita']); put('ovo inteiro', D.get('ovo').f, D.get('ovo').alt);
+  // "peixe frito" acha o "Peixe refogado ou frito"; "peixe", o mais comum do grupo
+  for (const f of all) { const m = /^(.+) (\S+) ou (\S+)$/.exec(f.ibge ? f.n : ''); if (m) { put(m[1] + ' ' + m[2], f); put(m[1] + ' ' + m[3], f); if (/^assad/.test(m[3]) && f.gr !== 'Frango') put(m[1] + ' ' + m[3].replace('assad', 'grelhad'), f); } }
+  for (const [g, id] of Object.entries(GMAIN)) put(g, food(id), famMembers(food(id)).slice(1, 14));
   D.set('bife', {f: null, w: 'bife', alt: base.filter(f => unKey((medOf(f).p || [''])[0]) === 'bife')});
   // preparações das tabelas TACO e IBGE e lanches: só pelo nome inteiro. "Arroz com feijão" são dois alimentos
   for (const f of all) if (!isGeneric(f) && !/ com | cr[ua]a?$/.test(normW(f.n).replace(/^cafe com leite$/, ''))) put(f.n, f);
@@ -4340,7 +4368,7 @@ function mdPick(c, mid, date, plan) {
   mdDraft = {mid, date, items: [], unk: [], zero: [], pick: c, plan}; mdDict = null;
   for (const id of c.sel) {
     const old = prev.find(x => x.f === id), f = food(id); if (old) { mdDraft.items.push(old); continue; } if (!f) continue;
-    const fm = famOf(f), y = {f: id, said: null, q0: null, alt: fm && !f.ing ? allFoods().filter(x => famOf(x) === fm).slice(0, 14).map(x => x.id) : [], w: ''};
+    const fm = famOf(f), y = {f: id, said: null, q0: null, alt: fm && !f.ing ? [id, ...famMembers(f).map(x => x.id).filter(x => x !== id && !food(x).ing)].slice(0, 14) : [], w: ''};
     mdDraft.items.push(y); mdResolve(y); if (y.q == null) { y.q0 = usual(f); mdResolve(y); }
   }
   mdCheckSheet();
@@ -7584,7 +7612,7 @@ function srcNewSheet() {
 }
 
 /* ---------- aba Alimentos ---------- */
-let foodFilter = '';
+let foodFilter = '', foodsDraw = null;
 const isMyRec = f => String(f.id).startsWith('x:');
 function renderFoods() {
   view.innerHTML = `<section class="card">
@@ -7596,9 +7624,10 @@ function renderFoods() {
     const all = allFoods(), w0 = t.split(/\s+/)[0];
     const list = t.length < 2 ? [...all.filter(isMyRec), ...all.filter(f => !f.base)] : busca(foodFilter, all)
       .sort((a, b) => (alHit(b, t) - alHit(a, t)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
-    const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Suas receitas, seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : list.length > 60 ? `<li class="muted small" style="cursor:default">${list.length} resultados · mostrando 60. Escreva mais para filtrar.</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
-    $('#foods-list').innerHTML = head + list.slice(0, 60).map(f => `<li class="sw-row" data-action="edit-food" data-id="${esc(f.id)}"${swA(isMyRec(f) ? [['rc-apaga', '−', 'Apagar', 3, {id: f.id}]] : [['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${isMyRec(f) ? '<span class="tag">sua receita</span>' : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} · ${LM.c} ${fmt1(f.c)} · ${LM.g} ${fmt1(f.g)}</span></li>`).join('');
+    const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Suas receitas, seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
+    $('#foods-list').innerHTML = head + famFold(list, 60, (f, sub, more = '') => `<li class="sw-row${sub ? ' fam-v' : ''}" data-action="edit-food" data-id="${esc(f.id)}"${swA(isMyRec(f) ? [['rc-apaga', '−', 'Apagar', 3, {id: f.id}]] : [['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${isMyRec(f) ? '<span class="tag">sua receita</span>' : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} · ${LM.c} ${fmt1(f.c)} · ${LM.g} ${fmt1(f.g)}${more}</span></li>`).join('');
   };
+  foodsDraw = draw;
   $('#foods-q').addEventListener('input', e => { foodFilter = e.target.value; draw(); });
   draw();
 }
@@ -9252,7 +9281,7 @@ document.addEventListener('click', ev => {
       el.classList.toggle('on', i < 0); c.dirty = true; S.plan.u = now(); save();
       break;
     }
-    case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (famDraw) famDraw(); break;
+    case 'fam-toggle': famOpen[el.dataset.fam] = !famOpen[el.dataset.fam]; if (el.closest('#foods-list')) foodsDraw(); else if (famDraw) famDraw(); break;
     case 'gap-add': sheetCtx.onPick(el.dataset.id, +el.dataset.q); break;
     case 'back-to-search': { const c = sheetCtx; if (c.mdBack) { mdDraft = c.mdBack; mdCheckSheet(); } else pickAgain(c); break; }
     case 'confirm-qty': {

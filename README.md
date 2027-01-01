@@ -13,6 +13,7 @@ Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem depend
   `foods.js` e `lanches.js` (porções de lanches e refeições prontas). `mercado.js`: alimentos de mercado sem marca
   (valor típico dos rótulos do Open Food Facts, ODbL, ou USDA). Nenhuma marca aparece nos nomes; `MERC_OLD` e `SEM_MARCA` ligam os
   ids antigos ao alimento comum, para plano, diário e receitas já salvos seguirem iguais.
+- `grupos.js`: uma linha por alimento na busca, com as variações dentro; nomes do dia a dia e repetidos entre tabelas. Gerado, não editar à mão.
 - `receitas.js`: receitas nossas, em ingredientes da base e proporção de peso. kcal, macros e micros saem da soma.
 - Desafios com amigos: as regras do Firestore ficam em `firestore.rules` (cópia do que vai no console do Firebase) e o
   teste delas em `teste-regras/amigos.js`.
