@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 183; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 184; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1192,17 +1192,18 @@ const capa = k => {
 };
 // a curva: um S deitado, sempre o mesmo, em 390 x 86, e espelhado a cada seção. Cada onda é um desenho parado que só
 // inclina (uma ponta sobe, a outra desce): o aparelho move a imagem pronta, sem redesenhar a tela a cada quadro
-const fxOnda = (cor, y, s, a) => `<svg class="onda" viewBox="0 0 390 86" preserveAspectRatio="none" style="--s:${s}s;--a:${a}deg;--t:${fxT()}"><path d="M-6 ${15 + y}C80 ${-8 + y} 148 ${1 + y} 202 ${27 + y}S310 ${62 + y} 396 ${35 + y}V${y > 20 ? 112 : 92}H-6z" style="fill:${cor}"/></svg>`;
+const fxOnda = (cor, y, s, a, t = fxT()) => `<svg class="onda" viewBox="0 0 390 86" preserveAspectRatio="none" style="--s:${s}s;--a:${a}deg;--t:${t}"><path d="M-6 ${15 + y}C80 ${-8 + y} 148 ${1 + y} 202 ${27 + y}S310 ${62 + y} 396 ${35 + y}V${y > 20 ? 112 : 92}H-6z" style="fill:${cor}"/></svg>`;
 const FX_PAR = [['f-banana', 'f-caju'], ['f-acerola', 'f-maracuja'], ['f-manga', 'f-pitanga'], ['f-goiaba', 'f-cacau'], ['f-limao', 'f-carambola']];
-function fxCorte(i, de, para) {
+function fxCorte(i, de, para, toldo) {
+  const t0 = fxT(); // o toldo balança junto com a onda da frente
   // três tons: se a cor forte está de um lado, os do meio fazem a passagem; se não, entram dois tons do tema
   const f = [de, para].includes('var(--fx-c)'), m = q => `color-mix(in srgb, ${de} ${q}%, ${para})`;
   // da capa para a cor cheia os dois tons são parecidos: duas ondas claras no meio deixam a curva aparecer
   const claro = !i && f && document.documentElement.dataset.mode !== 'dark' ? 'color-mix(in srgb, var(--fx-c) 28%, var(--card))' : '';
   const l = i % 2 ? 'left' : 'right', k = i % 2 ? 0 : 180, s = i % 2 ? 1 : -1;
-  const ramo = !i ? fxPc('folha-3', 'right', -14, 62, 132, 160, 0) + fxPc('folha-2', 'right', 40, 76, 104, 188, 2)
+  const ramo = !i && $('#cena .est-b') ? '' : !i ? fxPc('folha-3', 'right', -14, 62, 132, 160, 0) + fxPc('folha-2', 'right', 40, 76, 104, 188, 2)
     : fxPc('folha-2', l, -18, 36, 124, k + s * -30, 0) + fxPc('folha-1', l, -16, 54, 128, k + s * 2, 1) + fxPc('folha-3', l, 46, 54, 100, k + s * -12, 2) + fxPc(FX_PAR[i % 5][0], l, 20, 14, 54, 10 * s, 1);
-  return `<div class="fx-c" aria-hidden="true"><div class="ondas"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 2.2)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -1.7)}${fxOnda(para, 21, 13, 1.4)}</div><div class="ramo">${ramo}</div></div>`;
+  return `<div class="fx-c" aria-hidden="true"><div class="ondas"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}>${fxOnda(claro || (f ? m(66) : 'var(--fx-1)'), 0, 15, 2.2)}${fxOnda(claro ? 'color-mix(in srgb, var(--fx-c) 62%, var(--card))' : f ? m(33) : 'var(--fx-2)', 10, 11, -1.7)}${fxOnda(para, 21, 13, 1.4, t0)}</div>${toldo ? `<div class="ondas pend"${i % 2 ? ' style="transform:scaleX(-1)"' : ''}><i class="onda toldo" style="--s:13s;--a:1.4deg;--t:${t0}"></i></div>` : ''}<div class="ramo">${ramo}</div></div>`;
 }
 // onde começa uma grande seção (o resto fica junto com o que veio antes)
 const FX_FORTE = '.goals.kcal, .summary, .nota-card:not(.proj-card)';
@@ -1215,20 +1216,22 @@ function fxNova(e, a, scr) {
   if (scr === 'alim:despensa' && a.parentElement.querySelector('.dp-back')) return a === a.parentElement.querySelector('.dp-back + .card'); // lista de compras: o alto e o resto
   return scr === 'alim:despensa' || scr === 'desafios:meus' || scr === 'corpo:dia' && a === a.parentElement.firstElementChild || scr === 'alim:plano' && a.matches('.prefs-btn');
 }
+// véu: o conteúdo some aos poucos ao chegar no menu do alto, e a cor da faixa, a curva e as folhas continuam passando por
+// trás dele (Gian 01/01). Cada faixa tem o seu, da sua cor, preso no alto da tela e recortado nela: só CSS, sem conta na rolagem
+const VEU = '<div class="veu" aria-hidden="true"><i></i></div>';
 // agrupa em faixas o que a tela acabou de desenhar. Roda antes de devolver a posição, para nada andar na tela
 const fxOlho = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(x => x.target.classList.toggle('fx-para', !x.isIntersecting)), {rootMargin: '80px'}) : null;
 function faixas() {
   const cp = $('#cena .capa') || view.querySelector(':scope > .home-head.capa'), R = document.documentElement;
   view.classList.remove('v-in', 'v-in-l', 'v-in-r'); // senão as peças novas entrariam de novo a cada toque
   view.classList.toggle('faixas', !!cp); document.body.classList.toggle('com-capa', !!cp);
-  const cor = getComputedStyle(R).getPropertyValue(cp ? '--e-fundo' : '--page').trim();
-  document.querySelectorAll('meta[name=theme-color]').forEach(m => { if (m.content !== cor) m.content = cor; });
-  fxOlho?.disconnect(); if (!cp) return;
+  fxOlho?.disconnect(); if (!cp) return altoCor();
   const scr = screenKey(), G = []; let ant = null;
   const L = [...view.children].filter(e => !e.matches('.home-head'));
   { const t = $('#cena .capa > span'), h = L[0]?.matches('.card') && L[0].querySelector(':scope > h2'); if (t && h && h.textContent.trim() === t.textContent.trim()) h.remove(); } // o nome já está na capa
   for (const e of L) { if (fxNova(e, ant, scr)) G.push([]); G[G.length - 1].push(e); ant = e; }
   let tom = 0;
+  const veu = cur.area === 'hoje' ? '' : VEU; view.classList.toggle('com-veu', !!veu);
   const C = G.map((g, i) => {
     const so = g.filter(e => e.matches('.card, .hub, .meal, .evo-tiles')), livre = so.length === 1 && so[0].matches('.card, .hub') && !g.some(e => e.matches('.section-title')) ? so[0] : null;
     const forte = g.length === 1 && (g[0].matches(FX_FORTE) || !i && !!g[0].querySelector('.pl-mac'));
@@ -1237,22 +1240,32 @@ function faixas() {
   });
   G.forEach((g, i) => {
     const s = document.createElement('div'); s.className = 'fx'; s.style.setProperty('--f', C[i]);
-    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i]); s.append(...g); view.append(s);
+    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i], g[0].matches('.hub')) + veu; s.append(...g); view.append(s);
   });
   { const t = $('#cena .est-t'), s = view.querySelector('.fx-c'); if (t && s) s.after(t); } // a conta da estampa fica embaixo da curva
   document.body.style.setProperty('--fim', C[C.length - 1] || 'var(--page)');
   if (fxOlho) document.querySelectorAll('.capa-p, .fx-c, #view .bandeiras').forEach(e => fxOlho.observe(e));
-  view.querySelector('.bandeiras')?.style.setProperty('--t', fxT());
+  view.querySelector('.bandeiras')?.style.setProperty('--t', fxT()); altoCor();
 }
-// a capa passa por baixo da data e das seções, que ganham fundo quando a tela rola
+// o iPhone pinta a faixa do relógio com a cor de fundo da página: ela acompanha a faixa que está no alto da tela
+function altoCor() {
+  if (lockY != null) return;
+  const R = document.documentElement, com = document.body.classList.contains('com-capa'); let c = com ? 'var(--e-fundo)' : '';
+  if (com) for (const f of view.querySelectorAll(':scope > .fx')) { if (f.getBoundingClientRect().top > 42) break; c = f.style.getPropertyValue('--f'); }
+  if (R.dataset.alto !== c) { R.dataset.alto = c; R.style.backgroundColor = c; }
+  const cor = com ? getComputedStyle(R).backgroundColor : getComputedStyle(R).getPropertyValue('--page').trim();
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => { if (m.content !== cor) m.content = cor; });
+  if (estMinha && com && cur.area === 'desafios') estMinha.some();
+}
+// a capa passa por baixo da data e das seções
 if ('ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--hh', $('.top').offsetHeight + 'px')).observe($('.top'));
-addEventListener('scroll', () => { if (lockY == null) $('.top').classList.toggle('rolou', scrollY > 6); }, {passive: true});
+addEventListener('scroll', altoCor, {passive: true});
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
 const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:amigos': ['desaf', 'Amigos']};
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
   if (cur.area === 'desafios' && cur.tab === 'meus') return estHtml();
-  return c ? `<div class="capa">${capa(c[0])}<span>${c[1]}</span></div>` : '';
+  return c ? `<div class="capa">${VEU}${capa(c[0])}<span>${c[1]}</span></div>` : '';
 }
 function themeCard() {
   const th = themeOf(), col = id => (TH_P.find(x => x[0] === id) || TH_P[3])[2];
@@ -1895,8 +1908,8 @@ function renderDay() {
   if (showD) html += `<section class="card">${dietWeekHtml(wEnd, date)}</section>`;
   if (showD) html += `
   <section class="card summary">
-    ${hasPlan ? `<div class="ring-top"><div class="eyebrow">Total do dia</div>${metaAjBtn(carryA)}</div>${ringsHtml(tot, planDay, prev)}` : `<div class="summary-top">
-      <div><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
+    ${hasPlan ? metaAjBtn(carryA) + ringsHtml(tot, planDay, prev) : `<div class="summary-top">
+      <div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
       <div class="spacer"></div>
     </div>`}
     ${hasPlan ? microCardHtml(date) : `
@@ -6925,7 +6938,7 @@ function renderHome() {
   view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><div class="eyebrow">${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}</div><h1>${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&</span>')}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="eyebrow">Total do dia</div><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
+  ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
   ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</section>`}
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
@@ -7753,14 +7766,17 @@ function estCarimbo(n, k, cb) {
 }
 // desenha uma estampa: chave = de quem (dá o lugar de cada fruta), q = as últimas letras (até EST_V), t = quantas já entraram;
 // novas = quantas nascem agora; mexe = responde ao dedo
-function estNova(chave, q, t, novas, mexe, nome = '') {
+// grande = a do Perfil: desenhos maiores e mais altura, com sobra em cima (OY) e embaixo para as folhas passarem por trás do menu e por cima da curva
+const EST_OY = 64, EST_AL = 480;
+function estNova(chave, q, t, novas, mexe, nome = '', grande = false) {
+  const Z = grande ? 1.18 : 1, OY = grande ? EST_OY : 0, EA = grande ? EST_AL : EH, NT = grande ? 92 : 76, NW = grande ? 246 : 210; let CY = EH / 2, some = 1;
   q = q.slice(-EST_V); const N = q.length, cv = document.createElement('canvas'), g = cv.getContext('2d'), k = mexe ? Math.min(3, window.devicePixelRatio || 2) : 1;
-  cv.width = EW * k; cv.height = EH * k; cv.className = 'estp'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Estampa${nome ? ' de ' + nome : ''} com ${t} ${t === 1 ? 'fruta ou flor' : 'frutas e flores'}`);
+  cv.width = EW * k; cv.height = EA * k; cv.className = grande ? 'estp est-g' : 'estp'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Estampa${nome ? ' de ' + nome : ''} com ${t} ${t === 1 ? 'fruta ou flor' : 'frutas e flores'}`);
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches, rn = (i, s) => dzRnd(chave + '|' + i + '|' + s), F = [];
   // o nome fica no meio (Gian 29/12, 13h36): as frutas e flores vão em volta e, quando os lugares de fora acabam, por cima dele
-  const letra = n => `400 ${n}px "Square Peg", cursive`; let nt = 76, nw = 150;
-  const mede = () => { nt = 76; if (!nome) return; g.font = letra(nt); const w = g.measureText(nome).width; if (w > 210) nt = Math.max(30, nt * 210 / w); g.font = letra(nt); nw = Math.max(90, Math.min(210, g.measureText(nome).width)); gira(); };
-  const noNome = p => Math.abs(p.x - EW / 2) < 128 && Math.abs(p.y - EH / 2) < 40;
+  const letra = n => `400 ${n}px "Square Peg", cursive`; let nt = NT, nw = 150;
+  const mede = () => { nt = NT; if (!nome) return; g.font = letra(nt); const w = g.measureText(nome).width; if (w > NW) nt = Math.max(30, nt * NW / w); g.font = letra(nt); nw = Math.max(90, Math.min(NW, g.measureText(nome).width)); gira(); };
+  const noNome = p => Math.abs(p.x - EW / 2) < 128 && Math.abs(p.y - CY) < 40 * Z;
   // EST_N lugares desencontrados; cada nova vai para o mais longe das que já estão, evitando a borda no começo
   const L = [], O = [];
   for (let i = 0; i < EST_N; i++) { const l = Math.floor(i / 6); L.push({x: 14 + i % 6 * 62 + (l % 2 ? 30 : 0) + (rn(i, 'x') - 0.5) * 30, y: 10 + l * 47 + (rn(i, 'y') - 0.5) * 24, i}); }
@@ -7770,25 +7786,26 @@ function estNova(chave, q, t, novas, mexe, nome = '') {
     O.push(L.splice(b, 1)[0]);
   }
   if (nome) for (const p of O) if (!noNome(p) && Math.abs(p.x - EW / 2) < 150) p.y = p.y < EH / 2 ? Math.min(p.y, 42) : Math.max(p.y, 206);
+  if (grande) { for (const p of O) p.y = 40 + p.y * 1.15; CY = 185; }
   // folhinhas soltas que já estão lá antes da primeira (Gian 29/12, 13h36); as frutas e flores caem por cima delas
   const B = O.slice(0, 8).map((p, j) => ({x: p.x, y: p.y, a: rn(j, 'b') * 6.283, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}));
-  for (let j = t - N; j < t; j++) { const p = O[j % EST_N], v = j >= EST_N ? 24 : 0; F.push({x: p.x + (rn(j, 'u') - 0.5) * v, y: p.y + (rn(j, 'v') - 0.5) * v, a: rn(j, 'a') * 6.283, r: (rn(j, 'r') - 0.5) * 2.2, t: 88 + rn(j, 't') * 12, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}); }
+  for (let j = t - N; j < t; j++) { const p = O[j % EST_N], v = j >= EST_N ? 24 : 0; F.push({x: p.x + (rn(j, 'u') - 0.5) * v, y: p.y + (rn(j, 'v') - 0.5) * v, a: rn(j, 'a') * 6.283, r: (rn(j, 'r') - 0.5) * 2.2, t: (88 + rn(j, 't') * 12) * Z, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}); }
   const T = [...B, ...F], nov = calmo ? 0 : Math.min(novas, N); F.slice(N - nov).forEach((f, j) => { f.e = 0; f.d = 12 + j * Math.min(14, 150 / nov); });
   // folha cuja ponta cai no nome: as de quem está do lado de fora viram para longe, e a que ainda cruza não entra
-  const cruza = (p, a, n) => { for (let d = 18; d <= n; d += 8) if (Math.abs(p.x + Math.cos(a) * d - EW / 2) < nw / 2 + 14 && Math.abs(p.y + Math.sin(a) * d - EH / 2) < nt * 0.34 + 14) return true; return false; };
+  const cruza = (p, a, n) => { for (let d = 18; d <= n; d += 8) if (Math.abs(p.x + Math.cos(a) * d - EW / 2) < nw / 2 + 14 && Math.abs(p.y + Math.sin(a) * d - CY) < nt * 0.34 + 14) return true; return false; };
   function gira() {
     const melhor = (f, as, n) => { let b = f.a0 ??= f.a, m = 99; for (let i = 0; i < 16; i++) { const a = f.a0 + i * 0.393, c = as.filter(x => cruza(f, a + x, n)).length; if (c < m) { m = c; b = a; } } f.a = b; };
-    for (const f of B) melhor(f, f.i % 2 ? [0, 1.1] : [0], 74);
-    for (const f of F) { f.nao = []; if (noNome(f)) continue; melhor(f, [0, 1.571, 3.142, 4.713], 86); f.nao = [0, 1, 2, 3].filter(j => cruza(f, f.a + j * 1.571, 86)); }
+    for (const f of B) melhor(f, f.i % 2 ? [0, 1.1] : [0], 74 * Z);
+    for (const f of F) { f.nao = []; if (noNome(f)) continue; melhor(f, [0, 1.571, 3.142, 4.713], 86 * Z); f.nao = [0, 1, 2, 3].filter(j => cruza(f, f.a + j * 1.571, 86 * Z)); }
   }
   let raf = 0; const tinta = getComputedStyle(document.documentElement).getPropertyValue('--e-tinta').trim() || '#333';
   const poe = (n, x, y, w, r, e) => { const c = estCarimbo(n, k, pinta); if (!c || e <= 0) return; const s = w * e / 124 / k; g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); g.drawImage(c, -c.width / 2, -c.height / 2); g.restore(); };
   const el = t => t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2); // passa um pouco do tamanho e volta
   function pinta() {
-    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, EW, EH);
-    for (const f of B) for (let j = 0; j < 1 + f.i % 2; j++) { const a = f.a + j * 1.1; poe(EST_FO[(f.i * 3 + j) % 8], f.x + Math.cos(a) * 26 + f.dx, f.y + Math.sin(a) * 26 + f.dy, 100, a + f.w, 1); }
-    if (nome) { g.font = letra(nt); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = g.strokeStyle = tinta; g.lineWidth = 0.7; g.fillText(nome, EW / 2, EH / 2 + nt * 0.24, 230); g.strokeText(nome, EW / 2, EH / 2 + nt * 0.24, 230); }
-    for (const f of F) for (let j = 0; j < 4; j++) { if (f.nao && f.nao.includes(j)) continue; const a = f.a + j * 1.571, L = j % 2 ? 104 : 118; poe(EST_FO[(f.i + j * 3) % 8], f.x + Math.cos(a) * 34 + f.dx * 0.6, f.y + Math.sin(a) * 34 + f.dy * 0.6, L, a + f.w * 0.7, el(f.e * 1.5)); }
+    g.setTransform(k, 0, 0, k, 0, OY * k); g.clearRect(0, -OY, EW, EA);
+    for (const f of B) for (let j = 0; j < 1 + f.i % 2; j++) { const a = f.a + j * 1.1; poe(EST_FO[(f.i * 3 + j) % 8], f.x + Math.cos(a) * 26 * Z + f.dx, f.y + Math.sin(a) * 26 * Z + f.dy, 100 * Z, a + f.w, 1); }
+    if (nome && some) { g.globalAlpha = some; g.font = letra(nt); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = g.strokeStyle = tinta; g.lineWidth = 0.7; g.fillText(nome, EW / 2, CY + nt * 0.24, NW + 20); g.strokeText(nome, EW / 2, CY + nt * 0.24, NW + 20); g.globalAlpha = 1; }
+    for (const f of F) for (let j = 0; j < 4; j++) { if (f.nao && f.nao.includes(j)) continue; const a = f.a + j * 1.571, L = (j % 2 ? 104 : 118) * Z; poe(EST_FO[(f.i + j * 3) % 8], f.x + Math.cos(a) * 34 * Z + f.dx * 0.6, f.y + Math.sin(a) * 34 * Z + f.dy * 0.6, L, a + f.w * 0.7, el(f.e * 1.5)); }
     F.forEach((f, j) => { const c = q[j]; poe(estArq(c), f.x + f.dx, f.y + f.dy, f.t + ('mno'.includes(c) ? 10 : 0), f.r + f.w, el(f.e * 1.5 - 0.5)); });
   }
   const anda = () => {
@@ -7803,14 +7820,18 @@ function estNova(chave, q, t, novas, mexe, nome = '') {
   };
   const acorda = () => { if (!raf) raf = requestAnimationFrame(anda); };
   if (mexe) {
-    let u = null; const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * EW / r.width, (e.clientY - r.top) * EH / r.height]; };
+    let u = null; const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * EW / r.width, (e.clientY - r.top) * EA / r.height - OY]; };
     const sopra = (x, y, f0) => { for (const f of T) { const dx = f.x + f.dx - x, dy = f.y + f.dy - y, d = Math.hypot(dx, dy) || 1, p = Math.max(0, 1 - d / 92) * f0; f.vx += dx / d * p; f.vy += dy / d * p; f.vw += (dx > 0 ? 1 : -1) * p * 0.018; } acorda(); };
     cv.addEventListener('pointerdown', e => { u = pt(e); if (!calmo) sopra(...u, 5); });
     cv.addEventListener('pointermove', e => { if (!u || calmo) return; const v = pt(e), d = Math.hypot(v[0] - u[0], v[1] - u[1]); u = v; sopra(...v, Math.min(2.4, d * 0.22)); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) cv.addEventListener(ev, () => { u = null; });
   }
   if (nome) { mede(); document.fonts?.load(letra(nt), nome).then(() => { mede(); pinta(); }).catch(() => {}); }
-  pinta(); return {cv, acorda, F};
+  pinta(); return {cv, acorda, F,
+    some() { // o nome também some ao chegar no menu
+      const r = cv.getBoundingClientRect(), y = r.top + (OY + CY) * r.width / EW, v = Math.round(Math.max(0, Math.min(1, (y - $('.top').offsetHeight - 14) / 60)) * 20) / 20;
+      if (v !== some) { some = v; if (!raf) pinta(); }
+    }};
 }
 let estMinha = null;
 const meuNome = () => { const z = dzSt(); return S.demo ? 'Você' : nomeOk((z.am || {}).nome || z.nome || nomeOk((acct() || {}).name).split(' ')[0]); };
@@ -7818,7 +7839,7 @@ const meuNome = () => { const z = dzSt(); return S.demo ? 'Você' : nomeOk((z.am
 function estPoe() {
   const el = $('#cena .est-b'); if (!el) return;
   const u = S.demo ? 'demo' : amEu(), q = dzSeq(), n = q.length, ant = S.demo ? n : Math.min(n, +(localStorage.getItem('shape-frutas') ?? 0)), nm = meuNome(), ch = u + q + nm + getComputedStyle(document.documentElement).getPropertyValue('--e-tinta');
-  if (!estMinha || estMinha.chave !== ch) { estMinha = estNova(u, q, n, n - ant, true, nm); estMinha.chave = ch; }
+  if (!estMinha || estMinha.chave !== ch) { estMinha = estNova(u, q, n, n - ant, true, nm, true); estMinha.chave = ch; }
   if (!S.demo) localStorage.setItem('shape-frutas', n);
   $('#cena .est-t').innerHTML = estTxt(n); // o tique de agora pode ter somado uma fruta
   el.append(estMinha.cv); estMinha.acorda();
