@@ -1872,7 +1872,7 @@ const handQ = (day, id) => (day.adjU || {})[id] != null && (day.adjU || {})[id] 
 const planQ = (date, it) => ((S.days[date] || {}).adj || {})[it.id] ?? it.opts[planOi(date, it)].q;
 // opção que ele mais usou recentemente nesse item do plano (últimos 14 dias)
 function recentOi(it, date) {
-  for (let i = 1; i <= 14; i++) { const x = S.days[addDays(date, -i)]; if (!x) continue; for (const arr of Object.values(x.meals || {})) for (const e of arr) if (e.pl === it.id && e.oi >= 0 && it.opts[e.oi] && food(it.opts[e.oi].f)) return e.oi; }
+  for (let i = 1; i <= 14; i++) { const x = S.days[addDays(date, -i)]; if (!x) continue; for (const arr of Object.values(x.meals || {})) for (const e of arr) if (e.pl === it.id && e.oi >= 0 && it.opts[e.oi] && it.opts[e.oi].f === e.f && food(e.f)) return e.oi; }
   return 0;
 }
 // item do plano que ele tirou do dia ("não vou comer"): quantidade 0 e nada marcado
@@ -3438,7 +3438,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null, autoA
   const refF = food(pi.opts[0].f);
   const refM = refF ? macrosOf(refF, pi.opts[0].q) : ZERO;
   // principal primeiro, depois as trocas mais parecidas; só 3 aparecem de cara
-  // trocas fixas saíram do plano (Gian 02/01): as antigas seguem guardadas, mas a lista é a calculada. Sem as calculadas
+  // trocas fixas saíram do plano (Gian 02/01): a lista é a calculada. Sem as calculadas
   // (dieta feita para tratar doença), as que o nutricionista passou continuam sendo o que a pessoa tem
   const calc = autoAttrs && refF && !sugOff();
   let order = pi.opts.map((o, i) => {
@@ -4007,6 +4007,32 @@ function remapOi(id, map) {
   const t = todayISO(), fix = o => map(o);
   for (const [d, v] of Object.entries(S.days)) if (d >= t && v.adjO && v.adjO[id] != null) { const n = fix(v.adjO[id]); if (n == null) { delete v.adjO[id]; if (v.adj) delete v.adj[id]; } else v.adjO[id] = n; v.u = now(); }
   if (S.shop && S.shop.undo) S.shop.undo = S.shop.undo.map(x => x.id === id ? {...x, oi: fix(x.oi), o: x.o == null ? null : fix(x.o)} : x).filter(x => x.oi != null);
+}
+
+// as trocas fixas saem dos planos salvos (Gian 02/01/2027: "Apagar de vez"). Uma vez por plano (tf). A que já está marcada
+// para hoje ou adiante fica até esses dias passarem, para a escolha da pessoa não mudar. Dieta que desliga as trocas
+// calculadas fica como está: lá as do nutricionista são as únicas. u sobe só 1, para uma edição mais nova de outro aparelho valer
+function fixasFora() {
+  if (S.demo || diaryOnly() || hqState('d') === '') return false;
+  const t = todayISO(); let mudou = false;
+  for (const P of [S.plan, ...(S.planVers || [])]) {
+    if (!P || P.tf || P.sugOff) continue;
+    let resta = false;
+    for (const it of [...Object.values(P.meals || {}), ...Object.values(P.gone || {})].flat()) {
+      if (!it || !it.opts || it.opts.length < 2) continue;
+      const usa = new Set([0]);
+      for (const [d, v] of Object.entries(S.days)) if (d >= t) { const o = (v.adjO || {})[it.id]; if (o > 0) usa.add(o); }
+      if (S.shop) for (const x of S.shop.undo || []) if (x.id === it.id && x.d >= t) { usa.add(x.oi); if (x.o) usa.add(x.o); }
+      const fica = [...usa].filter(i => it.opts[i]).sort((a, b) => a - b);
+      if (fica.length > 1) resta = true;
+      if (fica.length === it.opts.length) continue;
+      it.opts = fica.map(i => it.opts[i]); mudou = true;
+      if (fica.length > 1) remapOi(it.id, o => { const n = fica.indexOf(o); return n < 0 ? null : n; });
+    }
+    if (!resta) { P.tf = 1; mudou = true; }
+  }
+  if (mudou) { S.plan.u = (S.plan.u || 0) + 1; compMemo = {}; }
+  return mudou;
 }
 
 /* ----- a lista que se monta sozinha (Gian 28/12) -----
@@ -5683,8 +5709,7 @@ function planGenUse() {
   toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
 }
 const planEdit = {}, planOpen = {};
-// troca o principal de um item do plano (Gian 02/01: "qualquer troca seja possível"). As fixas antigas ficam guardadas no
-// item, e o que estava ajustado de hoje em diante para o alimento antigo volta para a porção nova
+// troca o principal de um item do plano (Gian 02/01: "qualquer troca seja possível"). O que estava ajustado de hoje em diante para o alimento antigo volta para a porção nova
 function planSet(mid, iid, fid, q) {
   const P = editPlan(), it = findPlanItem(mid, iid, P), f = food(fid); if (!it || !f || !(q > 0)) return;
   const t = todayISO(), opts = JSON.stringify(it.opts), was = it.was, adj = [];
@@ -5902,7 +5927,7 @@ function renderPlan() {
     html += `<section class="card editing" data-anim="pm:${m.id}"><div class="meal-head"><div class="row" style="flex:1;gap:4px"><input class="input plan-mname" data-meal-name="${mi}" value="${esc(m.name)}" aria-label="Horário e nome da refeição"><button class="x-btn" data-action="del-meal" data-i="${mi}" aria-label="Remover refeição">×</button></div>
       <button class="btn primary sm" data-action="plan-edit" data-meal="${m.id}">Pronto</button></div>
       `;
-    // só o principal: as trocas fixas saíram (Gian 02/01) e as antigas ficam guardadas em it.opts. Na dieta que desliga as
+    // só o principal: as trocas fixas saíram (Gian 02/01; ver fixasFora). Na dieta que desliga as
     // calculadas, as do nutricionista seguem à vista
     for (const it of items) {
       html += `<div class="plan-item">` + (sugOff() ? it.opts : it.opts.slice(0, 1)).map((o, i) => {
@@ -8556,6 +8581,7 @@ function mergeData(inc, preferIncoming) {
     S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null};
   }
   if (inc.planNorm) S.planNorm = 1;
+  fixasFora();
   S.settings.owner = S.settings.owner || 'eu';
   return n;
 }
@@ -10103,7 +10129,7 @@ document.addEventListener('change', ev => {
       // mudou a principal: cada troca volta a bater com ela no macro do grupo (carbo do arroz, proteína da tilápia…)
       const q0 = it.opts[+oi].q, scale = +oi === 0 && q0 > 0 && q !== q0 && it.opts.length > 1 ? q / q0 : 0;
       it.opts[+oi].q = q;
-      // as trocas guardadas acompanham a proporção; nenhuma é apagada
+      // o que ainda está guardado como troca acompanha a proporção
       if (scale) for (const o of it.opts.slice(1)) { const v = o.q * scale; o.q = v >= 20 ? Math.round(v / 5) * 5 : Math.max(1, Math.round(v)); }
       S.plan.u = now(); save(); render(); toast('Salvo no plano');
     }
@@ -10170,6 +10196,7 @@ if (!NAT && 'serviceWorker' in navigator && location.protocol !== 'file:') {
 S.plan.id = S.plan.id || 'p0';
 commApply();
 rotatePlans();
+if (fixasFora()) save();
 applyTheme();
 // quem já tinha conta antes da v125: os dados daqui são dela, e a próxima sincronização confere se falta algo
 { const a = acct(); if (a && a.last && !a.first && !dono()) setDono({uid: a.uid, label: a.email || a.name || '', dirty: 1}); }
