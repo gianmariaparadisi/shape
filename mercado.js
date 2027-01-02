@@ -5,6 +5,7 @@
 // MERC: [nome, kcal, proteína, carbo, gordura, g da porção ou 0, nome da porção, R$ por 100 g em SP (22/12/2026) ou 0,
 //        1 = industrializado (composição desconhecida nas restrições), 1 = fora da busca, id de onde estima os micros]
 window.MERC = [
+["Avestruz grelhada",175,26.2,0,7.1,100,"porção"],
 ["Creatina",0,0,0,0,3,"dose"],
 ["Açaí com guaraná",102,0.5,21,1.9,60,"porção",5.07,1,0,"acai"],
 ["Açúcar de coco",380,0,100,0,5,"colher de chá",12.28],

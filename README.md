@@ -17,6 +17,8 @@ Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem depend
 - `cardapio.js`: modelos de refeição do cardápio. As gramas saem na hora, para bater os macros de cada refeição do plano
   (`cardGen` em `app.js`); a 1 é a do plano, e as variações são do Premium.
 - `receitas.js`: receitas nossas, em ingredientes da base e proporção de peso. kcal, macros e micros saem da soma.
+  As variações (taco de carne, frango, camarão...) ficam em `fam(...)`, uma linha por receita: a busca mostra uma linha só e a folha
+  tem os botões de recheio, com "Outro" para qualquer alimento. Variação nova é só mais um item na lista.
 - Desafios com amigos: as regras do Firestore ficam em `firestore.rules` (cópia do que vai no console do Firebase) e o
   teste delas em `teste-regras/amigos.js`.
 - `sw.js` deixa o app abrir sem internet (busca a versão nova sempre que há rede). A cada versão,
