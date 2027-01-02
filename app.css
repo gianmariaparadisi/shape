@@ -1785,7 +1785,6 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .cfg-r .seta { transform: rotate(-90deg); flex: none; }
 .eu-c { text-align: center; margin: 4px 0 8px; }
 .eu-c > button { background: none; border: 0; padding: 0; display: inline-grid; justify-items: center; gap: 8px; font: inherit; }
-#view .btn.perigo { color: var(--bad); }
 .cred { padding: 8px 0; border-bottom: 1px solid var(--line); display: grid; }
 .cred a { color: var(--sec-strong); }
 @media (prefers-reduced-motion: reduce) { #view .mod-row input, #view .mod-row input::before { transition: none; } }

@@ -9454,7 +9454,7 @@ function acctCard() {
     <div class="small muted" style="margin-top:12px">Tudo salvo sozinho na conta.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
     ${a.err ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}. Tento de novo sozinho.</div>` : ''}
     ${consentLine()}${fotoLine()}
-    <button class="btn soft wide" style="margin:16px 0 8px" data-action="acct-out">Sair da conta</button><button class="btn wide perigo" style="margin:0" data-action="acct-del">Apagar a conta</button>`;
+    <button class="btn soft wide" style="margin:16px 0 8px" data-action="acct-out">Sair da conta</button><button class="btn wide" style="margin:0" data-action="acct-del">Apagar a conta</button>`;
 }
 
 /* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
