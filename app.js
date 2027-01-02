@@ -740,8 +740,8 @@ function foodKind(f) {
   return c === 'laticinio' && /^(queijo|ricota)/.test(n) ? 'queijo' : foodKey(f);
 }
 // tira os outros preparos, deixa um de cada alimento e põe na frente um de cada tipo. L já vem da mais parecida para a menos
-function spreadSwaps(L, main) {
-  const keys = new Set([foodKey(main)]), kinds = new Set(['carne', 'peixe'].includes(foodCat(main)) ? [foodKind(main)] : []), a = [], b = [];
+function spreadSwaps(L, main, has = []) { // has: o que o item já oferece
+  const keys = new Set([main, ...has].map(foodKey)), kinds = new Set(['carne', 'peixe'].includes(foodCat(main)) ? [foodKind(main)] : []), a = [], b = [];
   for (const x of L) { const k = foodKey(x.f), t = foodKind(x.f); if (keys.has(k)) continue; keys.add(k); if (kinds.has(t)) b.push(x); else { kinds.add(t); a.push(x); } }
   const far = x => x.t > 1; // de outro grupo só no fim
   return [...a.filter(x => !far(x)), ...b.filter(x => !far(x)), ...a.filter(far), ...b.filter(far)];
@@ -779,7 +779,7 @@ function topSwaps(ref, it, n = 10, all = false) {
     out.push({f, kn: known.has(id) || GEN_ALL.has(f.n) ? 0 : 1, t: catTier(c0, foodCat(f)), s: dist + dd + (rt.cls === 'good' ? 0 : 0.2) + (known.has(id) ? -0.1 : 0) + (f.taco || f.ibge ? 0.1 : 0) + (/^Jaca/.test(f.n) ? 0.4 : 0)});
   }
   out.sort((a, b) => a.t - b.t || a.s - b.s);
-  if (!all) out = spreadSwaps(out, main);
+  if (!all) out = spreadSwaps(out, main, it.opts.map(o => food(o.f)).filter(Boolean));
   // o mesmo grupo vem primeiro, mas não toma a lista inteira: arroz tem 13 parecidos e o pão, que também bate, nunca
   // aparecia (Gian 28/12). Até 3 lugares do fim ficam para os vizinhos, começando pelos mais comuns
   const near = out.filter(x => x.t === 1), keep = Math.min(3, near.length, Math.floor(n / 2)), top = out.slice(0, n);
