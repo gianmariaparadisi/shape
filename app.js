@@ -44,7 +44,7 @@ const prettyDate = s => {
   if (diff === 0) return `Hoje · ${base}`;
   if (diff === -1) return `Ontem · ${base}`;
   if (diff === 1) return `Amanhã · ${base}`;
-  return d.getFullYear() !== new Date().getFullYear() ? `${base} ${d.getFullYear()}` : base;
+  return Math.abs(diff) > 300 ? `${base} ${d.getFullYear()}` : base;
 };
 const fmtDM = s => { const d = parseISO(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 const shortDate = s => { const d = parseISO(s); return `${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 197; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 202; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -349,31 +349,31 @@ const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsW
    O que é pago pergunta a premium() e, sem ela, aparece esmaecido (premWrap) com o botão que abre os benefícios.
    Nada é apagado: ligou de novo, volta como estava. No dia de mentira tudo funciona. */
 const premium = () => !!demo || S.settings.premium !== false;
-const premBtn = k => `<button class="prem-b" data-action="premium" data-k="${k}">${icon('cadeado')}Recurso premium</button>`;
-const premWrap = (k, html) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k)}</div>`;
-const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3; // sem assinatura: trocas por alimento, dias da lista de compras e dias adiante para editar
-const shopMax = () => premium() ? 60 : FREE_SHOP;
+const premBtn = (k, x = '') => `<button class="prem-b" data-action="premium" data-k="${k}" data-x="${esc(x)}">${icon('cadeado')}Recurso premium</button>`;
+const premWrap = (k, html, x) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k, x)}</div>`;
+const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3, FREE_CARD = 3; // no Light (sem assinatura): trocas por alimento, dias da lista de compras, dias adiante para editar e variações do cardápio por semana
+const shopMax = () => premium() ? 60 : pqTem('lista') ? 7 : FREE_SHOP;
 // dia futuro fechado (Gian 02/01: "no máximo 3 dias. Mais do que isso você não pode editar. E ele avisa"): hoje e os 3
 // seguintes se editam; do quarto em diante a pessoa vê, e o que já estava planejado continua guardado
-const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS);
-const shutCard = () => `<section class="card prem-dia"><div>No grátis, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias')}</section>`;
+const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS) && !pqTem('dia', date);
+const shutCard = date => `<section class="card prem-dia"><div>No Light, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias', date)}</section>`;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
-  ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição, com os mesmos macros.'],
+  ['cardapio', 'Variações do cardápio', `Use quantas quiser, não só ${FREE_CARD} por semana, e veja outras opções de cada refeição.`],
   ['troca', 'Todas as trocas', 'Cada alimento com todas as opções parecidas, sem precisar buscar.'],
   ['dias', 'Planejar mais longe', `Edite qualquer dia futuro, não só os próximos ${FREE_DAYS}.`],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
   ['proj', 'Projeções', 'Para onde vão o peso e a gordura nas próximas semanas.'],
   ['lista', 'Compras da semana', `Lista para mais de ${FREE_SHOP} dias, com trocas, e quanto cozinhar.`],
 ];
-function premSheet(k) {
+function premSheet(k, x = '') {
   // o que a pessoa tocou vem primeiro
   const L = [...PREM_L].sort((a, b) => (b[0] === k) - (a[0] === k));
-  openSheet(`<h2>Shape Up Premium</h2><ul class="prem-l">${L.map(([, t, d]) => `<li><b>${t}</b><span class="small muted">${d}</span></li>`).join('')}</ul>
+  openSheet(`${pqOferta(k, x)}<h2>Shape Up Premium</h2><ul class="prem-l">${L.map(([, t, d]) => `<li><b>${t}</b><span class="small muted">${d}</span></li>`).join('')}</ul>
     <div class="small muted">A assinatura ainda não está à venda. Para testar, ligue e desligue em Ajustes › Dados.</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div><button class="btn primary" data-action="premium-on">Ligar para testar</button></div>`);
 }
-function premSet(on) { S.settings.premium = on; S.settings.u = now(); compMemo = {}; save(); render(); toast(on ? 'Assinatura ligada' : 'Assinatura desligada: o app está como no grátis'); }
+function premSet(on) { S.settings.premium = on; S.settings.u = now(); compMemo = {}; save(); render(); toast(on ? 'Assinatura ligada' : 'Assinatura desligada: o app está no Light'); }
 
 /* ---------- preços (opcional, Gian 22/12) ----------
    Preço de partida "como se fosse em SP" (sites de mercados, precos.js) e/ou o preço que a pessoa paga.
@@ -835,21 +835,22 @@ function deltaText(ref, cand) {
 /* ---------- navegação ---------- */
 const AREAS = {
   hoje: {label: 'Hoje', icon: '⌂', subs: []},
-  alim: {label: 'Dieta', icon: '◍', subs: [['dia', 'Diário'], ['plano', 'Plano'], ['cardapio', 'Cardápio'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
+  alim: {label: 'Plano', icon: '◍', subs: [['plano', 'Meu plano'], ['cardapio', 'Cardápio'], ['despensa', 'Despensa'], ['alimentos', 'Alimentos']]},
   treino: {label: 'Treino', icon: '↯', subs: TREINO_PROG ? [['dia', 'Diário'], ['plano', 'Plano']] : [['dia', 'Diário']]},
   desafios: {label: 'Perfil', icon: '⚑', subs: [['meus', 'Perfil'], ['desafios', 'Desafios']]},
   corpo: {label: 'Medidas', icon: '◎', subs: [['dia', 'Medidas']]},
   evo: {label: 'Evolução', icon: '↗', subs: []},
   ajustes: {label: 'Ajustes', icon: '⚙', subs: [['aparencia', 'Aparência'], ['acomp', 'Acompanhar'], ['ajuda', 'Ajuda'], ['dados', 'Dados']]},
 };
-// barra de baixo (pedido do Gian 22/12): Dieta e Treino à esquerda, Hoje grande no meio, Evolução (com Medidas dentro) e Ajustes à direita
+// Gian 02/01/2027: o Diário da Dieta passou inteiro para Hoje (qualquer dia), e a Dieta virou Plano: plano, cardápio, despensa
+// e alimentos. Na barra de baixo: Plano, Evolução (com Medidas dentro), Hoje grande no meio, Perfil e Ajustes
 const tabOf = a => a === 'corpo' ? 'evo' : a;
 const evoSubs = () => [['evo', 'evo', 'Evolução'], ...(mod('body') ? [['corpo', 'dia', 'Medidas']] : [])];
 function tabBar() {
   const btn = k => `<button data-area="${k}" class="${tabOf(cur.area) === k ? 'active' : ''}${k === 'hoje' ? ' big' : ''}"><span class="ti">${icon(k)}${k === 'desafios' && dzPonto() ? '<b class="pt"></b>' : ''}</span>${AREAS[k].label}</button>`;
   const show = k => k && !(introArea(k) && introHid(introArea(k))) ? btn(k) : '<span></span>';
   // Gian 29/12: volta a ter 5, com os Desafios e os Ajustes de novo embaixo. Se o Treino voltar (TREINO_PROG), decidir quem sai
-  return ['alim', TREINO_PROG ? 'treino' : 'desafios', 'hoje', 'evo', 'ajustes'].map(k => areaOn(k) ? k : null).map(show).join('');
+  return ['alim', 'evo', 'hoje', TREINO_PROG ? 'treino' : 'desafios', 'ajustes'].map(k => areaOn(k) ? k : null).map(show).join('');
 }
 // volta cada seção para o começo dela: primeira subpágina, dia de hoje, sem gráfico nem lista aberta (Gian 29/12: abria
 // Evolução horas depois e ainda estava no mesmo gráfico)
@@ -861,10 +862,10 @@ function secHome() {
 // volta sempre no hoje, no dia"). 10 minutos foi escolha minha. diario-visto = quando o app saiu da tela
 const IDLE_MS = 10 * 60e3;
 const idleBack = () => Date.now() - (+localStorage.getItem('diario-visto') || 0) > IDLE_MS;
-let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'dia', treino: 'dia', corpo: 'dia', desafios: 'meus', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
+let cur = {area: (idleBack() ? 'hoje' : localStorage.getItem('diario-area')) || 'hoje', sub: {alim: 'plano', treino: 'dia', corpo: 'dia', desafios: 'meus', ajustes: 'aparencia'}, date: todayISO(), range: 90, calMonth: null};
 // voltou de uma troca de versão: mesma tela, mesmo dia, mesma altura
 const volta = (() => { try { const v = JSON.parse(sessionStorage.getItem('shape-volta')); sessionStorage.removeItem('shape-volta'); return v && v.hoje === todayISO() && !idleBack() ? v : null; } catch { return null; } })();
-if (volta) { cur.area = volta.area; Object.assign(cur.sub, volta.sub); cur.date = volta.date; }
+if (volta) { cur.area = volta.area; Object.assign(cur.sub, volta.sub); cur.date = volta.date; if (cur.sub.alim === 'dia') { cur.sub.alim = 'plano'; if (cur.area === 'alim') cur.area = 'hoje'; } } // vinha do Diário de antes
 if (!AREAS[cur.area]) cur.area = 'hoje';
 Object.defineProperty(cur, 'tab', {get() { return this.sub[this.area] || this.area; }, set(v) { if (this.sub[this.area] !== undefined) this.sub[this.area] = v; }});
 const view = $('#view');
@@ -876,11 +877,11 @@ function setDate(d) {
 const SHAPE_PITCH = 'Seu plano de dieta e treino no celular, com um assistente que ajuda a bater a meta do dia.';
 /* ---------- funcionalidades: prints do app com dados de uma pessoa fictícia ---------- */
 const TOUR = [
-  ['Hoje: seu dia num olhar', 'Calorias, macros, água e treino: o que você já fez e o que deveria ter feito até agora.'],
+  ['Hoje: seu dia num olhar', 'Calorias, macros, todas as refeições e a água. Toque numa bandeirinha para ver outro dia.'],
   ['Refeições com assistente', 'Marque o que comeu. Se algo mudar, ele mostra como ainda bater a meta, em gramas.'],
   ['Trocar ou tirar com um gesto', 'Arraste o alimento para a direita se comeu, ou para a esquerda para trocar ou tirar.'],
   ['Seu plano alimentar', 'Registre o que come, acompanhe suas metas e siga a sua dieta.'],
-  ['Treino e músculos', 'Divisão da semana, exercícios do dia e os músculos que faltam treinar.'],
+  ['Despensa e compras', 'Diga o que tem em casa. A lista de compras sai do seu plano.'],
   ['Evolução', 'Peso, medidas, calorias e treinos ao longo do tempo.'],
   ['Do seu jeito', 'Escolha as cores e o que acompanhar. Para treinar sem medo, use o dia de mentira em Ajustes › Ajuda.'],
 ];
@@ -906,7 +907,7 @@ function guideSteps() {
   if (tr || mod('supps')) L.push(['#view .todo .td', 'Tarefas do dia', `Toque para marcar ${[tr && 'o treino', mod('supps') && 'os suplementos'].filter(Boolean).join(' e ')} quando fizer.`]);
   if (mod('diet')) L.push(['#view .food[data-item] .check', 'Marcar o que comeu', 'Comeu? Toque aqui ou arraste para a direita. Para a esquerda, troca ou tira. Toque no nome para mudar a quantidade.'],
     ['#view [data-action=add-food]', 'Comeu outra coisa?', 'Toque no + e busque o alimento.'],
-    ['#tabs [data-area=alim]', 'Dieta', 'Todas as refeições do dia, o seu plano (com Editar em cada refeição) e a busca de alimentos.']);
+    ['#tabs [data-area=alim]', 'Plano', 'O seu plano (com Editar em cada refeição), o cardápio, a despensa e a busca de alimentos.']);
   if (tr && TREINO_PROG) L.push(['#tabs [data-area=treino]', 'Treino', 'Marque o treino, veja os exercícios do dia e os músculos da semana.']);
   L.push(['#tabs [data-area=evo]', 'Evolução', mod('body') ? 'Os gráficos de tudo ao longo do tempo. Em Medidas, registre o peso e o % de gordura.' : 'Os gráficos de tudo ao longo do tempo.'],
     ['#tabs [data-area=desafios]', 'Perfil', 'Os seus desafios de cada dia, a sua estampa e os seus amigos.'],
@@ -916,7 +917,7 @@ function guideSteps() {
 let guideL = [];
 function guideStart() {
   closeSheet(true);
-  if (cur.area !== 'hoje') { cur.area = 'hoje'; localStorage.setItem('diario-area', 'hoje'); render(); }
+  if (cur.area !== 'hoje' || cur.date !== todayISO()) { cur.area = 'hoje'; cur.date = todayISO(); localStorage.setItem('diario-area', 'hoje'); render(); }
   scrollTo(0, 0); guideL = guideSteps(); guideI = 0; guideShow();
 }
 function guideShow() {
@@ -990,7 +991,7 @@ const INTRO = [
   {k: 'goals', on: () => mod('diet'), go: () => introFood() > 0, tips: [
     ['#view .goals', 'Suas metas do dia', 'O que você marcou já entrou aqui: quanto comeu e quanto falta até o fim do dia.']]},
   {k: 'alim', on: () => mod('diet'), go: introMealDone, tips: [
-    ['#tabs [data-area=alim]', 'Refeição completa. Conheça a Dieta', 'Aqui ficam todas as refeições do dia e o seu plano, que dá para mudar quando quiser.']]},
+    ['#tabs [data-area=alim]', 'Refeição completa. Conheça o Plano', 'Aqui fica o seu plano, que dá para mudar quando quiser. As outras refeições do dia agora aparecem em Hoje.']]},
   {k: 'todo', on: () => mod('water') || mod('gym') || mod('cardio') || mod('supps'), go: () => !mod('diet') || introSt().vis, tips: [
     ['#view .goals .gr-w', 'Água', 'Bebeu? Toque no botão para somar 250 ml.'],
     ['#view .todo .td', 'Tarefas do dia', 'Toque para marcar quando fizer.'],
@@ -1015,7 +1016,7 @@ const introArea = a => ({alim: 'alim', treino: 'todo', evo: 'evo', corpo: 'evo'}
 function introSave() { S.settings.u = now(); save(); }
 function introStart() {
   const x = S.settings.intro; if (!x || x.at) return;
-  // sem plano pronto (vai cadastrar o próprio), a Dieta já aparece: é lá que a pessoa começa
+  // sem plano pronto (vai cadastrar o próprio), o Plano já aparece: é lá que a pessoa começa
   const has = mod('diet') && planDayTotal().k;
   x.at = x.last = todayISO(); x.on = has ? ['meal'] : mod('diet') ? ['meal', 'goals', 'alim'] : ['meal', 'goals', 'alim', 'todo']; x.ok = has ? [] : ['meal', 'goals', 'alim'];
 }
@@ -1026,7 +1027,7 @@ function introTick() {
   if (!introOn() || demo || guideI >= 0 || S.settings.wiz != null || !S.settings.owner || ageGate() || acctGate() || !$('#sheet').hidden) return;
   const x = S.settings.intro;
   if (cur.area === 'alim' && x.ok.includes('alim') && !x.vis) { x.vis = 1; introSave(); }
-  if (cur.area !== 'hoje' || document.body.classList.contains('welcome')) return;
+  if (cur.area !== 'hoje' || cur.date !== todayISO() || document.body.classList.contains('welcome')) return;
   // 1) parte que já apareceu e falta explicar
   const wait = INTRO.find(p => x.on.includes(p.k) && !x.ok.includes(p.k));
   if (wait) {
@@ -1067,7 +1068,7 @@ function tipAnswer(k, yes) {
       <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="tip-supp">Adicionar</button></div>`);
   }
   introSave(); render();
-  if (yes && k !== 'supps') toast('Ligado. Para mudar: Dieta › Plano › Revisar preferências');
+  if (yes && k !== 'supps') toast('Ligado. Para mudar: Plano › Revisar preferências');
 }
 
 /* ---------- treino com dados de mentira (Gian 23/12) ----------
@@ -1108,12 +1109,12 @@ function demoState() {
 }
 const DEMO_STEPS = [
   {t: 'Este é um dia de mentira', d: 'É o dia da Ana, não o seu. Toque onde estiver claro: no fim eu desfaço o que você fizer.', next: 'Começar'},
-  {sel: ['.ask-card'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
+  {sel: ['#view .ask'], t: 'Já comeu?', d: 'O lanche da manhã passou da hora e ainda não foi marcado. Responda do jeito que quiser.', on: ['ask-ate', 'ask-later', 'ask-no']},
   {sel: ['.hub .comp-o:not(.hide)'], optional: true, t: 'Sugestões do dia', d: 'A Ana comeu mais aveia no café do que o plano previa. Toque na sugestão para voltar à meta.', on: ['comp-add']},
   {sel: ['#view .meal.mc .food:not(.done) .check'], t: 'Marcar o que comeu', d: 'Toque no círculo de um alimento para marcar que comeu.', on: ['eat-item', 'extra-eat']},
   {sel: ['#view .meal.mc .food:not(.done) .x-btn'], t: 'Não vai comer?', d: 'O × tira o alimento só de hoje. O que faltar entra nas sugestões, e o ↺ traz de volta.', on: ['skip-item', 'extra-del', 'extra-out']},
   {sel: ['#view .meal.mc .food:not(.done) .subs-t', '#view .subs'], only: '[data-action=eat-opt], [data-action=auto-swap]', t: 'Trocar um alimento', d: 'Toque em Trocar para ver as opções.', d2: 'Agora escolha uma delas.', on: ['eat-opt', 'auto-swap']},
-  {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Dieta e depois em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
+  {sel: ['#tabs [data-area=alim]', '#subtabs [data-sub=plano]'], t: 'O plano', d: 'Agora toque em Plano.', done: () => cur.area === 'alim' && cur.tab === 'plano'},
   {sel: ['#view [data-action=prefs]'], t: 'Preferências', d: 'Toque em Revisar preferências.', on: ['prefs']},
   {sel: ['#view [data-action=prefs]', '#sheet [data-action=restr-tog][data-k=vegetariano]', '#sheet [data-action=close-sheet].btn.primary'], t: 'Mude uma preferência', d: 'Marque Vegetariano e toque em Pronto. O app mostra como o plano mudaria.', d2: 'Agora toque em Pronto. Só então o app mostra como o plano mudaria.',
     done: () => /muda o seu plano/.test(($('#sheet:not([hidden]) h2') || {}).textContent || ''), pick: () => $('#sheet').hidden ? 0 : $('#sheet [data-k=vegetariano].on') ? 2 : 1},
@@ -1148,7 +1149,7 @@ function demoPaint() {
   if (!demo) return;
   const st = DEMO_STEPS[demo.i];
   if (st.done && st.done()) return demoNext();
-  // o seletor mais adiantado que aparece na tela (ex.: depois de abrir Dieta, destaca Plano)
+  // o seletor mais adiantado que aparece na tela (ex.: depois de abrir o Plano, destaca a seção)
   let el = null;
   let hq = '';
   if (st.sel) { const order = st.pick ? [st.sel[st.pick()]] : [...st.sel].reverse(); for (const q of order) { const x = [...document.querySelectorAll(q)].find(visible); if (x) { el = x; hq = q; break; } } }
@@ -1305,7 +1306,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => ap
 const fxT = () => `-${(performance.now() / 1000).toFixed(1)}s`;
 // uma peça presa na borda: desenho, lado, distâncias, largura, giro e ordem (para não balançarem juntas)
 const fxPc = (n, lado, x, y, w, r, i) => `<i class="pc ${n.startsWith('folha') ? 'fo' : 'fr'} ${lado === 'left' ? 'pe' : 'pd'}" style="${lado}:${x}px;top:${y}px;width:${w}px;--r:${r}deg;--i:${i};--t:${fxT()}"><b>${arteImg(n)}</b></i>`;
-const CAPA_F = {hoje: ['l-heliconia', 'f-banana', 'f-caju'], dieta: ['f-caju', 'f-acerola'], plano: ['f-maracuja', 'f-pitanga'], card: ['f-manga', 'f-goiaba'], desp: ['f-cacau', 'f-manga'], alim: ['f-goiaba', 'f-abacaxi'], evo: ['l-heliconia', 'l-primavera'], medidas: ['f-goiaba', 'f-mexerica'], treino: ['f-banana', 'f-acerola'], tplano: ['f-caqui', 'f-limao'], ajustes: ['f-morango', 'f-carambola'], desaf: ['l-ipe', 'f-abacaxi']};
+const CAPA_F = {hoje: ['l-heliconia', 'f-banana', 'f-caju'], plano: ['f-maracuja', 'f-pitanga'], card: ['f-manga', 'f-goiaba'], desp: ['f-cacau', 'f-manga'], alim: ['f-goiaba', 'f-abacaxi'], evo: ['l-heliconia', 'l-primavera'], medidas: ['f-goiaba', 'f-mexerica'], treino: ['f-banana', 'f-acerola'], tplano: ['f-caqui', 'f-limao'], ajustes: ['f-morango', 'f-carambola'], desaf: ['l-ipe', 'f-abacaxi']};
 const capa = k => {
   const f = CAPA_F[k], p = (...l) => l.map(x => fxPc(...x)).join('');
   return `<div class="capa-p" aria-hidden="true">${k === 'hoje'
@@ -1353,7 +1354,7 @@ function faixas() {
   { const t = $('#cena .capa > span'), h = L[0]?.matches('.card') && L[0].querySelector(':scope > h2'); if (t && h && h.textContent.trim() === t.textContent.trim()) h.remove(); } // o nome já está na capa
   for (const e of L) { if (fxNova(e, ant, scr)) G.push([]); G[G.length - 1].push(e); ant = e; }
   let tom = 0;
-  const veu = cur.area === 'hoje' ? '' : VEU; view.classList.toggle('com-veu', !!veu);
+  const veu = cur.area === 'hoje' && cur.date === todayISO() ? '' : VEU; view.classList.toggle('com-veu', !!veu);
   const C = G.map((g, i) => {
     const so = g.filter(e => e.matches('.card, .hub, .meal, .evo-tiles')), livre = so.length === 1 && so[0].matches('.card, .hub') && !g.some(e => e.matches('.section-title')) ? so[0] : null;
     const forte = g.length === 1 && (g[0].matches(FX_FORTE) || !i && !!g[0].querySelector('.pl-mac'));
@@ -1380,10 +1381,11 @@ function altoCor() {
   if (estMinha && com && cur.area === 'desafios') estMinha.some();
 }
 // a capa passa por baixo da data e das seções
-if ('ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--hh', $('.top').offsetHeight + 'px')).observe($('.top'));
+const altoTop = () => document.documentElement.style.setProperty('--hh', $('.top').offsetHeight + 'px');
+if ('ResizeObserver' in window) new ResizeObserver(altoTop).observe($('.top'));
 addEventListener('scroll', altoCor, {passive: true});
 // alto de cada seção (Gian 28/12: as subpáginas também); rola junto com a tela
-const CAPA_T = {'alim:dia': ['dieta', 'Dieta'], 'alim:plano': ['plano', 'Plano'], 'alim:cardapio': ['card', 'Cardápio'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:desafios': ['desaf', 'Desafios']};
+const CAPA_T = {'alim:plano': ['plano', 'Meu plano'], 'alim:cardapio': ['card', 'Cardápio'], 'alim:despensa': ['desp', 'Despensa'], 'alim:alimentos': ['alim', 'Alimentos'], 'treino:dia': ['treino', 'Treino'], 'treino:plano': ['tplano', 'Plano'], corpo: ['medidas', 'Medidas'], evo: ['evo', 'Evolução'], ajustes: ['ajustes', 'Ajustes'], 'desafios:meus': ['desaf', 'Desafios'], 'desafios:desafios': ['desaf', 'Desafios']};
 function areaScene() {
   const c = CAPA_T[cur.area] || CAPA_T[cur.area + ':' + cur.tab];
   if (cur.area === 'desafios' && cur.tab === 'meus') return estHtml();
@@ -1401,6 +1403,7 @@ const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes', 'desafios'];
 const ICONS = {
   cadeado: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
   estrela: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  alerta: '<path d="M12 4.2 3.6 18.6a1 1 0 0 0 .9 1.5h15a1 1 0 0 0 .9-1.5zM12 10v4.2"/><path stroke-width="2.4" d="M12 17v.01"/>',
   volta: '<path d="M8.5 4 4 8.5 8.5 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3.5"/>',
   troca: '<path d="M4 7.5h15M15 3.5l4 4-4 4M20 16.5H5M9 12.5l-4 4 4 4"/>',
   mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
@@ -1607,9 +1610,9 @@ function renderWizard() {
   else if (k === 'mods') body = `<h2>O que você quer acompanhar?</h2><div class="small muted" style="margin-bottom:10px">Dá para mudar depois em Ajustes.</div>
     ${MODS.map(([m, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${m}" ${mod(m) ? 'checked' : ''} ${m === 'micro' && !mod('diet') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}${nav()}`;
   else if (k === 'diet') body = `<h2>Plano alimentar</h2>
-    ${tot.k ? `<div class="daystat ok">✓ Plano pronto: ${fmt0(tot.k)} kcal · ${LM.p} ${fmt0(tot.p)} · ${LM.c} ${fmt0(tot.c)} · ${LM.g} ${fmt0(tot.g)} g em ${st.meals.length} refeições</div><div class="small muted" style="margin-top:6px">Fica em Dieta › Plano: toque em Editar em cada refeição para mudar.</div>
+    ${tot.k ? `<div class="daystat ok">✓ Plano pronto: ${fmt0(tot.k)} kcal · ${LM.p} ${fmt0(tot.p)} · ${LM.c} ${fmt0(tot.c)} · ${LM.g} ${fmt0(tot.g)} g em ${st.meals.length} refeições</div><div class="small muted" style="margin-top:6px">Fica em Plano › Meu plano: toque em Editar em cada refeição para mudar.</div>
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar de novo</button></div>${nav()}`
-    : wizManual.diet ? `<div class="small">Combinado. Ao terminar, abra <b>Dieta › Plano</b> e toque em <b>Editar</b> em cada refeição para colocar os alimentos e as gramas do seu plano.</div>
+    : wizManual.diet ? `<div class="small">Combinado. Ao terminar, abra <b>Plano</b> e toque em <b>Editar</b> em cada refeição para colocar os alimentos e as gramas do seu plano.</div>
       ${S.plan.sugOff || S.plan.sugAsk ? `<div class="small muted" style="margin-top:8px">${S.plan.sugOff ? 'Sugestões desligadas nesta dieta.' : 'Anotado: as sugestões seguem a sua dieta.'}</div>` : sqHtml('sq-in').replace(/data-action="sq"/g, 'data-action="sq" data-wiz="1"')}
       <button class="linkish small" data-action="wiz-man" data-k="diet" data-v="" style="margin-top:8px">Prefiro gerar um</button>${nav()}`
     : wizBl ? `<div class="small" style="margin-bottom:12px">${esc(wizBl.msg)}</div>
@@ -1687,7 +1690,7 @@ function render() {
 }
 const setHtml = (el, h) => { if (el.htmlNow !== h) { el.innerHTML = h; el.htmlNow = h; } };
 function afterRender() {
-  const vk = !S.settings.owner ? 'welcome' : acctGate() ? 'conta' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' ? cur.date : '');
+  const vk = !S.settings.owner ? 'welcome' : acctGate() ? 'conta' : S.settings.wiz != null ? 'wiz:' + S.settings.wiz : cur.area + ':' + cur.tab + ':' + (cur.tab === 'dia' || cur.area === 'hoje' ? cur.date : '');
   if (lastView && lastView !== vk) {
     const [a0, s0, d0] = lastView.split(':'), [a1, s1, d1] = vk.split(':');
     let dir = 0;
@@ -1716,12 +1719,12 @@ function render0() {
   // Gian 23/12: data de nascimento antes de qualquer tela com dados; menor de 18 não usa o app
   { const ag = ageGate(); if (ag === 'minor' && !ageFix) return renderMinor(); if (ag) return renderBorn(); }
   if (ga === 'login') return renderLogin();
+  if (unGate()) return renderUser();
   if (S.settings.wiz != null) return renderWizard();
   document.body.classList.remove('welcome');
   if (!areaOn(cur.area)) cur.area = 'hoje';
   if (introArea(cur.area) && introHid(introArea(cur.area))) { const k = introArea(cur.area); S.settings.intro.on.push(k); S.settings.intro.ok.push(k); introSave(); } // chegou por outro caminho: a aba passa a existir
   const A = AREAS[cur.area];
-  if (cur.area === 'hoje') cur.date = todayISO();
   setHtml($('#tabs'), tabBar());
   if (cur.area === 'corpo' && cur.tab === 'avaliacoes') cur.tab = 'dia';
   // Evolução e Medidas dividem a mesma aba: a linha de cima troca entre elas
@@ -1730,11 +1733,13 @@ function render0() {
   setHtml($('#subtabs'), subs.map(x => `<button data-sub="${x[0]}"${x[2] ? ` data-area="${x[2]}"` : ''} class="${onSub(x) ? 'on' : ''}">${x[1]}${x[0] === 'despensa' && missing().length ? `<b class="cnt">${missing().length}</b>` : ''}</button>`).join(''));
   $('#subtabs').style.display = subs.length > 1 ? '' : 'none';
   if (amAberto()) { setHtml($('#subtabs'), '<button data-sub="meus">‹ Meu perfil</button>'); $('#subtabs').style.display = ''; } else cur.amigo = null;
-  const showDate = A.subs.length && cur.tab === 'dia';
+  // em Hoje a data grande da capa abre o calendário; num outro dia entra a barra com as setas, que fica à vista ao rolar
+  const showDate = cur.area === 'hoje' ? cur.date !== todayISO() : A.subs.length && cur.tab === 'dia';
   $('.datebar').style.display = showDate ? '' : 'none';
-  $('.top').style.display = A.subs.length || subs.length > 1 ? '' : 'none';
+  $('.top').style.display = showDate || A.subs.length || subs.length > 1 ? '' : 'none';
   $('#date-text').textContent = prettyDate(cur.date);
   $('#today-btn').hidden = cur.date === todayISO();
+  altoTop();
   $('#cena').innerHTML = areaScene();
   if (cur.area === 'hoje') return renderHome();
   if (cur.area === 'ajustes') { if (!AREAS.ajustes.subs.some(x => x[0] === cur.tab)) cur.tab = 'aparencia'; return renderSettings(); }
@@ -1766,7 +1771,7 @@ function drawCalendar() {
   for (let d = 1; d <= nDays; d++) {
     const ds = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const day = S.days[ds];
-    const dd = cur.area === 'alim' ? hasDiet(day) : cur.area === 'corpo' ? hasBody(day) : false, tt = cur.area === 'treino' && hasTraining(day);
+    const dd = cur.area === 'hoje' ? hasDiet(day) : cur.area === 'corpo' ? hasBody(day) : false, tt = cur.area === 'treino' && hasTraining(day);
     if (dd) nD++; if (tt) nT++;
     cells += `<button class="cd ${dd ? 'diet' : ''} ${ds === cur.date ? 'sel' : ''} ${ds === t ? 'today' : ''}" data-action="cal-pick" data-d="${ds}">${d}${tt ? '<i></i>' : ''}</button>`;
   }
@@ -2017,37 +2022,11 @@ function mealCardHtml(date, m, forceOpen) {
 }
 // aviso discreto no canto do total, em Hoje e na Dieta; sem o "faltam X kcal", que é a conta do anel (Gian 29/12)
 const metaAjBtn = c => c.k || carryTxt(c) ? '<button class="linkish small meta-aj" data-action="carry-info">Meta ajustada</button>' : '';
+// Treino e Medidas de um dia (as refeições ficam em Hoje)
 function renderDay() {
-  const showD = cur.area === 'alim', showT = cur.area === 'treino', showC = cur.area === 'corpo';
-  const date = cur.date;
-  const day = getDay(date);
-  const tot = dayTotal(day);
-  const pg = proteinGoal(date);
-  const pct = pg ? tot.p / pg.goal * 100 : 0;
-  const ek = tot.p * 4 + tot.c * 4 + tot.g * 9 || 1;
-
-  const planDay = dayGoal(date), carryA = carryDelta(date);
-  const hasPlan = planDay.k > 0, prev = plannedTotal(date);
-
+  const showT = cur.area === 'treino', showC = cur.area === 'corpo';
+  const date = cur.date, day = getDay(date), wEnd = weekEnd(date), shut = dayShut(date);
   let html = '';
-  const wEnd = weekEnd(date);
-  if (showD) html += `<section class="card">${dietWeekHtml(wEnd, date)}</section>`;
-  if (showD) html += `
-  <section class="card summary">
-    ${hasPlan ? metaAjBtn(carryA) + ringsHtml(tot, planDay, prev) : `<div class="summary-top">
-      <div><div class="hero">${fmt0(tot.k)}<small>${hasPlan ? `/ <b>${fmt0(planDay.k)}</b> kcal` : 'kcal'}</small></div></div>
-      <div class="spacer"></div>
-    </div>`}
-    ${hasPlan ? microCardHtml(date) : `
-    <div class="macros">
-      <div class="macro"><div class="lab"><i class="dot p"></i>Proteína</div><div class="val">${fmt1(tot.p)} g</div></div>
-      <div class="macro"><div class="lab"><i class="dot c"></i>Carboidrato</div><div class="val">${fmt1(tot.c)} g</div></div>
-      <div class="macro"><div class="lab"><i class="dot g"></i>Gordura</div><div class="val">${fmt1(tot.g)} g</div></div>
-    </div>${microCardHtml(date)}`}
-  </section>`;
-
-  const shut = dayShut(date);
-  if (showD) { html += shut ? shutCard() : hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
 
   // Corpo
   if (showC) html += bodyHtml(date);
@@ -2057,7 +2036,7 @@ function renderDay() {
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
   if (showT) html += `<section class="card">${trainWeekHtml(wEnd, date)}</section>
-  ${shut ? shutCard() : `<section class="card">
+  ${shut ? shutCard(date) : `<section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
       <div class="seg" role="group" aria-label="Treinou musculação?">
@@ -2450,7 +2429,7 @@ function priceCfg() {
     ${m === 'mine' ? '<button class="linkish small" data-action="price-import" style="margin-top:4px">Importar os preços de São Paulo</button>' : ''}
     ${items.length ? `<details class="more-d" data-keep="prlist" ${keepOpen.has('prlist') ? 'open' : ''} style="margin-top:8px"><summary>Alimentos do plano (${items.length})</summary>
       <div class="pr-list">${items.map(({f: id}) => { const f = food(id), v = price100(id), src = priceSrc(id); return `<button class="pr-row" data-action="price-edit" data-id="${esc(id)}"><span class="nm">${esc(f.n)}</span><span>${v != null ? `${fmtR(v)}<small>/100 g · ${src === 'meu' ? 'meu' : spInfo(id).est ? 'estimado' : 'SP'}</small>` : '<small>pôr o meu</small>'}</span></button>`; }).join('')}</div>
-      <div class="small muted" style="margin-top:6px">Toque para pôr o preço que você paga. Outros alimentos: Dieta › Alimentos, toque no alimento.</div></details>` : ''}`}
+      <div class="small muted" style="margin-top:6px">Toque para pôr o preço que você paga. Outros alimentos: Plano › Alimentos, toque no alimento.</div></details>` : ''}`}
   </div>`;
 }
 function newFoodForm(prefill = {}, onSaved) {
@@ -2913,9 +2892,10 @@ function autoSubs(f, q) {
   return spreadSwaps(out.sort((a, b) => a.t - b.t || a.dist - b.dist), f).slice(0, 12);
 }
 // trocas além das que o grátis usa: só o nome, sem gramas nem macros (Gian 02/01)
-const lockSubs = L => L.length ? premWrap('troca', L.slice(0, 5).map(f => `<div class="opt"><div class="top-l">${foodArt(f)}<b>${esc(f.n)}</b></div></div>`).join('')) : '';
+const lockSubs = (L, id) => L.length ? premWrap('troca', L.slice(0, 5).map(f => `<div class="opt"><div class="top-l">${foodArt(f)}<b>${esc(f.n)}</b></div></div>`).join(''), id) : '';
 function autoSubsHtml(subs, attrs) {
-  if (!premium() && subs.length > FREE_SUBS) return autoSubsHtml(subs.slice(0, FREE_SUBS), attrs) + lockSubs(subs.slice(FREE_SUBS).map(x => x.f));
+  const de = ((subs[0] || {}).from || {}).id || '';
+  if (!premium() && !pqTem('troca', de) && subs.length > FREE_SUBS) return autoSubsHtml(subs.slice(0, FREE_SUBS), attrs) + lockSubs(subs.slice(FREE_SUBS).map(x => x.f), de);
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
     <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '');
@@ -3410,8 +3390,8 @@ function swStart(row) {
   return {nl: (a.l || []).length, r: !!a.r, w: (a.l || []).length * SW_W, W: row.offsetWidth};
 }
 // toque num alimento de um dia fechado: abre os benefícios em vez de editar. Abrir e fechar a refeição continua
-const shutTap = el => cur.area === 'alim' && cur.tab === 'dia' && dayShut(cur.date) && !!el.closest('#view .meal') && !el.closest('[data-action=toggle-meal]');
-document.addEventListener('click', ev => { if (ev.target.closest('[data-action]') && shutTap(ev.target)) { ev.stopPropagation(); ev.preventDefault(); premSheet('dias'); } }, true);
+const shutTap = el => cur.area === 'hoje' && dayShut(cur.date) && !!el.closest('#view .meal') && !el.closest('[data-action=toggle-meal]');
+document.addEventListener('click', ev => { if (ev.target.closest('[data-action]') && shutTap(ev.target)) { ev.stopPropagation(); ev.preventDefault(); premSheet('dias', cur.date); } }, true);
 document.addEventListener('pointerdown', ev => {
   swEat = false;
   // toque fora das ações fecha a linha aberta; só engole o toque se foi na mesma linha
@@ -3488,7 +3468,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null, autoA
   const SHOW = FREE_SUBS + 1;
   // trocas calculadas na hora (Gian 22/12: o plano gerado só tem o principal)
   let auto = calc ? itemAutoSubs({...pi, opts: pi.opts.filter((_, i) => !i || i === currentOi)}) : [], lock = [];
-  if (!premium()) { // sem assinatura: o principal, 3 trocas e a que já está em uso
+  if (!premium() && !pqTem('troca', pi.opts[0].f)) { // sem assinatura: o principal, 3 trocas e a que já está em uso
     const keep = (i, pos) => pos < SHOW || i === currentOi, nA = Math.max(0, SHOW - order.length);
     lock = [...order.filter((i, pos) => !keep(i, pos)).map(i => food(pi.opts[i].f)), ...auto.slice(nA).map(x => x.f)];
     order = order.filter(keep); auto = auto.slice(0, nA);
@@ -3512,7 +3492,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null, autoA
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
       <div class="top-l">${foodArt(f)}<b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
-  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '') + lockSubs(lock);
+  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '') + lockSubs(lock, pi.opts[0].f);
 }
 // trocas calculadas para um item do plano: as mesmas da folha de "+ troca" (mesmo grupo primeiro), na quantidade equivalente
 function itemAutoSubs(it, n = 8, all = false) {
@@ -4138,8 +4118,8 @@ function renderShopPlan() {
     <section class="card"><h2>Comprar para quantos dias?</h2>
       <div class="grid2"><div class="field"><label for="dp-from">A partir de</label><input class="input" type="date" id="dp-from" min="${todayISO()}" value="${sh.from}"></div>
       <div class="field"><label for="dp-n">Dias</label><div class="step"><button class="btn" data-action="dp-n" data-n="-1" aria-label="Menos um dia">−</button><input class="input" id="dp-n" inputmode="numeric" value="${sh.n}"><button class="btn" data-action="dp-n" data-n="1" aria-label="Mais um dia">+</button></div></div></div>
-      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">No grátis, até ${FREE_SHOP} dias e sem trocas.</span>${premBtn('lista')}</div>`}</section>`;
-  if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Dieta › Plano para o app calcular a lista.</div></section>`;
+      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">${shopMax() > FREE_SHOP ? `Liberada com moedas, até ${shopMax()} dias e sem trocas.` : `No Light, até ${FREE_SHOP} dias e sem trocas.`}</span>${premBtn('lista')}</div>`}</section>`;
+  if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Plano › Meu plano para o app calcular a lista.</div></section>`;
   else {
     html += `<section class="card"><h2>É esse o plano que você quer seguir?</h2>${premium() ? '<div class="small muted">O que você trocar aqui vale só nesses dias. Depois o plano volta ao normal.</div>' : ''}</section>`;
     const ms = []; for (const x of rows) if (!ms.some(m => m.id === x.mid)) ms.push(x.meal);
@@ -4149,7 +4129,7 @@ function renderShopPlan() {
   }
   view.innerHTML = html;
   $('#dp-from').addEventListener('change', e => { const v = e.target.value; dpPlan.from = v && v >= todayISO() ? v : todayISO(); dpFit(); render(); });
-  $('#dp-n').addEventListener('change', e => { const v = Math.max(1, Math.round(num(e.target.value) || 1)); dpPlan.n = Math.min(shopMax(), v); dpFit(); render(); if (v > FREE_SHOP && !premium()) premSheet('lista'); });
+  $('#dp-n').addEventListener('change', e => { const v = Math.max(1, Math.round(num(e.target.value) || 1)); dpPlan.n = Math.min(shopMax(), v); dpFit(); render(); if (v > shopMax() && !premium()) premSheet('lista'); });
 }
 // mudou o período: as divisões por dia se ajustam ao número novo (a sobra vai para a última)
 function dpFit() {
@@ -5079,7 +5059,7 @@ function despAct(a, el) {
       for (const [key, P] of Object.entries(sh.picks)) { let g = gone; picks[key] = P.map(p => { const c = Math.min(g, p.n); g -= c; return {...p, n: p.n - c}; }).filter(p => p.n > 0); if (!picks[key].length) delete picks[key]; }
       shopStart({...newShop(), edit: 1, from: gone ? todayISO() : sh.from, n: Math.min(shopMax(), sh.n - gone), picks, got: {...sh.got}, force: {...sh.force}}); break;
     }
-    case 'dp-n': if (!premium() && dpPlan.n + +el.dataset.n > FREE_SHOP) { premSheet('lista'); break; } dpPlan.n = Math.min(shopMax(), Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
+    case 'dp-n': if (!premium() && dpPlan.n + +el.dataset.n > shopMax()) { premSheet('lista'); break; } dpPlan.n = Math.min(shopMax(), Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
     case 'dp-swap': { const x = shopItems(dpPlan).find(y => y.key === k); if (!x) break; const p = dpPlan.picks[k]; dpEdit = {key: k, split: !!p && p.length > 1, parts: p ? p.map(y => ({...y})) : [{f: x.it.opts[0].f, q: x.it.opts[0].q, n: x.days.length}]}; dpSwapSheet(); break; }
     case 'dp-split': { dpEdit.split = !!el.dataset.v; if (!dpEdit.split) { const n = dpEdit.parts.reduce((t, p) => t + p.n, 0); dpEdit.parts = [{...dpEdit.parts[0], n}]; } dpSwapSheet(); break; }
     case 'dp-pick': { dpPick(el.dataset.f, +el.dataset.q); dpSwapSheet(); if (dpEdit.split) { $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0; } break; }
@@ -5555,6 +5535,7 @@ const GEN = {
   carbBf: ['Aveia em flocos', 'Pão de forma integral', 'Goma de tapioca', 'Pão francês'],
   fruit: ['Banana prata', 'Maçã', 'Mamão formosa', 'Pera', 'Laranja pera', 'Tangerina poncã'],
   yog: ['Iogurte natural integral'],
+  yogSL: ['Iogurte natural integral sem lactose'], // só quando a pessoa não pode o comum
   whey: ['Whey protein concentrado', 'Queijo cottage', 'Proteína isolada de soja (pó)'],
   lean: ['Peito de frango desfiado', 'Peito de peru fatiado', 'Ovo inteiro cozido', 'Whey protein concentrado'],
   cottage: ['Queijo cottage', 'Queijo minas frescal', 'Ricota'],
@@ -5568,6 +5549,24 @@ const GEN = {
   nut: ['Castanha de caju', 'Mix de castanhas', 'Amendoim cru', 'Pasta de amendoim integral'],
 };
 const GEN_PROC = new Set(['Whey protein concentrado', 'Proteína isolada de soja (pó)', 'Proteína texturizada de soja (seca)', 'Peito de peru fatiado', 'Pão de forma integral', 'Atum em conserva (água)']);
+/* para o plano fechar os micronutrientes (Gian 02/01/2027: "o ideal é que o plano gere um bom"): só entram quando falta algum.
+   GEN_MI = opções a mais para o mesmo lugar do prato; GEN_MAIS = o que pode entrar a mais em cada tipo de refeição [nome, gramas] */
+const GEN_MI = {
+  // espinafre só refogado, no lugar do legume e uma vez no dia: o cálcio e o ferro dele o corpo aproveita pouco
+  leaf: ['Agrião', 'Rúcula', 'Couve manteiga crua'],
+  veg: ['Couve refogada', 'Espinafre refogado', 'Abóbora cabotiá cozida', 'Quiabo cozido', 'Vagem cozida'],
+  bean: ['Feijão preto cozido', 'Grão-de-bico cozido'],
+  fruit: ['Goiaba vermelha', 'Manga', 'Kiwi'],
+  yog: ['Iogurte natural desnatado'],
+  lean: ['Tofu'],
+};
+const GEN_MAIS = {
+  main: [['Couve refogada', 60]],
+  bf: [['Leite desnatado', 200], ['Leite semidesnatado', 200], ['Leite desnatado sem lactose', 200], ['Chia', 10], ['Linhaça', 10]],
+  snack: [['Leite desnatado', 200], ['Leite semidesnatado', 200], ['Leite desnatado sem lactose', 200], ['Chia', 10], ['Linhaça', 10], ['Semente de abóbora', 15], ['Goiaba vermelha', 100]],
+};
+// quanto pode crescer uma porção fixa (feijão, legumes, folhas, fruta, iogurte) para fechar os micronutrientes
+const GEN_MAX = {leaf: 80, veg: 150, bean: 140, yog: 200, yogSL: 200};
 // lê a tela de horários e monta o rascunho
 function planGenerate() {
   const all = [];
@@ -5594,7 +5593,7 @@ function planGenBuild() {
   // carbo: mais nas refeições de 1 a 3h30 antes do treino e nas até 2h30 depois (recuperação)
   const trm = toMin(g.tr), nearTr = m => { const t = mealTime(m); if (trm == null || t == null) return false; const d = t - trm; return (d >= -210 && d <= -60) || (d >= 0 && d <= 150); };
   const wc = m => wt[kind[m.id]] * (nearTr(m) ? 1.5 : 1), wcsum = meals.reduce((t, m) => t + wc(m), 0);
-  const F = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
+  const FM = {}, F = n => FM[n] ||= food('b:' + slug(n)) || allFoods().find(f => f.n === n); // guardado: a conta pergunta milhares de vezes
   const rq = q => q >= 20 ? Math.round(q / 5) * 5 : Math.round(q);
   // tira o que a pessoa não come; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
@@ -5604,7 +5603,7 @@ function planGenBuild() {
   // o principal é "o básico do básico (alimentos in natura)" (Gian 02/01): pó, embutido e pão de pacote só entram se faltar
   // (menos na lista de quem não come carne nem ovo: sem a soja texturizada, os macros não fecham)
   const gproc = list => list === GEN.protVeg ? new Set() : GEN_PROC, basico = (l, X) => [...l.filter(n => !X.has(n)), ...l.filter(n => X.has(n))];
-  const L = (list, key, pk) => { const ok0 = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F), X = gproc(list), ok = basico(ok0, X), nb = ok.filter(n => !X.has(n)).length || ok.length; const r = ok.length ? (seed * (slot++ + 1)) % nb : 0; const rot = [...ok.slice(r, nb), ...ok.slice(0, r), ...ok.slice(nb)], gone = n => { const f = F(n); return !!f && outOf(f.id); }, l0 = [...rot.filter(n => !gone(n)), ...rot.filter(gone)]; if (pk && pick[pk] && ok.includes(pick[pk])) { const l = [pick[pk], ...l0.filter(n => n !== pick[pk])]; l.def = l0[0]; return l; } return l0; };
+  const L = (list, key, pk) => { const ok0 = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F), X = gproc(list), ok = basico(ok0, X), nb = ok.filter(n => !X.has(n)).length || ok.length; const r = ok.length ? (seed * (slot++ + 1)) % nb : 0; const rot = [...ok.slice(r, nb), ...ok.slice(0, r), ...ok.slice(nb)], gone = n => { const f = F(n); return !!f && outOf(f.id); }, l0 = [...rot.filter(n => !gone(n)), ...rot.filter(gone)]; if (pk && pick[pk] && (ok.includes(pick[pk]) || (GEN_MI[gname(list)] || []).includes(pick[pk]) && !avoided(F(pick[pk]).id))) { const l = [pick[pk], ...l0.filter(n => n !== pick[pk])]; l.def = l0[0]; return l; } return l0; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
@@ -5624,7 +5623,7 @@ function planGenBuild() {
       // lanches variados: iogurte com fruta e whey; pão com queijo; à noite, tapioca com ovo
       const n = snackN++, late = (mealTime(m) ?? 0) >= 20 * 60 || /ceia/i.test(m.name);
       if (late) { vary(GEN.egg, 'p', 50, 150); vary(GEN.clara, 'p', 30, 150); vary(GEN.tapioca, 'c', 15, 60); vary(GEN.nut, 'g', 8, 30); }
-      else if (n % 2 === 0) { fix(GEN.yog, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); if (items.length && items[items.length - 1].key === 'p') items[items.length - 1].leve = [40, 150]; vary(GEN.nut, 'g', 8, 30); }
+      else if (n % 2 === 0) { fix(L(GEN.yog, 'p').length ? GEN.yog : GEN.yogSL, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); if (items.length && items[items.length - 1].key === 'p') items[items.length - 1].leve = [40, 150]; vary(GEN.nut, 'g', 8, 30); }
       else { vary(GEN.cottage, 'p', 30, 80); vary(GEN.lean, 'p', 15, 90); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
     }
     built.push({m, tg, items});
@@ -5722,6 +5721,50 @@ function planGenBuild() {
       let kb = null, db = 0; for (const k of MKS) { if (k === 'na') continue; const d = adq(best.v1, k) - adq(v0, k); if (d > db) { db = d; kb = k; } }
       if (kb) x.mi = kb;
     }
+    // ainda falta algum? Passa da troca simples: outras opções para o mesmo lugar do prato, porção maior de feijão, legume e
+    // folha, e até 3 alimentos a mais no dia. Cada passo é o que mais diminui a falta sem tirar os macros do lugar
+    const gapK = MKS.filter(k => k !== 'na'), falta = v => gapK.reduce((t, k) => { const d = Math.max(0, 1 - v[k] / MG[k]); return t + d + 3 * d * d; }, 0) + 3 * Math.max(0, v.na / MG.na - 1);
+    const podeMi = n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)) && !outOf(f.id); };
+    const e1 = built.map(mErr), pkn = x => (x.pk || '').split('|')[1]; let mais = 0;
+    const foto = b => b.items.map(x => [x, x.list, x.q]), volta = (b, ph) => { b.items = ph.map(([x, l, q]) => { x.list = l; x.q = q; return x; }); };
+    const passos = b => { // cada passo muda a refeição e diz em que item mexeu
+      const out = [], pl = n => n.split(' ')[0], ver = /^(Couve|Espinafre|Iogurte|Ovo|Feijão)$/; // couve crua e refogada no mesmo prato é repetir
+      const tem = (n, y) => b.items.some(x => x !== y && x.q > 0 && (x.list[0] === n || ver.test(pl(n)) && pl(x.list[0]) === pl(n))) || /^Espinafre/.test(n) && built.some(c => c.items.some(x => x !== y && /^Espinafre/.test(x.list[0])));
+      for (const x of b.items) {
+        if (x.extra || !(x.q > 0)) continue;
+        const nm = pkn(x), X = GEN_PROC;
+        if (!x.picked) for (const n of new Set([...x.list.slice(1), ...(GEN_MI[nm] || [])])) if (n !== x.list[0] && !tem(n, x) && !X.has(n) && podeMi(n)) out.push(() => {
+          const q0 = x.q, f0 = F(x.list[0]), f1 = F(n); x.list = [n, ...x.list.filter(y => y !== n)];
+          if (x.fixed && x.key !== 'k' && f0[x.key] && f1[x.key]) x.q = rq(Math.min(q0 * 1.6, 200, q0 * f0[x.key] / f1[x.key]));
+          return x;
+        });
+        const mx = x.fixed && GEN_MAX[nm]; if (mx && x.q < mx) out.push(() => { x.q = Math.min(mx, x.q + (nm === 'leaf' ? 15 : 30)); return x; });
+      }
+      if (mais < 3 && !b.items.some(x => x.extra)) for (const [n, q] of GEN_MAIS[kind[b.m.id]]) {
+        if (tem(n) || !podeMi(n) || /sem lactose/.test(n) && podeMi('Leite desnatado') || /^Leite/.test(n) && b.items.some(x => /^Iogurte/.test(x.list[0]))) continue;
+        out.push(() => { const x = {list: [n], q, key: 'k', fixed: true, extra: 1}; b.items = [...b.items, x]; return x; });
+      }
+      return out;
+    };
+    for (let n = 0; n < 14; n++) {
+      const v0 = dayV(), s0 = falta(v0); if (!gapK.some(k => v0[k] < MG[k])) break;
+      let best = null;
+      built.forEach((b, bi) => {
+        const ph = foto(b), c0 = mCost(b), ne = ph.length;
+        for (const go of passos(b)) {
+          const x = go(); opt(b);
+          if (!b.items.some(y => y.picked && !(y.q > 0)) && mErr(b) <= Math.max(e1[bi] * 1.15, e1[bi] + 40) && (prio !== 'preco' || mCost(b) <= c0 + 0.6)) {
+            const vb = mealMi(b), v1 = Object.fromEntries(MK.map(k => [k, v0[k] - mv[bi][k] + vb[k]])), gain = s0 - falta(v1) - (b.items.length > ne ? 0.06 : 0);
+            if (gain > 0.02 && (!best || gain > best.gain)) best = {bi, x, ph: foto(b), gain, v1};
+          }
+          volta(b, ph);
+        }
+      });
+      if (!best) break;
+      const b = built[best.bi]; volta(b, best.ph); mv[best.bi] = mealMi(b); if (best.x.extra) mais++;
+      let kb = null, db = 0; for (const k of gapK) { const d = Math.min(1, best.v1[k] / MG[k]) - Math.min(1, v0[k] / MG[k]); if (d > db) { db = d; kb = k; } }
+      if (kb) best.x.mi = kb;
+    }
   }
   {
     const mErr = b => ['p', 'c', 'g'].reduce((t, mm) => t + Math.abs(sumOf(b.items, mm) - b.tg[mm]) * (mm === 'g' ? 9 : 4), 0);
@@ -5745,6 +5788,8 @@ function planGenBuild() {
       });
     }
   }
+  // o que o app pôs em cada lugar, para a pessoa poder voltar depois de escolher outro
+  for (const {items} of built) for (const x of items) { const was = (sheetCtx.def ||= {}); if (!x.pk) continue; if (!x.picked) was[x.pk] = x.list[0]; else if (was[x.pk] && was[x.pk] !== x.list[0] && x.alts && !x.alts.includes(was[x.pk]) && !avoided(F(was[x.pk]).id)) x.alts.unshift(was[x.pk]); }
   const choices = {};
   for (const {m, items} of built) {
     for (const x of items) x.q = rq(x.q);
@@ -5778,13 +5823,13 @@ function genPreviewHtml(v, first) {
       return t && pricesOn() ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
     ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     ${tot.p > v.gen.p * 1.1 ? `<div class="small muted" style="margin-bottom:6px">A proteína ficou ${fmt0(tot.p - v.gen.p)} g acima da meta, com menos carbo no lugar.</div>` : ''}
-    ${(() => { const t = microLine(v); return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}</div>` : ''; })()}
+    ${(() => { const t = microLine(v), b = t && restrOn().includes('vegano') && planMicro(v).v.b12 < microGoals().b12 * 0.7; return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}${b ? ' ' + B12_VEG : ''}</div>` : ''; })()}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · ${LM.p} ${v.gen.p} · ${LM.c} ${v.gen.c} · ${LM.g} ${v.gen.g} g. Toque num alimento para trocar. No ×, sai o que você não come.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
       const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi && microOn() ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
       return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small class="gp-t">${icon('troca')}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
         ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}${outOf(a.id) ? ' <small>acabou</small>' : ''}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
-    ${(() => { const n = Object.values(cardGen(v, v.mealsCfg)).reduce((a, l) => a + l.length, 0); return n ? `<div class="small muted" style="margin-bottom:10px">O plano já vem com ${n} ${n === 1 ? 'variação' : 'variações'} de refeição, em <b>Dieta › Cardápio</b>.</div>` : ''; })()}
+    ${(() => { const n = Object.values(cardGen(v, v.mealsCfg)).reduce((a, l) => a + l.length, 0); return n ? `<div class="small muted" style="margin-bottom:10px">O plano já vem com ${n} ${n === 1 ? 'variação' : 'variações'} de refeição, em <b>Plano › Cardápio</b>.</div>` : ''; })()}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
     <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
     <button class="btn primary wide" data-action="plan-gen-use">Sim, usar este plano</button>
@@ -5802,7 +5847,7 @@ function planGenUse() {
   (S.planVers ||= []).push(v); S.plan.u = now(); S.settings.u = now(); rotatePlans(); cur.planV = v.id;
   if (wizOn()) { wizGen = null; S.settings.wiz++; save(); closeSheet(true); render(); scrollTo(0, 0); toast('Plano salvo'); return; }
   save(); closeSheet(); render();
-  toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Dieta › Plano)` : 'Plano salvo em Dieta › Plano');
+  toast(v.from > todayISO() ? `Plano salvo: começa em ${shortDate(v.from)} (Plano › Meu plano)` : 'Plano salvo em Plano › Meu plano');
 }
 const planEdit = {}, planOpen = {};
 // troca o principal de um item do plano (Gian 02/01: "qualquer troca seja possível"). O que estava ajustado de hoje em diante para o alimento antigo volta para a porção nova
@@ -5883,29 +5928,73 @@ function cardGen(P, ms = pmeals(P)) {
       // o que fica bem abaixo do principal naquela refeição (mais de um décimo da meta do dia) é dito na tela
       const low = MORD.filter(k => k !== 'na' && k !== 'vd' && (b0[k] - r.v[k]) / MG[k] > 0.1);
       const n1 = genFood(t.i[0][0][0]) ? r.l.find(x => t.i[0][0].includes(x.f.n)) : null;
-      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + ti * 0.002});
+      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, r: t.r, v: t.v, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + ti * 0.002});
     });
     // variedade: a proteína muda em relação ao plano e às outras; só depois repete a proteína com outro acompanhamento
-    const res = [], bc = eat.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0], igual = (a, b) => a && b && (a.f.id === b.f.id || sameFood(a.f, b.f));
+    // primeiro as 5 mais variadas; as que sobram viram outras levas, com a mesma regra, para quem pede "Ver outras" (Gian 02/01)
+    const all = [], bc = eat.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0], igual = (a, b) => a && b && (a.f.id === b.f.id || sameFood(a.f, b.f));
     cand.sort((a, b) => a.j - b.j);
-    for (const nivel of [0, 1, 2]) for (const x of cand) {
-      if (res.length >= CARD_MAX) break; if (res.includes(x)) continue;
-      const todos = [{p0: main, c0: bc}, ...res];
-      if (nivel === 0 ? todos.some(y => igual(x.p0, y.p0)) : todos.some(y => igual(x.p0, y.p0) && (nivel === 1 || !res.includes(y)) && igual(x.c0, y.c0))) continue;
-      res.push(x);
+    for (let pg = 0; ; pg++) {
+      const res = [];
+      // a leva 1 usa a reserva (r) só se faltar; da 2 em diante, prato vegetal (v) só para quem é vegetariano
+      for (const falta of pg ? [1] : [0, 1]) for (const nivel of [0, 1, 2]) for (const x of cand) {
+        if (res.length >= CARD_MAX) break; if (res.includes(x) || all.includes(x) || (x.r && !falta) || (pg && x.v && !veg)) continue;
+        const todos = [{p0: main, c0: bc}, ...res];
+        if (nivel === 0 ? todos.some(y => igual(x.p0, y.p0)) : todos.some(y => igual(x.p0, y.p0) && (nivel === 1 || !res.includes(y)) && igual(x.c0, y.c0))) continue;
+        res.push(x);
+      }
+      if (!res.length) break;
+      if (!pg) res.forEach(x => used.add(x.id));
+      all.push(...res.sort((a, b) => a.j - b.j).map(x => Object.assign(x, {pg})));
     }
-    res.forEach(x => used.add(x.id)); out[m.id] = res.sort((a, b) => a.j - b.j);
+    out[m.id] = all;
   });
   cardMemo = {key, r: out}; return out;
 }
 // os dias em que dá para escolher: hoje e os próximos 6, enquanto valer o mesmo plano que o diário usa
+// Light (Gian 02/01): "escolher uma variação do cardápio apenas 3x por semana", com pergunta antes de gastar, e "vai renovando toda sexta à noite" (18h).
+// S.settings.cardUso = {hora do uso: 1, ou 0 se foi desfeito}; mergeData junta os dos dois aparelhos. Ver não gasta, e voltar à principal também não
+const cardWeek = () => { const d = new Date(), a = (d.getDay() + 2) % 7; return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (a || d.getHours() >= 18 ? a : 7), 18).getTime(); };
+const cardLeft = () => { const w = cardWeek(); return Math.max(0, FREE_CARD - Object.entries(S.settings.cardUso || {}).filter(([t, v]) => v && +t >= w).length); };
+function cardSpend() { // gasta um uso e devolve a função que o devolve
+  const u = S.settings.cardUso ||= {}, t = now(), w = cardWeek() - 7 * 864e5; for (const k in u) if (+k < w) delete u[k];
+  u[t] = 1; S.settings.u = t;
+  return () => { (S.settings.cardUso ||= {})[t] = 0; S.settings.u = now(); };
+}
+const cardLeftTxt = n => n ? `${n === 1 ? 'resta 1' : 'restam ' + n} nesta semana` : 'sem usos nesta semana';
+function cardAsk(date, m, v) {
+  const n = cardLeft(), back = sheetCtx && sheetCtx.cardL, ver = `data-action="card-see" data-meal="${m.id}" data-v="${v.id}" data-d="${date}"`;
+  openSheet(n ? `<h2>Usar 1 das suas variações da semana?</h2><div style="margin-top:6px"><b>${esc(v.n)}</b><div class="small muted">${esc(m.name)}, ${cardDayN(date)}</div></div>
+    <div class="cd-u" aria-hidden="true">${Array.from({length: Math.max(FREE_CARD, n)}, (_, i) => `<i class="${i < n - 1 ? 'on' : i === n - 1 ? 'vai' : ''}"></i>`).join('')}</div>
+    <div class="small muted" style="text-align:center">${n === 1 ? 'É a última desta semana.' : `Depois desta, ${n === 2 ? 'sobra 1' : 'sobram ' + (n - 1)}.`} Renova na sexta, às 18h.</div>
+    <div class="row" style="margin-top:16px"><button class="btn" ${ver}>Agora não</button><div class="spacer"></div><button class="btn primary" data-action="card-use" data-ok="1" data-meal="${m.id}" data-v="${v.id}" data-d="${date}">Sim, usar 1</button></div>`
+    : `<h2>Suas variações da semana acabaram</h2><div class="muted">No Light são ${FREE_CARD} por semana. Na sexta, às 18h, voltam a ser ${FREE_CARD}.</div>
+    <div class="small muted" style="margin-top:8px">Trocar um alimento de cada vez continua livre.</div>
+    ${S.demo ? '' : pqBt('card', v.id, `data-action="card-pq" data-meal="${m.id}" data-v="${v.id}" data-d="${date}"`)}
+    <div class="row" style="margin-top:16px"><button class="btn" ${ver}>Voltar</button><div class="spacer"></div>${premBtn('cardapio')}</div>`);
+  sheetCtx = {cardL: back};
+}
+// "Ver outras": mostra a próxima leva de variações daquela refeição; depois da última volta à primeira. Não mexe no que já está marcado em algum dia
+const cardPgs = vs => vs.length ? vs[vs.length - 1].pg + 1 : 0;
+const cardPg = (mid, vs) => { const n = cardPgs(vs); return n ? ((S.settings.cardPg || {})[mid] || 0) % n : 0; };
+const cardOutras = mid => premium() || pqTem('outras', mid);
+function cardMore(mid, date, sheet) {
+  const vs = cardGen(S.plan)[mid] || [], n = cardPgs(vs); if (!cardOutras(mid)) return premSheet('cardapio', mid); if (n < 2) return;
+  (S.settings.cardPg ||= {})[mid] = (cardPg(mid, vs) + 1) % n; S.settings.u = now(); save();
+  if (sheet) { const y = $('#sheet').scrollTop; cardSheet(date, mid); $('#sheet').scrollTop = y; } else render();
+}
 const cardDays = () => { const t = todayISO(); return Array.from({length: 7}, (_, i) => addDays(t, i)).filter(d => planFor(d) === S.plan); };
 const cardOn = date => mod('diet') && date >= todayISO() && !sugOff(date) && planFor(date) === S.plan;
 const cardBase = m => ({id: '', n: 'Principal', l: (S.plan.meals[m.id] || []).map(it => ({f: food(it.opts[0]?.f), q: it.opts[0]?.q || 0})).filter(x => x.f)});
 const cardDayN = d => d === todayISO() ? 'hoje' : d === addDays(todayISO(), 1) ? 'amanhã' : `${WEEKDAYS[parseISO(d).getDay()].toLowerCase()}, ${shortDate(d)}`;
-function cardUse(date, mid, id) {
-  const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v) || (id && !premium())) return;
-  if (dayShut(date)) return premSheet('dias');
+// sim: a pessoa já confirmou o uso. pago: o uso saiu das moedas e não conta nos da semana
+function cardUse(date, mid, id, sim, pago) {
+  const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v)) return;
+  if (dayShut(date)) return premSheet('dias', date);
+  const gasta = v && !premium(); if (gasta && ((getDay(date).card || {})[mid] || {}).v === id) return;
+  if (gasta && !pago && (!sim || !cardLeft())) return cardAsk(date, m, v);
+  if (gasta && pago && !pqGasta(PQ_USO.card.q, 'card', id)) return;
+  const volta = gasta ? pago ? pqVolta() : cardSpend() : null;
   const before = JSON.stringify(getDay(date));
   editDay(date, d => {
     for (const it of S.plan.meals[mid] || []) { for (const k of ['adj', 'adjO', 'adjU', 'fim']) if (d[k]) delete d[k][it.id]; if (v) (d.adj ||= {})[it.id] = 0; }
@@ -5914,25 +6003,27 @@ function cardUse(date, mid, id) {
     if (v) { (d.extra ||= {})[mid] = v.l.map(x => ({id: uid(), f: x.f.id, q: x.q, own: 1, cv: v.id})); (d.card ||= {})[mid] = {v: v.id, n: v.n}; }
   });
   compMemo = {}; if (!$('#sheet').hidden) closeSheet(true); render();
-  toast(`${v ? v.n : 'Principal'} no ${mealShort(m).toLowerCase()} de ${cardDayN(date)}`.replace(/ no (ceia)/, ' na $1'), () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); compMemo = {}; save(); render(); });
+  toast(`${v ? v.n : 'Principal'} no ${mealShort(m).toLowerCase()} de ${cardDayN(date)}`.replace(/ no (ceia)/, ' na $1'), () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); if (volta) volta(); compMemo = {}; save(); render(); });
 }
 const cardMac = t => `${fmt0(t.k)} kcal · ${LM.p} ${fmt0(t.p)} · ${LM.c} ${fmt0(t.c)} · ${LM.g} ${fmt0(t.g)} g`;
 const cardArt = l => mealArt(l.map(x => ({n: x.f.n, p: macrosOf(x.f, x.q).p})));
 const cardLow = x => x.low && x.low.length ? `Menos ${juntaE(x.low.slice(0, 3).map(k => MINFO[k][0].toLowerCase()))}` : '';
 const juntaE = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
-function cardRow(x, date, m, on, lock) {
+function cardRow(x, date, m, on) {
   const nomes = x.l.map(y => y.f.n.split(',')[0].replace(/ (cozid[oa]|grelhad[oa])$/, '')).join(', ');
-  return `<button class="opt cd-o ${on ? 'current' : ''}" ${lock ? 'disabled' : `data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}"`}>${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : 'Do seu plano')}</b><small>${esc(nomes)}</small>${lock ? '' : `<small>${cardMac(x.t || cardSum(x.l))}</small>`}</span>${on ? `<span class="chip-s ok">no dia</span>` : lock ? '' : '<i class="seta cd-s"></i>'}</button>`;
+  return `<button class="opt cd-o ${on ? 'current' : ''}" data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}">${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : 'Do seu plano')}</b><small>${esc(nomes)}</small><small>${cardMac(x.t || cardSum(x.l))}</small></span>${on ? `<span class="chip-s ok">no dia</span>` : '<i class="seta cd-s"></i>'}</button>`;
 }
-// as opções de uma refeição: a do plano para todos; as variações com a assinatura
+// as opções de uma refeição: a do plano e as variações. No Light todas se abrem, e usar gasta um dos usos da semana
 function cardListHtml(date, m) {
   const b = cardBase(m), vs = cardGen(S.plan)[m.id] || [], act = ((getDay(date).card || {})[m.id] || {}).v || '', pr = premium();
+  const ou = cardOutras(m.id), pg = ou ? cardPg(m.id, vs) : 0, n = cardPgs(vs), i0 = vs.findIndex(x => x.pg === pg), leva = vs.filter(x => x.pg === pg), dia = vs.find(x => x.id === act);
+  const lista = dia && !leva.includes(dia) ? [dia, ...leva] : leva; // a do dia fica sempre à vista
   if (!b.l.length) return '<div class="small muted">Sem alimentos nesta refeição do plano.</div>';
   return `<div class="cd-h">Principal</div>${cardRow(b, date, m, !act)}
-    ${vs.length ? `<div class="cd-h">Variações</div>${premWrap('cardapio', vs.map(x => cardRow(x, date, m, act === x.id, !pr)).join(''))}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
+    ${vs.length ? `<div class="cd-m"><div class="cd-h">Variações${!pr ? ` <small>${cardLeftTxt(cardLeft())}</small>` : n > 1 ? ` <small>${leva.length > 1 ? `${i0 + 1} a ${i0 + leva.length}` : i0 + 1} de ${vs.length}</small>` : ''}</div>${n > 1 ? `<button class="btn soft sm" data-action="card-more" data-meal="${m.id}" data-d="${date}">${ou ? '' : icon('cadeado')}${pg + 1 < n ? 'Ver outras' : 'Ver as primeiras'}</button>` : ''}</div>${lista.map(x => cardRow(x, date, m, act === x.id)).join('')}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
 }
 function cardSee(date, mid, id) {
-  const m = S.settings.meals.find(x => x.id === mid), b = m && cardBase(m), x = id ? (cardGen(S.plan)[mid] || []).find(y => y.id === id) : b; if (!x || (id && !premium())) return;
+  const m = S.settings.meals.find(x => x.id === mid), b = m && cardBase(m), x = id ? (cardGen(S.plan)[mid] || []).find(y => y.id === id) : b; if (!x) return;
   const day = getDay(date), act = ((day.card || {})[mid] || {}).v || '', on = act === id, ate = (day.meals[mid] || []).length > 0, low = cardLow(x), back = sheetCtx && sheetCtx.cardL;
   openSheet(`<h2>${id ? esc(x.n) : 'Principal'}</h2><div class="small muted" style="margin-bottom:6px">${esc(m.name)}</div>
     <div class="plan-sum">${cardMac(x.t || cardSum(x.l))}</div>
@@ -5955,7 +6046,7 @@ function renderCardapio() {
   if (!has || sugOff(date)) { view.innerHTML = `<section class="card"><div class="small muted">${has ? (sugState(date) === 'hq' ? 'Antes do cardápio, responda às perguntas de saúde no alto de Hoje.' : 'O cardápio fica desligado para a sua dieta.') : 'O cardápio sai do seu plano. Gere ou monte um plano em <b>Plano</b> primeiro.'}</div></section>`; return; }
   const day = getDay(date), vs = cardGen(S.plan);
   view.innerHTML = `<section class="card"><div class="cd-d" role="group" aria-label="Dia">${days.map((d, i) => `<button class="${d === date ? 'on' : ''}" data-action="card-day" data-d="${d}" aria-pressed="${d === date}"><small>${i ? WEEKDAYS[parseISO(d).getDay()] : 'Hoje'}</small><b>${parseISO(d).getDate()}</b></button>`).join('')}</div>
-    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>${dayShut(date) ? shutCard() : ''}
+    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>${dayShut(date) ? shutCard(date) : ''}
     <h2 class="section-title">Refeições</h2>${S.settings.meals.map(m => {
       const b = cardBase(m); if (!b.l.length) return '';
       const c = (day.card || {})[m.id], op = planOpen['cd' + m.id], n = (vs[m.id] || []).length, v = c && (vs[m.id] || []).find(x => x.id === c.v);
@@ -5991,16 +6082,7 @@ function renderPlan() {
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} na lista do que você não come.` : 'Itens que tinham saído do plano podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
 `
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
-      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}
-    <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:8px"><summary>Data e nome</summary>
-      <div class="grid2" style="margin-top:6px">
-        <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
-        <div class="field"><label for="pv-name">Nome</label><input class="input" id="pv-name" value="${esc(P.name || '')}" placeholder="ex.: Nutri dezembro"></div>
-      </div>
-      ${P.gen ? `<div class="small muted" style="margin-top:6px">Gerado para ${fmt0(P.gen.k)} kcal · ${LM.p} ${fmt0(P.gen.p)} · ${LM.c} ${fmt0(P.gen.c)} · ${LM.g} ${fmt0(P.gen.g)} g</div>` : ''}
-      <div class="small muted" style="margin-top:6px">Cada dia usa o plano que valia nele. Um plano com data futura entra sozinho no dia.</div>
-      ${tot0.k ? `<button class="linkish small" data-action="plan-del-ver" data-id="${P.id}" style="margin-top:8px">${P === S.plan ? 'Cancelar este plano' : 'Apagar este plano'}</button>` : ''}
-    </details></section>
+      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}</section>
     <h2 class="section-title">Refeições</h2>`;
   for (const [mi, m] of meals.entries()) {
     const items = P.meals[m.id] || [], ed = !!planEdit[m.id];
@@ -6042,6 +6124,15 @@ function renderPlan() {
   html += `<button class="btn soft wide" data-action="add-meal" >+ Refeição</button>
     <h2 class="section-title">Meus planos</h2><section class="card pl-v">${tot0.k || vers.length > 1 ? [...vers].reverse().map(v => { const now1 = v === S.plan, k = pmeals(v).reduce((a, m) => (v.meals[m.id] || []).reduce((b, it) => b + optM(it).k, a), 0);
       return `<div class="pl-r sw-row" data-action="plan-ver" data-id="${v.id}" role="button" tabindex="0" aria-pressed="${v === P}"${swA([['plan-del-ver', '−', now1 ? 'Cancelar' : 'Apagar', 3, {id: v.id}]])}><div class="nm"><b>${esc(v.name || 'Meu plano alimentar')}</b><span>${v.from ? (v.from > t0 ? 'a partir de ' : 'desde ') + shortDate(v.from) : 'desde o início'}${k ? ` · ${fmt0(k)} kcal` : ''}</span></div>${now1 ? '<span class="chip-s">valendo hoje</span>' : v === P ? '<span class="chip-s">aberto</span>' : ''}</div>`; }).join('') : ''}
+      <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:12px"><summary>Editar data e nome</summary>${vers.length > 1 ? `<div class="small muted" style="margin-top:6px">Do plano aberto: ${esc(P.name || 'Meu plano alimentar')}. Para mudar outro, toque nele na lista.</div>` : ''}
+      <div class="grid2" style="margin-top:6px">
+        <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
+        <div class="field"><label for="pv-name">Nome</label><input class="input" id="pv-name" value="${esc(P.name || '')}" placeholder="ex.: Nutri dezembro"></div>
+      </div>
+      ${P.gen ? `<div class="small muted" style="margin-top:6px">Gerado para ${fmt0(P.gen.k)} kcal · ${LM.p} ${fmt0(P.gen.p)} · ${LM.c} ${fmt0(P.gen.c)} · ${LM.g} ${fmt0(P.gen.g)} g</div>` : ''}
+      <div class="small muted" style="margin-top:6px">Cada dia usa o plano que valia nele. Um plano com data futura entra sozinho no dia.</div>
+      ${tot0.k ? `<button class="linkish small" data-action="plan-del-ver" data-id="${P.id}" style="margin-top:8px">${P === S.plan ? 'Cancelar este plano' : 'Apagar este plano'}</button>` : ''}
+    </details>
       <div class="row wrap" style="margin-top:12px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Novo plano</button></div></section>` + cfgDiet() + '<button class="linkish small fo-btn" data-action="fontes">De onde vêm os números</button>';
   view.innerHTML = html;
 }
@@ -6297,7 +6388,7 @@ function kcalBars(n) {
   for (let i = n - 1; i >= 0; i--) days.push(addDays(end, -i));
   const vals = days.map(d => { const x = S.days[d]; return {d, v: x && dayHasFood(x) ? dayTotal(x).k : null}; });
   const got = vals.filter(v => v.v != null && v.d !== end); // média só de dias completos
-  if (!got.length) return '<div class="empty">Marque as refeições no Diário para ver as calorias aqui.</div>';
+  if (!got.length) return '<div class="empty">Marque as refeições em Hoje para ver as calorias aqui.</div>';
   const avg = got.reduce((s, v) => s + v.v, 0) / got.length;
   const plan = planDayTotal().k;
   const W = 380, H = 170, L = 38, R = 8, T = 18, B = 22;
@@ -6856,11 +6947,16 @@ function microCardHtml(date) {
 function planMicroHtml(P) {
   if (!microOn() || isMinor() || diaryOnly() || P.sugOff) return '';
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
-  const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
-  return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
-    <div class="mi-grid" style="margin-top:8px">${microRows(r, G)}</div>
+  // o aviso é só o símbolo (Gian 02/01/2027: "mais discreto, talvez um botão com alertas"); o que falta aparece ao abrir.
+  // Suplemento da lista com o nutriente cobre a falta
+  const sup = {}; if (mod('supps')) for (const n of supps()) for (const [k, x] of Object.entries(suppDose(n))) sup[k] = (sup[k] || 0) + x;
+  const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] + (sup[k] || 0) < G[k] * 0.7), b12 = low.includes('b12') && restrOn().includes('vegano');
+  const falta = low.length ? `<div class="small mi-falta">Abaixo da meta: <b>${esc(juntaE(low.map(miLow)))}</b>.${b12 ? ` ${B12_VEG}` : ''}${P === S.plan && low.some(k => k !== 'b12' || !b12) ? ' Um plano novo já sai perto das metas. <button class="linkish small" data-action="plan-gen">Gerar outro plano</button>' : ''}</div>` : '';
+  return `<details class="mi-in pmi" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''}><summary class="linkish small">Micronutrientes${low.length ? `<span class="mi-al" role="img" aria-label="Há nutrientes abaixo da meta">${icon('alerta')}</span>` : ''}</summary>
+    ${falta}<div class="mi-grid">${microRows(r, G)}</div>
     <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos. Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div></details>`;
 }
+const B12_VEG = 'Comida vegetal quase não tem B12: numa dieta vegana ela costuma vir de suplemento.';
 // refeições do dia que ainda dá para mudar: hoje, as que não passaram; dia adiante, todas
 function microOpenMeals(date) {
   const t = todayISO(); if (date < t) return [];
@@ -7051,7 +7147,7 @@ function dietWeekHtml(t, sel = t) {
       cls = st;
       mark = st === 'ok' ? '✓' : st === 'over' ? '+' : '−';
     }
-    cells.push(`<div class="tw-c"><button class="tw ${cls} ${fut ? 'fut' : ''} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${fmtDM(d)}${has ? `, ${fmt0(tot.k)} kcal` : fut && plan.k ? `, planejado ${fmt0(plan.k)} kcal` : ''}">
+    cells.push(`<div class="tw-c"><button class="tw ${cls} ${fut ? 'fut' : ''} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="hoje" data-d="${d}" aria-label="${fmtDM(d)}${has ? `, ${fmt0(tot.k)} kcal` : fut && plan.k ? `, planejado ${fmt0(plan.k)} kcal` : ''}">
       <span class="tw-d">${WEEKDAYS[parseISO(d).getDay()][0]}</span>
       <span class="tw-l">${has ? kShort(tot.k) : fut && plan.k ? kShort(plan.k) : '—'}</span>
       <span class="tw-m">${mark}</span></button>${twDate(d)}</div>`);
@@ -7362,8 +7458,9 @@ function noPlanCard() {
     ${can ? '<div class="small" style="margin-bottom:10px">O app monta um com o que você já respondeu.</div><button class="btn primary wide" data-action="plan-quick">Montar com as minhas respostas</button>' : ''}
     <button class="btn soft wide" ${can ? 'style="margin-top:8px"' : ''} data-action="go" data-area="alim" data-sub="plano">Cadastrar o meu plano</button></section>`;
 }
+// o dia inteiro: o de hoje, ou qualquer outro (cur.date) pelas bandeirinhas, pelo calendário e pelas setas
 function renderHome() {
-  const t = todayISO(), day = getDay(t), tot = dayTotal(day);
+  const t = cur.date, hj = t === todayISO(), fut = t > todayISO(), day = getDay(t), tot = dayTotal(day);
   const plan = dayGoal(t), carryA = carryDelta(t);
   const nowMin = nowMinutes();
   const pt = plannedTraining(t);
@@ -7371,11 +7468,11 @@ function renderHome() {
 
   // refeições atrasadas
   // (com plano, quem cuida é o "Já comeu?"; aqui ficam só as refeições sem nada no plano)
-  const late = !mod('diet') ? [] : S.settings.meals.filter(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && !(day.meals[m.id] || []).length && !(S.plan.meals[m.id] || []).length && !notStarted(day, m, startCut(todayISO())); });
-  if (late.length) remind.push(['warn', `${late.length === 1 ? esc(mealShort(late[0])) + ' ainda sem registro' : late.length + ' refeições já passaram e estão sem registro'}`, 'go', 'alim', 'dia', 'Marcar']);
-  if (mod('gym') && pt?.label && day.gym == null && nowMin >= 17 * 60) remind.push(['warn', `Treino de ${esc(pt.label)} ainda não marcado`]);
+  const late = !mod('diet') || !hj ? [] : S.settings.meals.filter(m => { const mt = mealTime(m); return mt != null && nowMin > mt + 60 && !(day.meals[m.id] || []).length && !(S.plan.meals[m.id] || []).length && !notStarted(day, m, startCut(todayISO())); });
+  if (late.length) remind.push(['warn', `${late.length === 1 ? esc(mealShort(late[0])) + ' ainda sem registro' : late.length + ' refeições já passaram e estão sem registro'}`]);
+  if (hj && mod('gym') && pt?.label && day.gym == null && nowMin >= 17 * 60) remind.push(['warn', `Treino de ${esc(pt.label)} ainda não marcado`]);
   const y = getDay(addDays(t, -1));
-  if (mod('diet') && !dayHasFood(y) && Object.keys(S.days).some(d => d < t && dayHasFood(S.days[d]))) remind.push(['soft', 'Ontem ficou sem registro de dieta', 'goto-day', addDays(t, -1), '', 'Abrir']);
+  if (hj && mod('diet') && !dayHasFood(y) && Object.keys(S.days).some(d => d < t && dayHasFood(S.days[d]))) remind.push(['soft', 'Ontem ficou sem registro de dieta', 'goto-day', addDays(t, -1), '', 'Abrir']);
   const water = day.water || 0, wGoal = S.settings.water || 3000;
 
 
@@ -7387,7 +7484,7 @@ function renderHome() {
 
   // próxima refeição (a do horário atual, ou a primeira pendente)
   const pendingOf = m => { const its = (S.plan.meals[m.id] || []).filter(it => it.opts[0] && food(it.opts[0].f) && !skipped(day, m.id, it)); const done = day.meals[m.id] || []; return its.length ? its.some(it => !done.some(e => e.pl === it.id)) : !done.length; };
-  const ask = askMeal(t);
+  const ask = hj && askMeal(t);
   // refeição que passou sem resposta (Gian 28/12: "Seria importante ele ainda mostrar a pendente"): fica em Hoje até
   // ele marcar o que comeu ou dizer que não vai comer, e a próxima aparece embaixo
   const open = homeMeal && S.settings.meals.find(m => m.id === homeMeal && pendingOf(m)), cut0 = startCut(t);
@@ -7398,39 +7495,44 @@ function renderHome() {
   // Gian 28/12: o + de Hoje é o da própria refeição, no alto do cartão, e ela vem logo embaixo das calorias (sem
   // outro botão de adicionar); o "já comeu?" fica dentro dela, e as sugestões e as Metas do dia descem
   // as que já estavam na tela ficam onde estavam, mesmo terminadas; a próxima entra embaixo
-  for (const [i, m] of [next, after].entries()) if (m && !stay.home.some(x => x.id === m.id)) stay.home.push({id: m.id, open: !i});
-  const shown = stay.home.map(x => ({m: S.settings.meals.find(m => m.id === x.id), open: x.open})).filter(x => x.m);
+  // Gian 02/01: todas as refeições do dia ficam em Hoje. A de agora vem no alto, as outras logo embaixo, na ordem do dia;
+  // ninguém troca de lugar enquanto a pessoa está na tela. Nos primeiros dias só aparece a de agora (INTRO)
+  const todas = !introHid('alim');
+  if (hj && !(todas && stay.home.length)) for (const [i, m] of [next, after].entries()) if (m && !stay.home.some(x => x.id === m.id)) stay.home.push({id: m.id, open: !i});
+  const shown = !hj ? [] : stay.home.map(x => ({m: S.settings.meals.find(m => m.id === x.id), open: x.open})).filter(x => x.m);
+  const outras = todas || !hj ? S.settings.meals.filter(m => !shown.some(x => x.m.id === m.id)) : [];
   const lastM = [...S.settings.meals].reverse().find(m => mealTime(m) != null && mealTime(m) <= nowMin) || S.settings.meals[0];
-  const askOut = ask && !shown.some(x => x.m.id === ask.id);
+  const askOut = !todas && ask && !shown.some(x => x.m.id === ask.id);
   const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button><h1>${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&</span>')}</h1></div></div>
+  const dd = daysBetween(todayISO(), t), semana = mod('diet') && !introHid('alim') ? dietWeekHtml(weekEnd(t), t) : '';
+  const nome = dd === -1 ? 'Ontem' : dd === 1 ? 'Amanhã' : ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][parseISO(t).getDay()];
+  const metas = !(introHid('goals') && introHid('todo')) && mod('diet'), micros = introHid('alim') ? '' : microCardHtml(t);
 
-  ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
-    <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div></section>`}
-  ${introHid('goals') && introHid('todo') || !mod('diet') || !plan.k ? '' : `<section class="card goals kcal">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</section>`}
-  ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" ${act === 'go' ? `data-area="${a1}" data-sub="${a2}"` : `data-d="${a1}"`}>${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
+  view.innerHTML = `<div class="home-head capa">${hj ? '' : VEU}${capa('hoje')}<div class="capa-t">${hj ? `<button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button>
+    <h1><button class="dia-b" data-action="open-cal" aria-label="Abrir calendário">${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&<i class="seta"></i></span>')}</button></h1>` : `<h1>${nome}</h1>`}</div></div>
 
-
-
-
-  ${!mod('diet') ? '' : `${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}${shown.map(x => `<div class="section-title">${titleOf(x.m)}</div>${mealCardHtml(t, x.m, x.open)}`).join('')}
-  ${next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
-  ${introHid('alim') ? '' : '<button class="btn soft wide" data-action="go" data-area="alim" data-sub="dia">Ver todas as refeições</button>'}
-  ${introHid('hub') && sugState(t) === 'on' ? '' : hubHtml(t)}
-
-  `}
-  ${introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals metas-d">
+  ${!metas || !plan.k ? '' : `<section class="card goals kcal">${semana}<div class="g-in">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</div>${micros}</section>`}
+  ${!metas || plan.k || !tot.k ? '' : `<section class="card goals">${semana}<div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
+    <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div>${micros}</section>`}
+  ${!plan.k && semana && !tot.k ? `<section class="card">${semana}</section>` : ''}
+  ${hj && mod('diet') ? missCard() : ''}${hj ? tipCard() + noPlanCard() : ''}
+  ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" data-d="${a1}">${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
+  ${!mod('diet') ? '' : `${dayShut(t) ? shutCard(t) : ''}${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}
+  ${!hj || next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length && !outras.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
+  ${shown.map(x => `<div class="section-title">${titleOf(x.m)}</div>${mealCardHtml(t, x.m, x.open)}`).join('')}
+  ${outras.length ? `<div class="section-title">${shown.length ? 'Outras refeições' : 'Refeições'}</div>${outras.map(m => mealCardHtml(t, m)).join('')}` : ''}
+  ${introHid('hub') && sugState(t) === 'on' || dayShut(t) ? '' : hubHtml(t)}`}
+  ${fut || introHid('todo') || !['water', 'gym', 'cardio', 'supps'].some(mod) ? '' : `<section class="card goals metas-d">
     <h2>Metas do dia</h2>
-    ${introHid('todo') ? '' : `${mod('water') ? `${waterRow(water, wGoal)}` : ''}
+    ${mod('water') ? `${waterRow(water, wGoal)}` : ''}
     <div class="todo">
       ${!mod('gym') ? '' : todoRow('gym', day.gym === true, 'Musculação', day.gym === true ? esc(day.gymT || 'feito') : !pt ? '' : pt.label ? esc(pt.label) + (pt.deload ? ' · deload' : '') : 'dia de descanso')}
-      ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : 'livre hoje')}
+      ${!mod('cardio') ? '' : todoRow('cardio', cmin > 0, 'Aeróbico', cmin ? (day.cardio || []).map(c => `${esc(c.t)} ${c.min} min`).join(' · ') : cardioGoal ? `meta ${cardioGoal} min` : hj ? 'livre hoje' : 'livre')}
       ${!mod('supps') ? '' : supps().map((sp, i) => todoRow('supp', !!(day.supp || {})[sp], esc(sp), '', i)).join('')}
-    </div>`}
+    </div>
   </section>`}
-  ${introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
+  ${hj && introOn() && !introOnlyHub() ? '<div class="intro-foot small muted">As outras partes aparecem conforme você usa. <button class="linkish small" data-action="intro-all">Mostrar tudo agora</button></div>' : ''}`;
   bindCharts();
 }
 
@@ -7869,7 +7971,7 @@ function renderEvo() {
     html += mh || card('Medidas', '', '<div class="empty">Sem medidas no período.</div>');
   }
   if (!all) {
-    const area = {peso: 'corpo', gordura: 'corpo', medidas: 'corpo', kcal: 'alim', macros: 'alim', agua: 'alim', aerobico: 'treino', musc: 'treino'}[sel];
+    const area = {peso: 'corpo', gordura: 'corpo', medidas: 'corpo', kcal: 'hoje', macros: 'hoje', agua: 'hoje', aerobico: 'treino', musc: 'treino'}[sel];
     const prev = cur.area; cur.area = area;
     // sem a aba Treino não há dia de treino para abrir
     const open = areaOn(area);
@@ -7921,14 +8023,14 @@ function renderProgress() {
 
 function historyTable(start, noOpen) {
   const A = cur.area;
-  const test = A === 'alim' ? hasDiet : A === 'treino' ? hasTraining : hasBody;
+  const test = A === 'hoje' ? hasDiet : A === 'treino' ? hasTraining : hasBody;
   const rows = Object.keys(S.days).filter(d => d >= start && d <= todayISO() && test(S.days[d])).sort().reverse().slice(0, 120);
   if (!rows.length) return '<div class="empty">Nada registrado nesse período.</div>';
-  const head = A === 'alim' ? '<th>kcal</th><th>Prot.</th><th>% meta</th>' : A === 'treino' ? '<th>Musc.</th><th>Aeróbico</th>' : scales().map(sc => `<th>${esc(sc.n)}</th>`).join('') + bfMethods().map(m => `<th>%G ${esc(m.n)}</th>`).join('');
+  const head = A === 'hoje' ? '<th>kcal</th><th>Prot.</th><th>% meta</th>' : A === 'treino' ? '<th>Musc.</th><th>Aeróbico</th>' : scales().map(sc => `<th>${esc(sc.n)}</th>`).join('') + bfMethods().map(m => `<th>%G ${esc(m.n)}</th>`).join('');
   return `<div class="hist-wrap"><table class="hist"><thead><tr><th>Dia</th>${head}</tr></thead><tbody>${rows.map(d => {
     const x = S.days[d];
     let cells;
-    if (A === 'alim') { const tot = dayTotal(x), pg = proteinGoal(d); cells = `<td>${fmt0(tot.k)}</td><td>${fmt0(tot.p)}</td><td>${pg ? r0(tot.p / pg.goal * 100) + '%' : '—'}</td>`; }
+    if (A === 'hoje') { const tot = dayTotal(x), pg = proteinGoal(d); cells = `<td>${fmt0(tot.k)}</td><td>${fmt0(tot.p)}</td><td>${pg ? r0(tot.p / pg.goal * 100) + '%' : '—'}</td>`; }
     else if (A === 'treino') { const cm = (x.cardio || []).reduce((s, c) => s + c.min, 0); cells = `<td>${x.gym ? (x.gymT ? esc(x.gymT) : '✓') : x.gym === false ? '–' : ''}</td><td>${cm ? cm + ' min' : ''}</td>`; }
     else cells = [...scales().map(sc => sc.f), ...bfMethods().map(m => m.f)].map(f => `<td>${x[f] != null ? fmt1(x[f]) : ''}</td>`).join('');
     return `<tr${noOpen ? '' : ` class="click" data-action="goto-day" data-d="${d}"`}><td>${WEEKDAYS[parseISO(d).getDay()]} ${shortDate(d)}${d.slice(0, 4) !== t0y ? '/' + d.slice(2, 4) : ''}</td>${cells}</tr>`;
@@ -8016,7 +8118,7 @@ function renderFoods() {
 /* ---------- desafios (Gian 29/12) ----------
    Primeiro os individuais, "faça o primeiro isso, o primeiro aquilo" (DZ_PRIM); depois um rodízio que o app sorteia
    sozinho: 2 do dia e 1 da semana (DZ_TIPOS), com a meta subindo quando a pessoa cumpre e descendo quando não cumpre.
-   Os do dia e da semana contam para a meta do mês, e só a meta dá uma fruta ou flor para a estampa (Gian 29/12, 9h02).
+   Os do dia e da semana contam para a meta do mês, e só a meta dá uma fruta para a estampa (Gian 29/12, 9h02).
    Os primeiros passos são à parte: não contam para o mês, e quem completa ganha um cacau (Gian 30/12, 5h19). Tudo sai do que já está registrado, nada é marcado à mão.
    Limites: nenhum desafio pede para comer menos, perder peso, pular refeição ou passar da meta de água ou proteína.
    S.dz = {u, ini, f: {id: dia em que cumpriu}, pul: {passo pulado}, lv: {tipo: nível}, cur: [{id, k, m, i, f, ok}],
@@ -8029,16 +8131,18 @@ const dzMeals = d => Object.values(getDay(d).meals || {}).filter(a => a && a.len
 // variedade: "banana prata" e "banana nanica" contam como uma
 const dzVeg = ds => new Set(ds.flatMap(d => Object.values(getDay(d).meals || {}).flat()).flatMap(e => { const f = food(e.f); return f && f.ing ? partsOf(f, e.q).filter(x => x[1] >= 20).map(([x]) => ({f: x.id, n: x.n})) : [e]; }).filter(e => DZ_VEG.has(foodCat(food(e.f) || {id: e.f, n: e.n || ''}))).map(e => norm(e.n || '').split(/[\s,-]/)[0]));
 const dzMoved = d => getDay(d).gym === true || cardioOf(d) > 0;
+// sem os treinos trazidos do app Saúde: esses não entram no número que os amigos veem
+const movMeu = d => { const x = getDay(d); return x.gym === true && !x.gymS || (x.cardio || []).some(c => c.min > 0 && !c.s); };
 const dzProtOn = () => mod('diet') && !diaryOnly() && dayGoal(todayISO()).p > 0;
 const wMeta = () => S.settings.water || 3000;
 const dzAny = fn => Object.keys(S.days).some(d => d <= todayISO() && fn(d));
 const DZ_PRIM = [
   {k: 'ref', t: 'Marque a primeira refeição', on: () => mod('diet'), ok: () => dzAny(d => dzMeals(d) > 0), go: ['hoje']},
   {k: 'agua', t: 'Registre o primeiro copo de água', on: () => mod('water'), ok: () => dzAny(d => getDay(d).water > 0), go: ['hoje']},
-  {k: 'dia', t: 'Marque 3 refeições no mesmo dia', on: () => mod('diet') && S.settings.meals.length > 2, ok: () => dzAny(d => dzMeals(d) > 2), go: ['alim', 'dia']},
-  {k: 'troca', t: 'Faça a primeira troca de alimento', on: () => mod('diet') && planDayTotal().k > 0, ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => e.pl && e.oi !== 0 && !e.rcp)), go: ['alim', 'dia']},
-  {k: 'veg', t: 'Coma 3 frutas, verduras ou legumes num dia', on: () => mod('diet'), ok: () => dzAny(d => dzVeg([d]).size > 2), go: ['alim', 'dia']},
-  {k: 'rec', t: 'Coma a primeira receita do app', on: () => mod('diet'), ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => (food(e.f) || {}).ing)), go: ['alim', 'dia']},
+  {k: 'dia', t: 'Marque 3 refeições no mesmo dia', on: () => mod('diet') && S.settings.meals.length > 2, ok: () => dzAny(d => dzMeals(d) > 2), go: ['hoje']},
+  {k: 'troca', t: 'Faça a primeira troca de alimento', on: () => mod('diet') && planDayTotal().k > 0, ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => e.pl && e.oi !== 0 && !e.rcp)), go: ['hoje']},
+  {k: 'veg', t: 'Coma 3 frutas, verduras ou legumes num dia', on: () => mod('diet'), ok: () => dzAny(d => dzVeg([d]).size > 2), go: ['hoje']},
+  {k: 'rec', t: 'Coma a primeira receita do app', on: () => mod('diet'), ok: () => dzAny(d => Object.values(getDay(d).meals || {}).flat().some(e => (food(e.f) || {}).ing)), go: ['hoje']},
   {k: 'mov', t: 'Marque o primeiro treino ou aeróbico', on: () => mod('gym') || mod('cardio'), ok: () => dzAny(dzMoved), go: ['hoje']},
   {k: 'desp', t: 'Conte o que tem na sua despensa', on: () => mod('diet'), ok: () => Object.keys((S.pantry || {}).items || {}).length > 0, go: ['alim', 'despensa']},
   {k: 'peso', t: 'Registre o seu peso', on: () => mod('body') && !diaryOnly(), ok: () => dzAny(d => !!dayWeight(getDay(d))), go: ['corpo', 'dia']},
@@ -8123,8 +8227,12 @@ function dzTick() {
   for (const m of new Set(velhos.map(x => x[1].slice(0, 7)))) { (z.mes[m] ||= {m: 10}).n = dzNoMes(m); ch = true; }
   for (const [id] of velhos) delete z.f[id];
   for (const x of amCache().c) if (!z.f['c:' + x.id] && cjSoma(x) >= x.m) cumpriu('c:' + x.id, x.fim < t ? x.fim : t, `${cjTxt(x)}, com ${amNome(x)}`);
+  const novos = escPend(); novos.forEach((m, i) => { z.es[m] = mesF(m) + (now() + i + 1); ch = true; });
+  if (feitos.length) pfMemo = {};
+  const pq = pqTick(t); if (pq) ch = true;
   if (ch) dzSave();
-  if (feitos.length || passos) fsPoe({i: feitos, de: antes, passos});
+  if (feitos.length || passos || novos.length) fsPoe({i: feitos, de: antes, passos, mes: novos, pq});
+  else if (pq) toast(`Você ganhou ${pqN(pq)}`);
   return feitos;
 }
 let dzTimer = 0, dzVisto = '';
@@ -8138,17 +8246,17 @@ function dzSoon() {
     festaSoon(); if (f.length) { amSoon(); renderIdle(); }
   }, 900);
 }
-const dzPonto = () => !S.demo && (!!localStorage.getItem('shape-dz-novo') || !!S.dz && escPend().length > 0 || cjPode() && localStorage.getItem('shape-dz-jan') !== cjJan().ini);
+const dzPonto = () => !S.demo && (!!localStorage.getItem('shape-dz-novo') || cjPode() && localStorage.getItem('shape-dz-jan') !== cjJan().ini);
 /* ---------- parabéns (Gian 29/12, 14h14) ----------
-   Cumpriu: o app para, mostra o que foi feito e quanto o mês andou, e volta para a tela onde a pessoa estava. Fechou o mês: escolhe ali a
-   fruta ou a flor. Nunca abre por cima de uma folha, de um campo aberto, do guia ou de um aviso com Desfazer: espera na fila, que
+   Cumpriu: o app para, mostra o que foi feito e quanto o mês andou, e volta para a tela onde a pessoa estava. Fechou o mês: mostra a
+   fruta que entrou. Nunca abre por cima de uma folha, de um campo aberto, do guia ou de um aviso com Desfazer: espera na fila, que
    sobrevive a fechar o app. {uid, i: textos, de: quantos no mês antes, ym, passos: ganhou o cacau, av: aviso da dupla sem aceite, du: [[amigo, desafio]]} */
 const FS_KEY = 'shape-dz-festa';
 const fsFila = () => { try { const q = JSON.parse(localStorage.getItem(FS_KEY)); return q && q.uid === amEu() ? q : null; } catch { return null; } };
 function fsPoe(o) {
   if (S.demo) return; const q = fsFila() || {uid: amEu(), i: [], du: []}, ym = todayISO().slice(0, 7);
   if (o.i && o.i.length) { if (q.ym !== ym || q.de == null) { q.ym = ym; q.de = o.de; } q.i.push(...o.i); }
-  if (o.passos) q.passos = 1; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du);
+  if (o.passos) q.passos = 1; if (o.pq) q.pq = (q.pq || 0) + o.pq; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du); if (o.mes && o.mes.length) (q.mes ||= []).push(...o.mes);
   localStorage.setItem(FS_KEY, JSON.stringify(q));
 }
 let fsTimer = 0, fsPag = [], fsVolta = null;
@@ -8162,13 +8270,12 @@ function festaSoon(ms = 350) {
 function festaAbre() {
   const q = fsFila(); if (!q || S.demo || acctGate()) return;
   localStorage.removeItem(FS_KEY);
-  // telas de parabéns desligadas: avisa embaixo, e a fruta do mês espera no Perfil. A mudança da dupla (av) sempre aparece
+  // telas de parabéns desligadas: avisa embaixo. A mudança da dupla (av) sempre aparece
   if (!exp('fest')) {
-    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.passos ? ['Primeiros passos completos'] : [])];
-    if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.passos = 0;
+    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map(m => `${estNome(dzSt().es[m][0])} na sua estampa`), ...(q.passos ? ['Primeiros passos completos'] : []), ...(q.pq ? [`Você ganhou ${pqN(q.pq)}`] : [])];
+    if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.mes = []; q.passos = 0;
   }
-  const pend = exp('fest') ? escPend() : [];
-  fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...(q.pv && amOn() && !dzSt().am.pv ? [{k: 'pv'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...pend.map(m => ({k: 'mes', m})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
+  fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...(q.pv && amOn() && !dzSt().am.pv ? [{k: 'pv'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map((m, i) => ({k: 'est', pq: q.i.length || i ? 0 : q.pq, t: estNome(dzSt().es[m][0]) + ' na sua estampa', s: 'Você completou ' + MESES[+m.slice(5) - 1]})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
   if (!fsPag.length) return;
   fsVolta = document.activeElement; $('#toast').classList.remove('show');
   const el = document.createElement('div'); el.id = 'festa'; el.innerHTML = '<div class="fs-c" role="dialog" aria-modal="true" aria-labelledby="fs-t" tabindex="-1"></div>';
@@ -8185,32 +8292,27 @@ function festaPag() {
   else if (p.k === 'ok') {
     const ym = p.q.ym, z = dzSt(), m = (z.mes[ym] || {}).m || 10, n = dzNoMes(ym), de = Math.min(n, p.q.de), pe = v => v >= m ? 0 : v ? 86 - 78 * v / m : 100, mostra = de < m;
     c.innerHTML = `${fsChuva()}<h2 id="fs-t">Parabéns!</h2>${p.q.i.map(fsLin).join('')}
-      ${mostra ? `<div class="mes-p" style="grid-template-columns:repeat(${escPar(ym).length},1fr)">${escPar(ym).map(x => `<div>${mesI(x, pe(de))}</div>`).join('')}</div>` : ''}
-      <div class="mes-t fs-n">${mostra ? `<b>${de}</b> de ${m} desafios em ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${fsBt()}`;
+      ${mostra ? `<div class="mes-p"><div>${mesI(mesF(ym), pe(de))}</div></div>` : ''}
+      <div class="mes-t fs-n">${mostra ? `<b>${de}</b> de ${m} desafios em ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${pqG(p.q.pq)}${fsBt()}`;
     if (mostra) setTimeout(() => { c.querySelectorAll('.mes-i > span').forEach(e => { e.style.clipPath = `inset(${pe(n).toFixed(1)}% 0 0 0)`; }); const b = c.querySelector('.fs-n b'); if (b) b.textContent = Math.min(n, m); }, 700);
-  } else if (p.k === 'mes') {
-    const P = escPar(p.m);
-    c.innerHTML = `<h2 id="fs-t">Você completou ${MESES[+p.m.slice(5) - 1]}!</h2><div class="fs-l">Escolha uma para a sua estampa</div><div class="mes-p" style="grid-template-columns:repeat(${P.length},1fr)">${P.map(x => `<button data-action="fs-esc" data-id="${p.m}" data-c="${x}">${mesI(x, 0)}<span>${estNome(x)}</span></button>`).join('')}</div>`;
   } else {
-    const q = dzSeq(); c.innerHTML = `<h2 id="fs-t">${p.t}</h2><div class="fs-l">${p.s}</div><div class="est-a"></div>${fsBt()}${p.m ? `<button class="linkish small" style="display:block;margin:10px auto 0" data-action="fs-volta" data-id="${p.m}">Escolher outra</button>` : ''}`;
+    const q = dzSeq(); c.innerHTML = `<h2 id="fs-t">${p.t}</h2><div class="fs-l">${p.s}</div><div class="est-a"></div>${pqG(p.pq)}${fsBt()}`;
     const e = estNova(amEu(), q, q.length, 1, true, meuNome()); c.querySelector('.est-a').append(e.cv); setTimeout(e.acorda, 350); localStorage.setItem('shape-frutas', q.length);
   }
   if (!['av', 'pv', 'est'].includes(p.k)) { som('festa'); vibra(20); }
   c.focus({preventScroll: true});
 }
 function festaAct(a, el) {
-  const id = el.dataset.id, z = dzSt();
-  if (a === 'fs-esc') { if (!(z.es ||= {})[id]) { z.es[id] = el.dataset.c + now(); dzSave(); amSoon(); } fsPag[0] = {k: 'est', t: estNome(z.es[id][0]) + ' na sua estampa', s: 'Você completou ' + MESES[+id.slice(5) - 1], m: id}; }
-  else if (a === 'fs-volta') { delete z.es[id]; dzSave(); amSoon(); fsPag[0] = {k: 'mes', m: id}; }
-  else { const k = (fsPag.shift() || {}).k; if ((k === 'av' || k === 'pv') && z.am) { Object.assign(z.am, {[k === 'av' ? 'dv' : 'pv']: 1, u: now()}); dzSave(); amSoon(300); } }
+  const z = dzSt(), k = (fsPag.shift() || {}).k;
+  if ((k === 'av' || k === 'pv') && z.am) { Object.assign(z.am, {[k === 'av' ? 'dv' : 'pv']: 1, u: now()}); dzSave(); amSoon(300); }
   festaPag();
 }
 /* ---------- Estampa de frutas e flores (Gian 29/12) ----------
    O banner da pessoa: fundo limpo que ganha uma fruta ou flor com folhas por meta do mês batida, espalhada, sem ordem à vista
    (referência dele: a estampa de cacau da Dengo). As folhas ficam sempre atrás de todas as frutas e flores. Com EST_N os
-   lugares acabam e as novas vão coladas por cima das mais antigas (Gian 29/12, 11h40). A pessoa escolhe entre a fruta e a
-   flor do mês (escPend, dz-esc). Desafio do dia ou da semana não põe nada. Passar o dedo mexe tudo. Especiais: na 3ª meta
-   seguida (e na 6ª, na 9ª) aparece uma terceira opção, carambola ou pitaia (escPar). O cacau é dos primeiros passos. O desenho de cada fruta é o mesmo do app todo.
+   lugares acabam e as novas vão coladas por cima das mais antigas (Gian 29/12, 11h40). Entra sozinha,
+   sem escolha (escPend, mesF, dzTick). Desafio do dia ou da semana não põe nada. Passar o dedo mexe tudo. Especiais: na 3ª meta
+   seguida (e na 6ª, na 9ª) a fruta é especial, carambola ou pitaia (mesF). O cacau é dos primeiros passos. O desenho de cada fruta é o mesmo do app todo.
    Frutas: CEAGESP, volumes de 2025 (pitanga não está na tabela). Flores: Prefeitura de SP, USP, Viva Decora.
    Recusados: bowl de vidro; uma fruta por desafio, com 30 lugares; folhagem cheia desde o começo com 12 frutas em fileiras. */
 const EST_N = 36, EST_V = 72, EW = 366, EH = 252, EST_L = 'abcdefghijklmnoABCDEFGHIJKL';
@@ -8221,19 +8323,20 @@ const DZ_NOMES = ['Manga', 'Acerola', 'Goiaba', 'Caqui', 'Maçã', 'Mexerica', '
 const estNome = c => DZ_NOMES[EST_L.indexOf(c)] || '', estArq = c => DZ_FRUTAS[EST_L.indexOf(c)] || 'f-manga';
 const dzSeq = () => Object.values(dzSt().es ||= {}).sort((a, b) => a.slice(1) - b.slice(1)).map(x => x[0]).join('');
 const dzBateu = m => { const M = dzSt().mes[m]; return !!(M && M.m && dzNoMes(m) >= M.m); };
-// meses com a meta batida que ainda esperam a escolha
+// meses com a meta batida e a fruta ainda por entrar (dzTick põe)
 const escPend = () => Object.keys(dzSt().mes).sort().filter(m => dzBateu(m) && !(dzSt().es ||= {})[m]);
 const escSeg = ym => { let k = 0; for (let m = prevMonth(ym); dzBateu(m); m = prevMonth(m)) k++; return k; }; // metas seguidas antes deste mês
-function escPar(ym) { const j = +ym.slice(5) - 1, k = escSeg(ym) + 1; return [EST_L[j], EST_L[15 + j], ...(k % 3 ? [] : ['mn'[(k / 3 - 1) % 2]])]; }
+// a fruta do mês, sem escolha (Gian 02/01/2027, 14h36); na 3ª meta seguida, na 6ª e na 9ª, vem uma especial no lugar dela.
+// Flor não é mais prêmio; as já ganhas ficam na estampa
+const mesF = ym => { const k = escSeg(ym) + 1; return k % 3 ? EST_L[+ym.slice(5) - 1] : 'mn'[(k / 3 - 1) % 2]; };
 const mesI = (x, pe) => `<span class="mes-i">${arteImg(estArq(x))}<span style="clip-path:inset(${pe.toFixed(1)}% 0 0 0)">${arteImg(estArq(x))}</span></span>`;
-// o desafio do mês: os desenhos ganham cor de baixo para cima conforme a pessoa cumpre; cheio, viram botões
+// o desafio do mês: a fruta ganha cor de baixo para cima conforme a pessoa cumpre
 function mesHtml(ym) {
-  const t = todayISO(), z = dzSt(), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym), ok = n >= m, c = (z.es ||= {})[ym], P = escPar(ym), d = daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0)));
-  const pe = ok ? 0 : n ? 86 - 78 * n / m : 100, cor = x => `${mesI(x, pe)}<span>${estNome(x)}</span>`;
+  const t = todayISO(), z = dzSt(), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym), c = (z.es ||= {})[ym], ok = !!c, x = c ? c[0] : mesF(ym), d = daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0)));
   return `<section class="card dz-mes"><h2>Desafio de ${MESES[+ym.slice(5) - 1]} <span class="sub">${ok ? 'cumprido' : d > 0 ? `faltam ${d + 1} dias` : 'último dia'}</span></h2>
-    ${c ? `<div class="small">Você cumpriu <b>${n}</b> desafios. ${estNome(c[0])} na sua estampa.</div>` : `<div class="mes-p" style="grid-template-columns:repeat(${P.length},1fr)">${P.map(x => ok ? `<button data-action="dz-esc" data-id="${ym}" data-c="${x}">${cor(x)}</button>` : `<div>${cor(x)}</div>`).join('')}</div>
-    <div class="mes-t">${ok ? 'Escolha uma para a sua estampa' : `<b>${n}</b> de ${m} desafios`}</div>`}
-    ${c || ok || P.length > 2 || !escSeg(ym) ? '' : `<div class="small muted mes-t">Na terceira meta seguida, aparece também uma fruta especial</div>`}</section>`;
+    <div class="mes-p"><div>${mesI(x, ok ? 0 : n ? Math.max(0, 86 - 78 * n / m) : 100)}${ok ? '' : `<span>${estNome(x)}</span>`}</div></div>
+    <div class="mes-t">${ok ? `${estNome(x)} na sua estampa` : `<b>${n}</b> de ${m} desafios`}</div>
+    ${ok || 'mn'.includes(x) || !escSeg(ym) ? '' : '<div class="small muted mes-t">Na terceira meta seguida vem uma fruta especial</div>'}</section>`;
 }
 const EST_FO = ['folha-1', 'folha-2', 'folha-3', 'folha-1v', 'folha-2o', 'folha-1', 'folha-3', 'folha-2v'];
 const estImg = {}, estCar = {}; // desenhos abertos e carimbos prontos, já com a sombra
@@ -8251,7 +8354,7 @@ const EST_OY = 64, EST_AL = 480;
 function estNova(chave, q, t, novas, mexe, nome = '', grande = false) {
   const Z = grande ? 1.18 : 1, OY = grande ? EST_OY : 0, EA = grande ? EST_AL : EH, NT = grande ? 92 : 76, NW = grande ? 246 : 210; let CY = EH / 2, some = 1;
   q = q.slice(-EST_V); const N = q.length, cv = document.createElement('canvas'), g = cv.getContext('2d'), k = mexe ? Math.min(3, window.devicePixelRatio || 2) : 1;
-  cv.width = EW * k; cv.height = EA * k; cv.className = grande ? 'estp est-g' : 'estp'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Estampa${nome ? ' de ' + nome : ''} com ${t} ${t === 1 ? 'fruta ou flor' : 'frutas e flores'}`);
+  cv.width = EW * k; cv.height = EA * k; cv.className = grande ? 'estp est-g' : 'estp'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Estampa${nome ? ' de ' + nome : ''} com ${t} ${estTem(t, q)}`);
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches, rn = (i, s) => dzRnd(chave + '|' + i + '|' + s), F = [];
   // o nome fica no meio (Gian 29/12, 13h36): as frutas e flores vão em volta e, quando os lugares de fora acabam, por cima dele
   const letra = n => `400 ${n}px "Square Peg", cursive`; let nt = NT, nw = 150;
@@ -8321,19 +8424,17 @@ function estPoe() {
   if (a) {
     const ch = a.uid + a.b + a.t + a.nome + getComputedStyle(document.documentElement).getPropertyValue('--e-tinta');
     if (!estMinha || estMinha.chave !== ch) { estMinha = estNova(a.uid, a.b || '', a.t || 0, 0, true, a.nome, true); estMinha.chave = ch; }
-    $('#cena .est-t').innerHTML = ''; el.append(estMinha.cv); estMinha.acorda();
+    el.append(estMinha.cv); estMinha.acorda();
     el.insertAdjacentHTML('beforeend', `<div class="avt-p">${avAmigo(a, 'gr')}</div>`); return;
   }
   const u = S.demo ? 'demo' : amEu(), q = dzSeq(), n = q.length, ant = S.demo ? n : Math.min(n, +(localStorage.getItem('shape-frutas') ?? 0)), nm = meuNome(), ch = u + q + nm + getComputedStyle(document.documentElement).getPropertyValue('--e-tinta');
   if (!estMinha || estMinha.chave !== ch) { estMinha = estNova(u, q, n, n - ant, true, nm, true); estMinha.chave = ch; }
   if (!S.demo) localStorage.setItem('shape-frutas', n);
-  $('#cena .est-t').innerHTML = n ? '' : estTxt(n); // o tique de agora pode ter somado uma fruta
   el.append(estMinha.cv); estMinha.acorda();
   el.insertAdjacentHTML('beforeend', `<button class="avt-p" data-action="pf-av" aria-label="Mudar o avatar">${avatar(meuAv(), 'gr')}</button>`);
   if (!nm) el.insertAdjacentHTML('beforeend', '<button class="btn soft est-q" data-action="pf-nome">Colocar o meu nome</button>');
 }
-const estTxt = n => !n ? 'Cada meta do mês põe uma fruta ou flor aqui' : n <= EST_N ? `<b>${n}</b> de ${EST_N}` : `<b>${n}</b> frutas e flores`;
-const estHtml = () => `<div class="est-c"><div class="capa est-b"></div><div class="est-t">${dzSeq().length || amAberto() ? '' : estTxt(0)}</div></div>`;
+const estHtml = () => `<div class="est-c"><div class="capa est-b"></div><div class="est-t"></div></div>`;
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const dzBar = (v, m) => `<div class="db-t dz-b"><span style="width:${Math.min(100, v / m * 100).toFixed(1)}%"></span></div>`;
@@ -8352,6 +8453,87 @@ const CQ = [
   {k: 'dupla', n: 'Arroz e feijão', s: 'desafios em dupla', a: () => faImg('feijao'), L: [1, 3, 5, 10, 15, 20, 30, 40, 50, 60]},
   {k: 'mov', n: 'Sebo nas canelas', s: 'dias em movimento', on: () => mod('gym') || mod('cardio'), a: () => arteImg('f-banana'), L: [3, 7, 14, 30, 50, 75, 100, 150, 200, 300]},
 ];
+/* ---------- moedas de pão de queijo (Gian 02/01/2027) ----------
+   Poucas, "sem exagero": vêm dos 3 desafios do dia, da dupla, de nível novo de medalha e da meta do mês. Nunca de comer menos nem de peso.
+   No Light abrem por um tempo o que é do premium; os desenhos especiais e os efeitos do avatar são para todos.
+   As telas explicam sem tabela de valores (Gian 02/01, 14h54); o preço aparece só no que se compra. Não se compram com dinheiro.
+   S.dz.pq = {ini: dia em que começou, nv: {medalha: nível que já tinha}, g: {motivo: ganho}, s: {'uso:o quê:hora': gasto}}.
+   Ganhos e gastos são listas, não um saldo: dois aparelhos da mesma conta juntam as duas sem perder nem repetir. */
+const PQ_DIA = 50, PQ_NIVEL = 50, PQ_DUPLA = 100, PQ_MES = 200; // Gian 02/01, 14h38: "na casa do 50-200"; os custos subiram junto
+// dias: por quanto tempo fica aberto (0 = para sempre)
+const PQ_USO = {
+  card: {q: 500, dias: 0},
+  outras: {q: 250, dias: 7, p: x => `Ver outras variações${(m => m ? ' de ' + m.name.toLowerCase() : '')(S.settings.meals.find(m => m.id === x))} por 7 dias`, ok: 'Outras variações liberadas por 7 dias'},
+  troca: {q: 250, dias: 7, p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
+  dia: {q: 250, dias: 0, p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
+  lista: {q: 750, dias: 7, p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
+  av: {q: 500, dias: 0},
+  ef: {dias: 0}, // cada efeito tem o seu preço, em AV_EF
+};
+const pqI = '<img class="pq-i" src="arte/moeda.webp" alt="" aria-hidden="true" draggable="false">';
+const pqG = n => n ? `<div class="pq-g">${pqI}<b>Você ganhou ${pqN(n)}</b></div>` : '';
+const pqQ = n => n.toLocaleString('pt-BR'), pqN = n => `${pqQ(n)} ${n === 1 ? 'moeda' : 'moedas'}`;
+const pqSt = () => (S.dz || {}).pq || {g: {}, s: {}};
+const pqSaldo = () => { const {g = {}, s = {}} = pqSt(), t = o => Object.values(o).reduce((a, b) => a + b, 0); return Math.max(0, t(g) - t(s)); };
+// k: o uso; x: o dia, o alimento ou o avatar
+const pqTem = (k, x = '') => Object.entries(pqSt().s || {}).some(([i, n]) => { if (!n) return false; const [a, b, h] = i.split('|'), d = PQ_USO[k].dias; return a === k && (!x || b === String(x)) && (!d || now() - h < d * 864e5); });
+// desconta e devolve se deu; o que foi usado fica na lista
+function pqGasta(n, k, x = '') {
+  if (S.demo || pqSaldo() < n) return false;
+  const q = dzSt().pq; (q.s ||= {})[`${k}|${x}|${now()}`] = n; dzSave(); return true;
+}
+// devolve o último gasto (o "Desfazer" do cardápio): fica na lista valendo 0, para o outro aparelho não trazer de volta
+const pqVolta = () => { const s = dzSt().pq.s, i = Object.keys(s).pop(); return () => { const q = pqSt().s; if (q && i in q) { q[i] = 0; dzSt().u = now(); } }; };
+function pqJunta(a, b) {
+  if (!a || !b) return a || b;
+  const s = {...b.s}; for (const [i, n] of Object.entries(a.s || {})) s[i] = i in s ? Math.min(s[i], n) : n;
+  const v = a.ini <= b.ini ? a : b; return {ini: v.ini, nv: v.nv, g: {...b.g, ...a.g}, s};
+}
+// confere o que rendeu moeda desde que elas existem; cada motivo paga uma vez só. Devolve quantas entraram agora
+function pqTick(t) {
+  const z = dzSt(), L = cqL();
+  const q = z.pq ||= {ini: t, nv: Object.fromEntries(L.map(c => [c.k, c.g])), g: {}, s: {}};
+  let n = 0; const ganha = (id, v) => { if (q.g[id] == null) { q.g[id] = v; n += v; } };
+  const conta = d => Object.entries(z.f).filter(([id, x]) => x === d && !id.startsWith('c:')).length;
+  const hoje = Math.min(3, dzPassosHoje(t).l.length + z.cur.filter(c => c.f === t).length), ontem = addDays(t, -1);
+  if (hoje && conta(t) >= hoje) ganha('d:' + t, PQ_DIA);
+  if (ontem >= q.ini && conta(ontem) >= 3) ganha('d:' + ontem, PQ_DIA);
+  for (const ym of [prevMonth(t.slice(0, 7)), t.slice(0, 7)]) if (ym >= q.ini.slice(0, 7) && dzBateu(ym)) ganha('m:' + ym, PQ_MES);
+  for (const [id, d] of Object.entries(z.f)) if (id.startsWith('c:') && d >= q.ini) ganha(id, PQ_DUPLA);
+  for (const c of L) { q.nv[c.k] ??= 0; for (let i = q.nv[c.k] + 1; i <= c.g; i++) ganha(`n:${c.k}:${i}`, PQ_NIVEL); }
+  return n;
+}
+// o que a pessoa tocou pode sair por moedas: aparece no alto da folha do premium
+function pqOferta(k, x) {
+  const u = {dias: 'dia', cardapio: 'outras'}[k] || k, U = PQ_USO[u]; if (S.demo || !U || !U.p || (u !== 'lista' && !x) || pqTem(u, x)) return '';
+  return `<div class="pq-o"><h2>Usar moedas</h2><div>${esc(U.p(x))}</div>${pqBt(u, x)}</div>`;
+}
+const pqPreco = (k, x) => k === 'ef' ? AV_EF[x].q : PQ_USO[k].q;
+function pqBt(k, x, act = `data-action="pq-usa" data-k="${k}" data-x="${esc(x)}"`) {
+  const q = pqPreco(k, x), tem = pqSaldo();
+  return `<button class="btn primary wide pq-c" ${act} ${tem < q ? 'disabled' : ''}>${pqI}Usar ${pqN(q)}</button>
+    <div class="small muted pq-s">${tem < q ? 'Você ainda não tem moedas suficientes' : `Você tem ${pqN(tem)}`}</div>`;
+}
+function pqUsa(k, x) {
+  const U = PQ_USO[k]; if (!U || pqTem(k, x) || !pqGasta(pqPreco(k, x), k, x)) return;
+  compMemo = {};
+  if (k === 'av' || k === 'ef') { const v = {...meuAv(), ...(k === 'av' ? {f: x} : {e: x})}; avGuarda(v); render(); avSheet(pqVolY); return; }
+  closeSheet(true); render(); toast(U.ok);
+}
+// experimentar antes de comprar: o desenho com o efeito ligado, ou o efeito no desenho de agora
+let pqVolY = 0;
+function pqVe(k, x) {
+  const v = {...meuAv(), ...(k === 'av' ? {f: x} : {e: x})}; if (!avOk(v)) return;
+  pqVolY = $('#sheet').scrollTop;
+  openSheet(`<h2>${k === 'av' ? avNome(x) : AV_EF[x].n}</h2><div class="avt-v">${avatar(v, 'gr')}</div>${pqBt(k, x)}<button class="btn wide" style="margin:12px 0 0" data-action="pf-av" data-y="1">Voltar</button>`);
+  $('#sheet').scrollTop = 0;
+}
+function pqSheet() {
+  openSheet(`<div class="pq-t">${pqI}<b>${pqQ(pqSaldo())}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
+    <h3>Como ganhar</h3><p>Cumpra os desafios do dia e do mês, faça duplas com amigos e suba o nível das suas medalhas.</p>
+    <h3>Onde usar</h3><p>${premium() ? 'Em desenhos especiais e efeitos para o seu avatar.' : 'Em desenhos especiais e efeitos para o seu avatar, ou para ir além do Light: mais variações, trocas, dias e listas de compras.'}</p>
+    <button class="btn primary wide" data-action="pf-av">Ver avatares</button><button class="btn wide" style="margin:10px 0 0" data-action="close-sheet">Fechar</button>`);
+}
 let pfMemo = {};
 function pfNum() {
   const k = todayISO() + '|' + saveN + '|' + !!S.demo; if (pfMemo.k === k) return pfMemo.v;
@@ -8376,31 +8558,75 @@ function cqSheet(a) {
 // no alto de Hoje e na lista dos amigos. Quem não escolheu tem um sorteado pela conta, igual em todo aparelho
 const AVC = [['#F6C445', 'Amarelo'], ['#F08A4B', 'Laranja'], ['#E5604D', 'Vermelho'], ['#F2A7B5', 'Rosa'], ['#B79AD6', 'Lilás'], ['#8FC1E3', 'Azul'], ['#9CCB6B', 'Verde'], ['#FBF3DF', 'Creme']];
 const AV_COM = {paodequeijo: 'Pão de queijo', cafe: 'Café', cuscuz: 'Cuscuz', tapioca: 'Tapioca', brigadeiro: 'Brigadeiro', acai: 'Açaí', cocoverde: 'Coco verde', feijao: 'Feijão', milho: 'Milho', ovo: 'Ovo', abacate: 'Abacate', melancia: 'Melancia', brocolis: 'Brócolis', cenoura: 'Cenoura', berinjela: 'Berinjela', pudim: 'Pudim', pamonha: 'Pamonha', acaraje: 'Acarajé', sushi: 'Sushi', pizza: 'Pizza'};
+// especiais: só com moedas, e ficam para sempre, com ou sem assinatura (Gian 02/01, 14h54: "que não estão disponíveis para todos"; às 14h57, verduras e legumes no lugar das flores)
+const AV_ESP = {guarana: 'Guaraná', cupuacu: 'Cupuaçu', 'f-jabuticaba': 'Jabuticaba', jaca: 'Jaca', cereja: 'Cereja', framboesa: 'Framboesa', kiwi: 'Kiwi', figo: 'Figo', roma: 'Romã', lichia: 'Lichia',
+  beterraba: 'Beterraba', rabanete: 'Rabanete', pimentao: 'Pimentão', abobora: 'Abóbora', cogumelo: 'Cogumelo', tomate: 'Tomate', quiabo: 'Quiabo', aspargo: 'Aspargo', couveflor: 'Couve-flor', pepino: 'Pepino',
+  'd-quindim': 'Quindim', 'd-picole': 'Picolé', 'd-rosquinha': 'Rosquinha', pacoca: 'Paçoca', cocada: 'Cocada', sorvete: 'Sorvete', bolo: 'Bolo', chocolate: 'Chocolate', doce: 'Bolinho', biscoito: 'Biscoito'};
+const AVE = [['Frutas especiais', Object.keys(AV_ESP).slice(0, 10)], ['Verduras e legumes especiais', Object.keys(AV_ESP).slice(10, 20)], ['Doces especiais', Object.keys(AV_ESP).slice(20)]];
+// efeitos: valem em qualquer desenho, um por vez, liga e desliga. "Esses efeitos são caros." A ordem é o número que vai para os amigos: novo entra no fim
+const AV_EF = {choc: {n: 'Chocolate', q: 2000}, sol: {n: 'Raios de sol', q: 2000}, folha: {n: 'Chuva de folhas', q: 3000}, brilho: {n: 'Brilho', q: 3000}, arco: {n: 'Arco-íris', q: 4000}, ouro: {n: 'Dourado', q: 5000}}, AV_EK = Object.keys(AV_EF);
 const AVG = [['Frutas', DZ_FRUTAS.slice(0, 15)], ['Flores', DZ_FRUTAS.slice(15)], ['Comidas', Object.keys(AV_COM)]];
-const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c];
+const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_ESP, v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c] && (!v.e || Object.hasOwn(AV_EF, v.e));
 const avDe = (uid, v) => avOk(v) ? v : {f: DZ_FRUTAS[Math.floor(dzRnd(uid + '|av') * 15)], c: Math.floor(dzRnd(uid + '|cor') * AVC.length)};
-const avTxt = v => v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'); return {f, c: +c}; };
+// "desenho:cor" para os amigos; com efeito, "x2-desenho:cor" (cabe na regra que já existe no Firestore)
+const avTxt = v => (v.e ? `x${AV_EK.indexOf(v.e)}-` : '') + v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'), m = f.match(/^x(\d)-(.+)/); return {f: m ? m[2] : f, c: +c, e: m ? AV_EK[+m[1]] || '' : ''}; };
 const meuAv = () => avDe(S.demo ? 'demo' : amEu(), dzSt().av);
-const avArte = f => /^[fl]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
-const avatar = (v, cls = '') => `<span class="avt ${cls}" style="--c:${AVC[v.c][0]}">${avArte(v.f)}</span>`;
-const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
-function avSheet() {
-  const v = meuAv();
-  openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
-    <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
-    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
-    <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
+const avArte = f => /^[fld]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || AV_ESP[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
+/* Dourado: repinta o desenho com uma escala de ouro, do mais escuro ao mais claro dele, para a fruta escura também virar ouro.
+   Pinta uma vez por desenho e troca na tela quando fica pronto; até lá, ou se o aparelho não deixar ler a imagem, vale o filtro do CSS */
+const OURO = {}, OURO_R = [[112, 62, 8], [186, 114, 18], [232, 164, 38], [251, 206, 74], [255, 234, 140]];
+function ouroArte(f) {
+  if (OURO[f] && OURO[f] !== 1) return `<img class="au" src="${OURO[f]}" alt="" aria-hidden="true" draggable="false">`;
+  if (!OURO[f]) { OURO[f] = 1; ouroPinta(f); }
+  return `<span class="ou" data-ou="${f}">${avArte(f)}</span>`;
 }
+async function ouroPinta(f) {
+  try {
+    const arq = /^[fld]-/.test(f), i = new Image(); i.src = `arte/${arq ? f : 'comidas'}.webp`; await i.decode();
+    const k = FA_L.indexOf(f), w = arq ? i.naturalWidth : 108, h = arq ? i.naturalHeight : 108, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(i, arq ? 0 : k % 12 * 108, arq ? 0 : Math.floor(k / 12) * 108, w, h, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h), D = d.data, lum = j => .5 * D[j] + .4 * D[j + 1] + .1 * D[j + 2], l = [];
+    for (let j = 0; j < D.length; j += 4) if (D[j + 3] > 128) l.push(lum(j));
+    l.sort((a, b) => a - b); const a = l[Math.floor(l.length * .03)], b = Math.max(a + 1, l[Math.floor(l.length * .97)]);
+    for (let j = 0; j < D.length; j += 4) { const t = Math.max(0, Math.min(.9999, (lum(j) - a) / (b - a))) * 4, n = Math.floor(t); for (let m = 0; m < 3; m++) D[j + m] = OURO_R[n][m] + (OURO_R[n + 1][m] - OURO_R[n][m]) * (t - n); }
+    g.putImageData(d, 0, 0); OURO[f] = c.toDataURL();
+    for (const e of document.querySelectorAll(`[data-ou="${f}"]`)) e.outerHTML = ouroArte(f);
+  } catch {}
+}
+const AV_EH = {
+  sol: '<s class="ef-sol"></s>', arco: '<s class="ef-arco"></s>',
+  brilho: `<s class="ef-b">${[[20, 24, 20], [78, 18, 15], [84, 62, 22], [16, 70, 14], [55, 86, 16]].map(([x, y, w], i) => `<i style="left:${x}%;top:${y}%;width:${w}%;--d:${i * -.55}s"></i>`).join('')}</s>`,
+  folha: `<s class="ef-f">${[[14, 20, 0], [38, 8, 1], [66, 14, 2], [86, 34, 0], [10, 58, 2], [88, 70, 1], [30, 86, 0], [64, 90, 2]].map(([x, y, n], i) => `<img src="arte/${['folha-1', 'folha-2o', 'folha-3'][n]}.webp" alt="" style="left:${x}%;top:${y}%;--d:${i * -.7}s">`).join('')}</s>`,
+};
+const avatar = (v, cls = '') => `<span class="avt ${cls}${v.e ? ' ef ef-' + v.e : ''}" style="--c:${AVC[v.c][0]}">${/^(sol|arco)$/.test(v.e) ? AV_EH[v.e] : ''}${v.e === 'ouro' ? ouroArte(v.f) : avArte(v.f)}${/^(brilho|folha)$/.test(v.e) ? AV_EH[v.e] : ''}</span>`;
+const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
+const avBt = (f, v) => { const t = !Object.hasOwn(AV_ESP, f) || pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${pqN(PQ_USO.av.q)}`}" data-action="${t ? 'pf-des' : 'pq-ve'}" data-k="av" data-f="${f}">${avArte(f)}${t ? '' : pqTag(PQ_USO.av.q)}</button>`; };
+const pqTag = q => `<span class="pq-p">${pqI}${pqQ(q)}</span>`;
+const avEfs = v => AV_EK.map(e => { const t = pqTem('ef', e), on = v.e === e; return `<button class="${on ? 'on' : ''}" aria-pressed="${on}" data-action="${t ? 'pf-ef' : 'pq-ve'}" data-k="ef" data-f="${e}">${avatar({...v, e}, 'md')}<b>${AV_EF[e].n}</b>${t ? `<span class="small muted">${on ? 'Ligado' : 'Desligado'}</span>` : pqTag(AV_EF[e].q)}</button>`; }).join('');
+// primeiro tudo o que é de graça; o que se compra fica embaixo (Gian 02/01, 14h54)
+function avSheet(y = 0) {
+  const v = meuAv(), g = ([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => avBt(f, v)).join('')}</div>`;
+  openSheet(`<h2>Seu avatar</h2><div class="avt-v fixo">${avatar(v, 'gr')}</div>
+    <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
+    ${AVG.map(g).join('')}
+    ${S.demo ? '' : `${AVE.map(g).join('')}<h3>Efeitos</h3><div class="avt-e">${avEfs(v)}</div>`}
+    <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
+  $('#sheet').scrollTop = y;
+}
+const avGuarda = v => { dzSt().av = {...v, u: now()}; dzSave(); amSoon(); };
 // troca só as marcas, sem refazer a folha (ela não sai do lugar)
 function avPoe(x) {
-  const v = {...meuAv(), ...x, u: now()}; dzSt().av = v; dzSave(); amSoon();
+  const v = {...meuAv(), ...x}; avGuarda(v);
   $('.avt-v').innerHTML = avatar(v, 'gr');
+  if ($('.avt-e')) $('.avt-e').innerHTML = avEfs(v);
   for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   render();
 }
 const mesN = k => k === 'passos' ? 'começo' : MESES[+k.slice(5) - 1];
-const pfDesde = d => `<div class="pf-d">No Shape Up desde ${MESES[+d.slice(5, 7) - 1]} de ${d.slice(0, 4)}</div>`;
-const pfQ = q => `<div><b>${q}</b><span>${q === 1 ? 'Fruta ou flor' : 'Frutas e flores'}</span></div>`;
+const pfDesde = (d, un) => `<div class="pf-d">${un ? `<b>@${esc(un)}</b><br>` : ''}No Shape Up desde ${MESES[+d.slice(5, 7) - 1]} de ${d.slice(0, 4)}</div>`;
+// l = as letras da coleção: quem ganhou flor antes continua vendo "frutas e flores"
+const estTem = (n, l) => /[A-L]/.test(l) ? (n === 1 ? 'flor' : 'frutas e flores') : n === 1 ? 'fruta' : 'frutas';
+const pfQ = (q, l) => { const x = estTem(q, l); return `<div><b>${q}</b><span>${x[0].toUpperCase() + x.slice(1)}</span></div>`; };
 const pfAm = n => `<div><b>${n}</b><span>${n === 1 ? 'Amigo' : 'Amigos'}</span></div>`;
 const pfVis = N => `<h2>Até aqui</h2><div class="pf-v">${[['dias', faImg('prato'), N.dias === 1 ? 'dia registrado' : 'dias registrados'], ['desaf', arteImg('f-carambola'), N.desaf === 1 ? 'desafio cumprido' : 'desafios cumpridos'], ['veg', faImg('brocolis'), 'frutas e verduras diferentes'], ['rec', faImg('panqueca'), N.rec === 1 ? 'receita provada' : 'receitas provadas']]
   .filter(([k]) => N[k] != null).map(([k, a, l]) => `<div>${a}<span><b>${N[k].toLocaleString('pt-BR')}</b><span>${l}</span></span></div>`).join('')}</div>`;
@@ -8408,25 +8634,26 @@ const pfCo = (k, x) => `<div class="co">${mesI(x, 0)}<b>${estNome(x)}</b><span c
 const pfCq = (L, u = '') => `<h2>Conquistas <button class="linkish small" data-action="pf-cq"${u ? ` data-u="${esc(u)}"` : ''}>Ver todas</button></h2><div class="pf-c">${L.sort((a, b) => b.g - a.g).slice(0, 4).map(cqHtml).join('')}</div>`;
 // os números que existem para mim: o que eu não acompanho fica de fora
 const pfMeus = () => { const N = pfNum(); return Object.fromEntries(CQ.filter(c => !c.on || c.on()).map(c => [c.k, N[c.k]])); };
+const pfVai = () => { const N = pfMeus(); if (N.mov != null) N.mov = Object.keys(S.days).filter(d => d <= todayISO() && movMeu(d)).length; return N; };
 function renderPerfil() {
   dzTick(); festaSoon();
   const aberto = amAberto(); if (aberto) return renderAmigo(aberto);
-  const C = amCache(), z = dzSt(), t = todayISO(), ym = t.slice(0, 7), N = pfNum(), q = dzSeq().length, {l: pr} = dzPassosHoje(t), cj = C.c.filter(x => x.fim >= t);
+  const C = amCache(), z = dzSt(), t = todayISO(), ym = t.slice(0, 7), N = pfNum(), sq = dzSeq(), q = sq.length, {l: pr} = dzPassosHoje(t), cj = C.c.filter(x => x.fim >= t);
   if (amOn() && !S.demo && Date.now() - C.last > 60e3) amSoon(50);
   const hoje = Math.min(3, pr.filter(p => z.f['p:' + p.k] != null).length + z.cur.filter(c => c.f >= t && c.ok).length);
   const es = Object.entries(z.es ||= {}).sort((a, b) => b[1].slice(1) - a[1].slice(1)), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym);
   const col = es.map(([k, v]) => pfCo(k, v[0]));
   // na frente, o mês de agora e os que esperam a escolha
   const vai = (k, c, p, tx) => `<button class="co" data-action="go" data-area="desafios" data-sub="desafios">${mesI(c, p)}<b>${tx}</b><span class="small muted">${mesN(k)}</span></button>`;
-  col.unshift(...(z.es[ym] || n >= m ? [] : [vai(ym, escPar(ym)[0], n ? 86 - 78 * n / m : 100, `${n} de ${m}`)]), ...escPend().map(k => vai(k, escPar(k)[0], 0, 'Escolher')));
+  col.unshift(...(z.es[ym] || n >= m ? [] : [vai(ym, mesF(ym), n ? 86 - 78 * n / m : 100, `${n} de ${m}`)]));
   const am = C.l.slice().sort((a, b) => b.n - a.n);
   localStorage.removeItem('shape-dz-novo'); if (cjJan()) localStorage.setItem('shape-dz-jan', cjJan().ini);
   estPoe();
-  view.innerHTML = `<section class="card pf">${pfDesde(N.desde)}
-    <div class="pf-3">${pfQ(q)}${pfAm(am.length)}<button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
-    ${S.demo ? '' : '<button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>'}
+  view.innerHTML = `<section class="card pf">${pfDesde(N.desde, unMeu())}
+    <div class="pf-3">${pfQ(q, sq)}${pfAm(am.length)}<button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
+    ${S.demo ? '' : `<button class="pq-b" data-action="pq-abre">${pqI}<b>${pqN(pqSaldo())}</b><i class="seta cd-s"></i></button><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
     ${pfVis(pfMeus())}</section>
-  ${S.demo ? '' : `<section class="card pf"><h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
+  ${S.demo ? '' : `<section class="card pf">${pedLista()}<h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
   <section class="card pf"><h2>Minha coleção</h2><div class="pf-r">${col.join('')}</div>
     ${pfCq(cqL())}</section>
   ${S.demo ? '' : `<button class="linkish small" style="margin:0 6px 24px" data-action="${amOn() ? 'am-perfil' : 'pf-nome'}">${amOn() ? 'Mudar meu nome ou sair' : 'Mudar o meu nome'}</button>`}`;
@@ -8435,12 +8662,12 @@ function renderPerfil() {
    a versão nova manda menos, e a página diz isso. */
 const amAberto = () => cur.amigo && cur.area === 'desafios' && cur.tab === 'meus' && amCache().l.find(a => a.uid === cur.amigo) || null;
 function renderAmigo(a) {
-  const C = amCache(), t = todayISO(), ym = t.slice(0, 7), x = C.c.find(c => c.uids.includes(a.uid) && c.fim >= t), J = cjJan(), nm = esc(a.nome), col = amCol(a.c), L = a.v ? cqL(a.v) : [];
+  const C = amCache(), t = todayISO(), ym = t.slice(0, 7), x = C.c.find(c => c.uids.includes(a.uid) && c.fim >= t), J = cjJan(t, a), nm = esc(a.nome), col = amCol(a.c), L = a.v ? cqL(a.v) : [];
   if (amOn() && Date.now() - C.last > 60e3) amSoon(50);
   estPoe();
   const mes = a.m && !col.some(c => c[0] === ym) ? `<div class="co">${mesI(EST_L[+ym.slice(5) - 1], a.n ? Math.max(0, 86 - 78 * a.n / a.m) : 100)}<b>${a.n} de ${a.m}</b><span class="small muted">${mesN(ym)}</span></div>` : '';
-  view.innerHTML = `<section class="card pf">${a.d ? pfDesde(a.d) : ''}
-    <div class="pf-3">${pfQ(a.t)}${a.am == null ? '' : pfAm(a.am)}<div><b>${a.n}</b><span>${a.n === 1 ? 'Desafio' : 'Desafios'} em ${MESES[+ym.slice(5) - 1]}</span></div></div>
+  view.innerHTML = `<section class="card pf">${a.d ? pfDesde(a.d, a.un) : ''}
+    <div class="pf-3">${pfQ(a.t, col.map(c => c[1]).join(''))}${a.am == null ? '' : pfAm(a.am)}<div><b>${a.n}</b><span>${a.n === 1 ? 'Desafio' : 'Desafios'} em ${MESES[+ym.slice(5) - 1]}</span></div></div>
     ${a.v ? pfVis(a.v) : `<div class="small muted" style="text-align:center">O resto aparece quando ${nm} abrir a versão nova do app.</div>`}</section>
   ${x || cjPode() && cjLivre(a) ? `<section class="card pf"><h2>Em dupla</h2>${x ? cjRow(x) : `<div style="margin-bottom:12px">${esc(cjTxt(J))}, até ${shortDate(J.fim)}.</div><button class="btn primary wide" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Fazer com ${nm}</button>`}</section>` : ''}
   ${mes || col.length || L.length ? `<section class="card pf">${mes || col.length ? `<h2>Coleção</h2><div class="pf-r">${mes}${col.map(c => pfCo(...c)).join('')}</div>` : ''}${L.length ? pfCq(L, a.uid) : ''}</section>` : ''}
@@ -8452,13 +8679,123 @@ function renderDesafios() {
   localStorage.removeItem('shape-dz-novo');
   const z = dzSt(), t = todayISO(), ym = t.slice(0, 7), {l: pr} = dzPassosHoje(t), falta = dzPrim().length, nF = dzPassos();
   const dia = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k]; return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q}); };
-  view.innerHTML = `${[...escPend().filter(m => m !== ym), ym].map(mesHtml).join('')}
+  view.innerHTML = `${mesHtml(ym)}
   ${falta ? `<section class="card"><h2>Primeiros passos <span class="sub">${nF} de ${nF + falta}</span></h2>
     ${pr.map(p => z.f['p:' + p.k] != null ? dzRow(p.t, 1, 1) : `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}
     <div class="dz-cac">${mesI('o', nF ? 86 - 78 * nF / (nF + falta) : 100)}<span>Complete e ganhe um cacau</span></div></section>` : ''}
   ${dia.length ? `<section class="card"><h2>Hoje</h2>${dia.map(row).join('')}</section>` : ''}
   ${cjCard()}`;
 }
+
+/* ---------- username (Gian 02/01/2027, 11h04: "a pessoa DEVE colocar e escolher um username (todos, mesmo quem não for usar)") ----------
+   Guardado em S.settings.un = {n, uid}. No Firestore: usuarios/{username} {uid, nome, av} (nome e avatar só de quem usa os amigos)
+   e nomes/{uid} {un}, que dá um username só para cada conta. Procurar é pelo username inteiro ou pelo
+   começo do nome (Gian, 11h32: "Busca por nome também"). busca/{uid} {un, nome, av, b: nome sem acento} só existe para quem deixou ligado "Aparecer na busca por nome" (un.b).
+   Sem internet o app não trava: dá para escolher depois. */
+const UN_RE = /^[a-z][a-z0-9._]{2,19}$/, UN_NAO = ['shapeup', 'shape.up', 'shape_up', 'admin', 'administrador', 'suporte', 'ajuda', 'contato', 'oficial', 'equipe', 'moderador', 'sistema'];
+const unMeu = () => { const u = S.settings.un; return u && u.uid === amEu() ? u.n : ''; };
+const unLimpa = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*@/, '').replace(/\s+/g, '').replace(/[^a-z0-9._]/g, '').slice(0, 20);
+let unFora = false, unTx = '', unLido = '', unT = null, unVez = 0;
+const unGate = () => !S.demo && !unFora && !!acct() && !acctGate() && !ageGate() && !unMeu() && navigator.onLine !== false;
+const unDoc = async n => { try { return fsO((await fsReq('/usuarios/' + n)).fields); } catch (e) { if (e.status === 404) return null; throw e; } };
+const unNome = () => amOn() ? dzSt().am.nome : nomeOk(meuNome());
+const unBusca = () => !!unMeu() && !!S.settings.un.b && !!unNome();
+const unPub = b => ({uid: amEu(), ...(amOn() || b ? {nome: unNome(), av: avTxt(meuAv())} : {})});
+const semAc = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+// o que os outros acham de mim: pelo username e, se eu deixei, pelo nome
+const unEnvia = (n, b) => [fsUp('usuarios/' + n, unPub(b)), b ? fsUp('busca/' + amEu(), {un: n, nome: unNome(), av: avTxt(meuAv()), b: semAc(unNome())}) : fsDel('busca/' + amEu())];
+function unPoe(n, b) { S.settings.un = {n, uid: amEu(), b: b ? 1 : 0}; S.settings.u = now(); save(); }
+const unErro = n => n.length < 3 ? 'Use pelo menos 3 letras' : !UN_RE.test(n) ? 'Comece com uma letra' : UN_NAO.includes(n) ? 'Esse não dá para usar' : '';
+const unCampo = (v = '', b = true) => `<div class="field un-f"><label for="un-n">Username</label><div class="un-i"><span aria-hidden="true">@</span><input class="input" id="un-n" maxlength="21" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(v)}"></div></div><div class="small un-m" id="un-m" role="status">Letras sem acento, números, ponto e _.</div><label class="un-b"><input type="checkbox" id="un-b" ${b ? 'checked' : ''}><span>Aparecer na busca por nome<small>Qualquer pessoa com conta pode achar você pelo nome e ver o seu avatar. Desligado, só quem sabe o seu username.</small></span></label>`;
+let unBx = true;
+function renderUser() {
+  document.body.classList.add('welcome');
+  const novo = S.settings.wiz != null;
+  view.innerHTML = `<div class="home-head"><div class="eyebrow">${novo ? 'Antes de começar' : 'Falta uma coisa'}</div><h1>Escolha o seu username</h1><div class="muted">É por ele que seus amigos acham você no Shape Up.</div></div>
+  <section class="card">${unCampo(unTx, unBx)}
+    <button class="btn primary wide" style="margin-top:14px" data-action="un-ok">Continuar</button>
+    <button class="btn soft wide" id="un-dp" style="margin:8px 0 0" data-action="un-depois" hidden>Escolher depois</button>
+    <div class="small muted" style="margin-top:12px">O seu perfil só aparece para quem você aceitar. Dá para trocar tudo depois.</div></section>`;
+  unIni(); if (unTx) unVe();
+}
+// quem já escolheu em outro aparelho não escolhe de novo; para os outros, sugere um livre a partir do nome
+async function unIni() {
+  const me = amEu(); if (unLido === me) return; unLido = me;
+  try {
+    const d = await fsReq('/nomes/' + me).then(x => fsO(x.fields), e => { if (e.status === 404) return null; throw e; });
+    if (amEu() !== me) return;
+    if (d && UN_RE.test(d.un)) { const b = await fsReq('/busca/' + me).then(() => 1, e => { if (e.status === 404) return 0; throw e; }); unPoe(d.un, b); render(); return; }
+    const b = unLimpa(meuNome()).replace(/^[^a-z]+/, '').slice(0, 15);
+    if (b.length > 2) for (const n of [b, ...[0, 1, 2].map(() => b + (10 + Math.floor(Math.random() * 90)))]) {
+      if (unErro(n) || await unDoc(n)) continue;
+      const i = $('#un-n'); if (!unTx) { unTx = n; if (i) { i.value = n; unVe(); } } break;
+    }
+  } catch (e) { unLido = ''; unFalha(e); }
+}
+function unFalha(e) { const b = $('#un-dp'); if (b) b.hidden = false; unDiz('Não deu para consultar agora: ' + errTxt(e), 1); }
+function unDiz(t, ruim, ok) { const m = $('#un-m'); if (m) { m.textContent = t; m.classList.toggle('ruim', !!ruim); m.classList.toggle('bom', !!ok); } }
+// confere enquanto a pessoa digita
+function unVe() {
+  const i = $('#un-n'); if (!i) return; const n = unLimpa(i.value); if (n !== i.value) i.value = n; unTx = n;
+  clearTimeout(unT); const v = ++unVez; if (!n) return unDiz('Letras sem acento, números, ponto e _.');
+  const er = unErro(n); if (er) return unDiz(er, n.length > 2); if (n === unMeu()) return unDiz('Esse já é o seu', 0, 1);
+  unDiz('Conferindo…');
+  unT = setTimeout(async () => { try { const d = await unDoc(n); if (v === unVez) d && d.uid !== amEu() ? unDiz('@' + n + ' já tem dono', 1) : unDiz('@' + n + ' está livre', 0, 1); } catch (e) { if (v === unVez) unFalha(e); } }, 450);
+}
+document.addEventListener('input', ev => { if (ev.target.id === 'un-n') unVe(); if (ev.target.id === 'un-b') unBx = ev.target.checked; });
+document.addEventListener('keydown', ev => { if (ev.target.id === 'am-u' && ev.key === 'Enter') { ev.preventDefault(); pedBusca(); } });
+async function unSalva(n, b) {
+  const me = amEu(), old = unMeu(); if (n === old && b === !!S.settings.un.b) return; b = b && !!unNome();
+  const d = await unDoc(n); if (d && d.uid !== me) throw new Error('@' + n + ' já tem dono');
+  const w = [...unEnvia(n, b), fsUp('nomes/' + me, {un: n}), ...(old && old !== n ? [fsDel('usuarios/' + old)] : [])];
+  try { await fsCommit(w); } catch (e) {
+    // alguém pegou o mesmo username no meio do caminho
+    const x = await unDoc(n).catch(() => null); if (x && x.uid !== me) throw new Error('@' + n + ' já tem dono'); throw e;
+  }
+  unTx = ''; if (amEu() === me) unPoe(n, b);
+}
+function unSheet() {
+  if (S.demo || !acct()) return toast('Entre na sua conta para escolher um username');
+  openSheet(`<h2>${unMeu() ? 'Seu username' : 'Escolha o seu username'}</h2>${unCampo(unMeu(), unMeu() ? !!S.settings.un.b : true)}<button class="btn primary wide" style="margin:14px 0 0" data-action="un-ok">Salvar</button><div class="small muted" style="margin-top:12px">Se você trocar, o antigo fica livre para outra pessoa.</div>`);
+}
+/* Pedidos de amizade: pedidos/{de_para} {de, para, un, nome, av, alvo}. Só vira amizade, e só mostra o perfil, quando a outra pessoa aceita.
+   Recusar apaga os dados do pedido e deixa só a marca r, para a mesma pessoa não insistir; quem pediu não é avisado. */
+const pedMeus = () => amCache().p || [], pedFeitos = () => amCache().e || [];
+async function pedLe() {
+  const me = amEu(), q = (campo, v) => fsReq(':runQuery', {method: 'POST', body: {structuredQuery: {from: [{collectionId: 'pedidos'}], where: {fieldFilter: {field: {fieldPath: campo}, op: 'EQUAL', value: {stringValue: v}}}, limit: 100}}}).then(r => r.filter(x => x.document).map(x => x.document.fields).map(f => ({...fsO(f), r: !!f.r})));
+  const [p, e] = await Promise.all([q('para', me), q('de', me)]);
+  return {p: p.filter(x => !x.r && UN_RE.test(x.un)).map(x => ({uid: x.de, un: x.un, nome: nomeOk(x.nome) || '@' + x.un, av: String(x.av || '')})), e: e.map(x => ({uid: x.para, un: x.r ? '' : String(x.alvo || '')}))};
+}
+const pedRow = x => `<div class="am-r">${avAmigo(x, 'pq')}<span class="dz-m"><b>${esc(x.nome)}</b><span class="small muted">@${esc(x.un)}</span></span><button class="btn soft sm" style="margin:0" data-action="ped-nao" data-u="${esc(x.uid)}">Recusar</button><button class="btn primary sm" style="margin:0" data-action="ped-sim" data-u="${esc(x.uid)}">Aceitar</button></div>`;
+const pedLista = () => pedMeus().length ? `<div class="ped"><div class="small muted">Querem ser seus amigos</div>${pedMeus().map(pedRow).join('')}</div>` : '';
+let bsU = [];
+// pelo começo do nome: no máximo 10, só quem deixou ligado
+const buscaNome = t => fsReq(':runQuery', {method: 'POST', body: {structuredQuery: {from: [{collectionId: 'busca'}], where: {compositeFilter: {op: 'AND', filters: [['GREATER_THAN_OR_EQUAL', t], ['LESS_THAN', t + '\uf8ff']].map(([op, v]) => ({fieldFilter: {field: {fieldPath: 'b'}, op, value: {stringValue: v}}}))}}, orderBy: [{field: {fieldPath: 'b'}}], limit: 10}}})
+  .then(r => r.filter(x => x.document).map(x => ({uid: x.document.name.split('/').pop(), ...fsO(x.document.fields)})).filter(x => UN_RE.test(x.un)));
+function bsRow(x) {
+  const ja = amCache().l.some(a => a.uid === x.uid), ped = pedMeus().some(p => p.uid === x.uid), foi = pedFeitos().some(p => p.uid === x.uid);
+  return `<div class="am-r">${x.av ? avAmigo(x, 'pq') : ''}<span class="dz-m"><b>${esc(x.nome || '@' + x.un)}</b>${x.nome ? `<span class="small muted">@${esc(x.un)}</span>` : ''}</span>${ja ? '<span class="small muted">já é seu amigo</span>' : foi ? '<span class="small muted">pedido enviado</span>' : `<button class="btn primary sm" style="margin:0" data-action="${ped ? 'ped-sim' : 'ped-vai'}" data-u="${esc(x.uid)}">${ped ? 'Aceitar' : 'Pedir amizade'}</button>`}</div>`;
+}
+async function pedBusca() {
+  const i = $('#am-u'), o = $('#am-o'), tx = i.value.trim(), n = unLimpa(tx), so = tx.startsWith('@'), t = semAc(tx).replace(/\s+/g, ' ').slice(0, 30); if (n.length < 2) { o.innerHTML = '<div class="small">Escreva pelo menos 2 letras.</div>'; return; }
+  o.innerHTML = '<div class="small muted">Procurando…</div>';
+  try {
+    const [d, l] = await Promise.all([unErro(n) ? null : unDoc(n), so ? [] : buscaNome(t)]), me = amEu();
+    bsU = [...(d ? [{uid: d.uid, un: n, nome: nomeOk(d.nome), av: d.av}] : []), ...l.filter(x => !d || x.uid !== d.uid).map(x => ({uid: x.uid, un: x.un, nome: nomeOk(x.nome), av: x.av}))].filter(x => x.uid !== me);
+    o.innerHTML = bsU.length ? bsU.map(bsRow).join('') : d && d.uid === me ? '<div class="small">Esse é você.</div>' : `<div class="small">Não achei ${so ? '@' + esc(n) : esc(tx)}. A pessoa pode ter escolhido não aparecer pelo nome: peça o username dela.</div>`;
+  } catch (e) { o.innerHTML = `<div class="small">Não deu: ${esc(errTxt(e))}</div>`; }
+}
+async function pedVai(x) {
+  const me = amEu(), am = dzSt().am; if (!unMeu()) throw new Error('escolha o seu username primeiro');
+  await fsCommit([fsUp(`pedidos/${me}_${x.uid}`, {de: me, para: x.uid, un: unMeu(), nome: am.nome, av: avTxt(meuAv()), alvo: x.un}, {currentDocument: {exists: false}})]);
+  await amSync();
+}
+async function pedSim(uid) {
+  const me = amEu(), uids = amPar(uid);
+  await fsCommit([fsUp('amizades/' + uids.join('_'), {uids}, {currentDocument: {exists: false}}), fsDel(`pedidos/${uid}_${me}`)]);
+  await amSync();
+}
+async function pedNao(uid) { const me = amEu(); await fsCommit([fsUp(`pedidos/${uid}_${me}`, {de: uid, para: me, r: 1})]); await amSync(); }
 
 /* ---------- amigos (Gian 29/12) ----------
    O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês, o avatar, a estampa de frutas e a contagem do desafio em dupla.
@@ -8501,16 +8838,26 @@ const CJ_TIPOS = {
   veg: {n: 'Frutas e verduras', r: 2.5, t: m => `${m} frutas, verduras e legumes diferentes, somando os dois`, on: () => mod('diet'), v: ds => dzVeg(ds).size},
   mov: {n: 'Mexer o corpo', r: 0.9, t: m => `Mexam o corpo: ${m} dias, somando os dois`, on: () => mod('gym') || mod('cardio'), v: dzTem(dzMoved)},
 };
-// o desafio aberto hoje, ou null no descanso
-function cjJan(t = todayISO()) {
+/* O desafio pede só o que os dois acompanham (Gian 02/01/2027, 12h09: "Eu faço tracking de água, mas o Thiago não").
+   Acompanhar é registrar, não só ter a seção ligada: 3 dias nas últimas duas semanas (1 para movimento). Quem começou há menos de uma
+   semana ainda não tem histórico, e vale a seção ligada. Cada um manda os seus em perfis.q; amigo na versão antiga: só o registro da comida. */
+const CJ_USA = {dias: d => dzMeals(d) > 0, agua: d => getDay(d).water > 0, veg: d => dzMeals(d) > 0, mov: dzMoved};
+function cjUsa() {
+  const t = todayISO(), ds = Object.keys(S.days).filter(d => d > addDays(t, -14) && d <= t), novo = pfNum().desde > addDays(t, -7);
+  const on = Object.keys(CJ_TIPOS).filter(k => CJ_TIPOS[k].on()), u = on.filter(k => novo || ds.filter(CJ_USA[k]).length >= (k === 'mov' ? 1 : 3));
+  return u.length ? u : on.includes('dias') ? ['dias'] : on; // parou de registrar: recomeça pela comida
+}
+const cjDele = a => a.q || ['dias'];
+// o desafio aberto hoje, ou null no descanso; com um amigo, k é um tipo que os dois acompanham, ou '' se não há
+function cjJan(t = todayISO(), a) {
   const i = CJ_INI.findIndex((d, j) => +t.slice(8) >= d && +t.slice(8) < d + CJ_DUR[j]); if (i < 0) return null;
   const ini = t.slice(0, 8) + String(CJ_INI[i]).padStart(2, '0'), K = Object.keys(CJ_TIPOS), v = (+t.slice(0, 4) * 12 + +t.slice(5, 7)) * 5 + i;
-  const k = K.map((_, j) => K[(v + j) % 4]).find(x => CJ_TIPOS[x].on()) || 'dias';
-  return {ini, fim: addDays(ini, CJ_DUR[i] - 1), k, m: Math.round(CJ_DUR[i] * CJ_TIPOS[k].r)};
+  const eu = a && cjUsa(), k = K.map((_, j) => K[(v + j) % 4]).find(x => a ? eu.includes(x) && cjDele(a).includes(x) : CJ_TIPOS[x].on()) || (a ? '' : 'dias');
+  return {ini, fim: addDays(ini, CJ_DUR[i] - 1), k, m: k ? Math.round(CJ_DUR[i] * CJ_TIPOS[k].r) : 0};
 }
 const cjProx = t => { for (let d = addDays(t, 1); ; d = addDays(d, 1)) if (CJ_INI.includes(+d.slice(8))) return d; };
 const cjMeus = () => amCache().c.filter(x => x.fim >= todayISO());
-const cjLivre = a => { const J = cjJan(); return !!J && a.oc !== J.ini; };
+const cjLivre = a => { const J = cjJan(todayISO(), a); return !!J && !!J.k && a.oc !== J.ini; };
 // dá para escolher alguém agora: desafio aberto, com mais de um dia pela frente, e eu fora de outro
 const cjPode = () => { const J = cjJan(); return !!J && !(dzSt().am || {}).nd && todayISO() < J.fim && !cjMeus().length && !amCache().c.some(x => x.ini === J.ini) && amCache().l.some(cjLivre); };
 function cjCard() {
@@ -8519,7 +8866,7 @@ function cjCard() {
   const cham = `<button class="btn soft wide" style="margin:0" data-action="am-mais">Chamar um amigo</button>`;
   return `<section class="card"><h2>Em dupla${!meus.length && aberto ? ` <span class="sub">até ${shortDate(J.fim)}</span>` : ''}</h2>${meus.length ? meus.map(cjRow).join('')
     : !C.l.length ? `<div class="small" style="margin-bottom:10px">Com um amigo aqui, vocês ganham desafios para fazer juntos.</div>${cham}`
-    : aberto ? `<div style="margin-bottom:10px"><b>${esc(cjTxt(J))}</b></div><div class="small muted">Escolha com quem, antes que alguém escolha você.</div>${C.l.map(a => `<div class="am-r">${avAmigo(a, 'pq')}<b class="dz-m">${esc(a.nome)}</b>${cjLivre(a) ? `<button class="btn soft sm" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Escolher</button>` : '<span class="small muted">em outro desafio</span>'}</div>`).join('')}`
+    : aberto ? `<div class="small muted">Escolha com quem, antes que alguém escolha você.</div>${C.l.map(a => [a, cjJan(t, a)]).map(([a, A]) => `<div class="am-r">${avAmigo(a, 'pq')}<span class="dz-m"><b>${esc(a.nome)}</b><span class="small muted">${A.k ? esc(cjTxt(A)) : 'Vocês ainda não acompanham nada em comum'}</span></span>${!A.k ? '' : cjLivre(a) ? `<button class="btn soft sm" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Escolher</button>` : '<span class="small muted">em outro desafio</span>'}</div>`).join('')}`
     : `<div class="small">O próximo começa ${prox === 1 ? 'amanhã' : `em ${prox} dias`}.</div>`}</section>`;
 }
 /* Sem desafios em dupla (Ajustes › Acompanhar): a pessoa ocupa as próprias vagas dos próximos 40 dias, e a regra do banco, que não deixa
@@ -8549,7 +8896,7 @@ function cjRow(x) {
 // tudo = a pessoa já viu o aviso de que os amigos veem a página inteira (am.pv); antes dele, vai só o de antes
 function amMeu(nAm, tudo) {
   const z = dzSt(), t = todayISO(), ym = t.slice(0, 7), q = dzSeq(), es = Object.entries(z.es ||= {}).sort((a, b) => b[1].slice(1) - a[1].slice(1)).slice(0, 36);
-  return {ym, n: dzNoMes(ym), t: q.length, b: q.slice(-EST_V), av: avTxt(meuAv()), ...(tudo ? {d: pfNum().desde.slice(0, 7), m: (z.mes[ym] || {}).m || dzMesMeta(t), am: nAm, c: es.map(([k, v]) => k + ':' + v[0]).join(','), v: pfMeus()} : {})};
+  return {ym, n: dzNoMes(ym), t: q.length, b: q.slice(-EST_V), av: avTxt(meuAv()), ...(tudo ? {d: pfNum().desde.slice(0, 7), m: (z.mes[ym] || {}).m || dzMesMeta(t), am: nAm, c: es.map(([k, v]) => k + ':' + v[0]).join(','), v: pfVai(), q: cjUsa().join(',')} : {})};
 }
 const amCol = c => String(c || '').split(',').map(x => x.split(':')).filter(([k, x]) => /^(passos|\d{4}-(0[1-9]|1[0-2]))$/.test(k) && estNome(x));
 const amInt = x => Math.max(0, Math.floor(+x) || 0);
@@ -8559,18 +8906,30 @@ function amLe(p, ym) {
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(p.d)) o.d = p.d;
   if (p.ym === ym && p.m > 0) o.m = amInt(p.m);
   if (p.am != null) o.am = amInt(p.am);
+  if (UN_RE.test(p.un)) o.un = p.un;
+  if (typeof p.q === 'string') o.q = p.q.split(',').filter(k => CJ_TIPOS[k]);
   if (p.c) o.c = String(p.c).slice(0, 400);
   if (p.v && typeof p.v === 'object') o.v = Object.fromEntries(CQ.filter(c => p.v[c.k] != null).map(c => [c.k, amInt(p.v[c.k])]));
   return o;
 }
 // manda o meu número e busca o dos amigos
 function amSync() {
-  if (S.demo || !amOn() || acctGate()) return Promise.resolve();
+  if (S.demo || !(amOn() || unMeu()) || acctGate()) return Promise.resolve();
   if (amBusy) return amBusy;
   amBusy = (async () => {
-    const me = amEu(), z = dzSt(), ym = todayISO().slice(0, 7), old = amCache(), am = z.am;
-    const eu = amMeu(old.l.length, am.pv), mine = JSON.stringify([am.nome, am.cod, eu]);
-    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ...eu}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
+    const me = amEu(), z = dzSt(), ym = todayISO().slice(0, 7), old = amCache(), am = z.am, un = unMeu();
+    // pedidos de amizade: quem não usa os amigos também recebe
+    const ped = un ? await pedLe() : {p: [], e: []}, pn = ped.p.filter(x => !(old.p || []).some(o => o.uid === x.uid));
+    if (amEu() !== me) return;
+    const avisa = () => { if (pn.length) { toast(pn.length === 1 ? `${pn[0].nome} quer ser seu amigo` : `${pn.length} pedidos de amizade`); if (cur.area !== 'desafios') localStorage.setItem('shape-dz-novo', '1'); } };
+    const pub = un && JSON.stringify([un, unPub(unBusca()), unBusca()]);
+    if (un && old.pub !== pub) await fsCommit(unEnvia(un, unBusca())).catch(e => { if (e.status !== 403) throw e; }); // o username não confere com o do banco: o resto vai mesmo assim
+    if (!amOn()) { const mudou = JSON.stringify(ped) !== JSON.stringify({p: old.p || [], e: old.e || []}); amSet({...old, ...ped, pub}); avisa(); if (mudou) renderIdle(); return; }
+    const eu = amMeu(old.l.length, am.pv), mine = JSON.stringify([am.nome, am.cod, eu, un]);
+    if (old.mine !== mine) {
+      const w = u => [fsUp('perfis/' + me, {nome: am.nome, ...(u ? {un: u} : {}), ...eu}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})];
+      await fsCommit(w(un)).catch(e => { if (!un || e.status !== 403) throw e; return fsCommit(w('')); });
+    }
     const [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
     const uids = az.map(a => a.uids.find(u => u !== me)), J = cjJan();
     const pf = uids.length ? await fsReq(':batchGet', {method: 'POST', body: {documents: uids.flatMap(u => [`${FS_DOCS}/perfis/${u}`, ...(J ? [`${FS_DOCS}/vagas/${u}_${J.ini}`] : [])])}}) : [];
@@ -8578,6 +8937,14 @@ function amSync() {
     const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', ...amLe(P[u] || {}, ym), ...(J && V.has(`${u}_${J.ini}`) ? {oc: J.ini} : {})}));
     const vivos = [], lixo = [];
     for (const x of cj) (uids.includes(amOutro(x)) && x.fim >= addDays(todayISO(), -10) ? vivos : lixo).push(x);
+    // dupla já aberta com o que um dos dois não acompanha: troca pelo que os dois acompanham, e a conta recomeça.
+    // Quem já somou alguma coisa nela acompanha, mesmo que tenha registrado pouco antes
+    for (const x of vivos) {
+      const a = l.find(y => y.uid === amOutro(x)), J = x.ini === (cjJan() || {}).ini && a && a.q && cjJan(todayISO(), a);
+      if (!J || !J.k || !((!cjUsa().includes(x.k) && !cjMeu(x)) || (!a.q.includes(x.k) && !x.p[a.uid]))) continue;
+      const p = {[me]: cjMeu(J)};
+      try { await fsCommit([{update: {name: `${FS_DOCS}/conjuntos/${x.id}`, fields: fsF({k: J.k, m: J.m, p})}, updateMask: {fieldPaths: ['k', 'm', 'p']}, currentDocument: {exists: true}}]); Object.assign(x, {k: J.k, m: J.m, p}); toast(`O desafio com ${a.nome} mudou para um que vocês dois acompanham`); } catch (e) { if (e.status !== 403) throw e; }
+    }
     for (const x of vivos) { const v = cjMeu(x); if (x.p[me] !== v && (am.dv || x.p[me] != null) && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
     if (lixo.length) await fsCommit(lixo.flatMap(cjDel)).catch(() => {});
     if (amEu() !== me) return; // saiu da conta no meio
@@ -8588,15 +8955,15 @@ function amSync() {
     if (!am.pv) { fsPoe({pv: 1}); festaSoon(); }
     // quem me escolheu desde a última vez
     const du = vivos.filter(x => x.fim >= todayISO() && x.p[amOutro(x)] != null && x.por !== me && !old.c.some(o => o.id === x.id));
-    amSet({uid: me, l, c: vivos, last: Date.now(), mine});
+    amSet({uid: me, l, c: vivos, last: Date.now(), mine, pub, ...ped}); avisa();
     if (du.length) { fsPoe({du: du.map(x => [amNome(x), `${cjTxt(x)}, até\u00a0${shortDate(x.fim)}`])}); festaSoon(); }
     if (novos.length) { toast(novos.length === 1 ? `${novos[0].nome} entrou nos seus amigos` : `${novos.length} amigos novos`); if (cur.area !== 'desafios') localStorage.setItem('shape-dz-novo', '1'); }
-    dzVisto = ''; const k = JSON.stringify([l, vivos]); if (k !== JSON.stringify([old.l, old.c])) renderIdle(); else dzSoon();
+    dzVisto = ''; const k = JSON.stringify([l, vivos, ped.p, ped.e]); if (k !== JSON.stringify([old.l, old.c, old.p || [], old.e || []])) renderIdle(); else dzSoon();
   })().finally(() => { amBusy = null; });
   return amBusy;
 }
 const amProg = (x, v) => fsCommit([{update: {name: `${FS_DOCS}/conjuntos/${x.id}`, fields: fsF({p: {[amEu()]: v}})}, updateMask: {fieldPaths: ['p.`' + amEu() + '`']}, currentDocument: {exists: true}}]);
-function amSoon(ms = 5000) { if (!amOn() || S.demo) return; clearTimeout(amTimer); amTimer = setTimeout(() => amSync().catch(() => {}), ms); }
+function amSoon(ms = 5000) { if (!(amOn() || unMeu()) || S.demo) return; clearTimeout(amTimer); amTimer = setTimeout(() => amSync().catch(() => {}), ms); }
 const amErr = e => e && e.status === 403 ? 'não deu para confirmar o convite' : errTxt(e);
 async function amStart(nome) {
   const z = dzSt(), cod = amCod();
@@ -8623,19 +8990,28 @@ async function amTira(uid) {
 // sai de tudo: some da lista de todo mundo. Também roda ao apagar a conta
 async function amSai() {
   const me = amEu(), am = dzSt().am || {}, [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
-  const w = [...az.map(x => fsDel('amizades/' + x.id)), ...cj.flatMap(cjDel), fsDel('perfis/' + me), ...(am.nd ? cjInis().filter(i => !cj.some(x => x.ini === i)).map(i => fsDel(`vagas/${me}_${i}`)) : []), ...(am.cod ? [fsDel('convites/' + am.cod)] : [])];
+  const pe = unMeu() ? await pedLe() : {p: [], e: []};
+  const w = [...(unMeu() ? [fsUp('usuarios/' + unMeu(), {uid: me}), fsDel('busca/' + me)] : []), ...pe.p.map(x => fsDel(`pedidos/${x.uid}_${me}`)), ...pe.e.filter(x => x.un).map(x => fsDel(`pedidos/${me}_${x.uid}`)), ...az.map(x => fsDel('amizades/' + x.id)), ...cj.flatMap(cjDel), fsDel('perfis/' + me), ...(am.nd ? cjInis().filter(i => !cj.some(x => x.ini === i)).map(i => fsDel(`vagas/${me}_${i}`)) : []), ...(am.cod ? [fsDel('convites/' + am.cod)] : [])];
   for (let i = 0; i < w.length; i += 400) await fsCommit(w.slice(i, i + 400));
+  if (unMeu()) { S.settings.un.b = 0; S.settings.u = now(); }
   dzSt().am = {u: now()}; localStorage.removeItem('shape-amigos'); dzSave();
 }
-const AM_VE = 'Seus amigos veem a sua página do Perfil: nome, avatar, estampa, coleção, conquistas e números, como dias registrados e dias com a água na meta. Veem também o desafio em dupla que fazem com você. O que você comeu, o seu peso e o resto do diário continuam só seus.';
+// apagar a conta solta o username e os pedidos que sobraram
+async function unApaga() {
+  const un = unMeu(), me = amEu(); if (!un) return; const pe = await pedLe();
+  await fsCommit([fsDel('nomes/' + me), fsDel('usuarios/' + un), fsDel('busca/' + me), ...pe.p.map(x => fsDel(`pedidos/${x.uid}_${me}`)), ...pe.e.map(x => fsDel(`pedidos/${me}_${x.uid}`))]);
+  delete S.settings.un; unLido = '';
+}
+const AM_VE = 'Seus amigos veem a sua página do Perfil: nome, avatar, estampa, coleção, conquistas e números, como dias registrados e dias com a água na meta. Veem também o desafio em dupla que fazem com você e se você acompanha comida, água e movimento, para o desafio servir aos dois. O que você comeu, o seu peso e o resto do diário continuam só seus.';
 function amMais() {
   openSheet(!amOn() ? `<h2>Amigos no Shape Up</h2><div style="margin-bottom:10px">O app marca desafios em dupla de 3 ou 4 dias: você escolhe um amigo ou é escolhido, sem precisar aceitar.</div>
       <div class="small muted" style="margin-bottom:14px">${AM_VE}</div>
       <div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" autocomplete="nickname" value="${esc(meuNome())}"></div>
       <button class="btn primary wide" style="margin:12px 0 0" data-action="am-start">Começar</button>`
-    : `<h2>Adicionar amigos</h2><div class="small" style="margin-bottom:10px">O convite abre as suas conversas: escolha a pessoa e mande.</div>
-      <button class="btn primary wide" style="margin:0 0 8px" data-action="am-envia">Mandar convite</button>
-      <button class="btn soft wide" style="margin:0" data-action="am-cod">Tenho um convite</button><div class="small muted" style="margin-top:14px">${AM_VE}</div>`);
+    : `<h2>Adicionar amigos</h2>${pedLista()}<div class="field"><label for="am-u">Nome ou username</label><div class="un-i"><input class="input" id="am-u" maxlength="31" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="btn primary" data-action="am-busca">Procurar</button></div></div><div id="am-o"></div>
+      <div class="small" style="margin:20px 0 10px">Ou chame quem ainda não usa o app:</div>
+      <button class="btn soft wide" style="margin:0 0 8px" data-action="am-envia">Mandar convite</button>
+      <button class="btn soft wide" style="margin:0" data-action="am-cod">Tenho um convite</button>${unMeu() ? `<div class="small" style="margin-top:14px">O seu username é <b>@${unMeu()}</b>. <button class="linkish small" data-action="un-abre">Trocar</button></div>` : ''}<div class="small muted" style="margin-top:14px">${AM_VE}</div>`);
 }
 async function amEnvia() {
   const c = dzSt().am.cod, text = `Bora fazer os desafios do Shape Up comigo? Abra ${AM_LINK(c)} ou, no app, vá em Perfil › Adicionar amigos › Tenho um convite e cole o código ${codTxt(c)}`;
@@ -8677,7 +9053,7 @@ async function amVe(txt) {
   } catch (e) { toast('Não deu: ' + amErr(e)); }
 }
 async function cjNovo(uid) {
-  const uids = amPar(uid), J = cjJan(); if (!J || !cjPode()) throw new Error('esse desafio já passou ou você já está em um');
+  const uids = amPar(uid), a = amCache().l.find(x => x.uid === uid), J = a && cjJan(todayISO(), a); if (!J || !J.k || !cjPode()) throw new Error('esse desafio já passou ou você já está em um');
   const x = {id: `${uids.join('_')}_${J.ini}`, uids, k: J.k, m: J.m, ini: J.ini, fim: J.fim}, p = {[amEu()]: cjMeu(x)}, novo = {currentDocument: {exists: false}};
   try { await fsCommit([fsUp('conjuntos/' + x.id, {uids, k: J.k, m: J.m, ini: J.ini, fim: J.fim, por: amEu(), p}, novo), ...uids.map(u => fsUp(`vagas/${u}_${J.ini}`, {}, novo))]); }
   catch (e) { if (!['ALREADY_EXISTS', 'FAILED_PRECONDITION'].includes(e.fs) && e.status !== 409 && e.status !== 403) throw e; await amSync().catch(() => {}); render(); throw new Error('um de vocês acabou de entrar em outro desafio'); }
@@ -8689,19 +9065,24 @@ function dzAct(a, el) {
   // botão que fala com a nuvem: trava enquanto espera, e avisa se não deu
   const vai = async (fn, ok) => { el.disabled = true; try { await fn(); closeSheet(); render(); if (ok) toast(ok); } catch (e) { el.disabled = false; toast('Não deu: ' + amErr(e)); } };
   switch (a) {
-    case 'dz-go': { const p = DZ_PRIM.find(x => x.k === el.dataset.k); cur.area = p.go[0]; if (p.go[1]) cur.tab = p.go[1]; if (cur.area !== 'hoje') cur.date = todayISO(); localStorage.setItem('diario-area', cur.area); scrollTo(0, 0); render(); break; }
+    case 'dz-go': { const p = DZ_PRIM.find(x => x.k === el.dataset.k); cur.area = p.go[0]; if (p.go[1]) cur.tab = p.go[1]; cur.date = todayISO(); localStorage.setItem('diario-area', cur.area); scrollTo(0, 0); render(); break; }
     case 'dz-pula': { const z = dzSt(), k = el.dataset.k; z.pul[k] = 1; dzTick(); dzSave(); render(); toast('Pulado', () => { delete z.pul[k]; dzSave(); render(); }); break; }
-    case 'dz-esc': {
-      const z = dzSt(), c = el.dataset.c; if ((z.es ||= {})[id]) break;
-      z.es[id] = c + now(); dzSave(); render(); amSoon();
-      toast(estNome(c) + ' na sua estampa', () => { delete dzSt().es[id]; dzSave(); render(); amSoon(); }); break;
-    }
     case 'pf-nome': openSheet(`<h2>Como você quer ser chamado?</h2><div class="field"><label for="pf-n">Nome na sua estampa${amOn() ? ' e para os seus amigos' : ''}</label><input class="input" id="pf-n" maxlength="30" autocomplete="nickname" value="${esc(meuNome())}"></div>
       <button class="btn primary wide" style="margin:12px 0 0" data-action="pf-salva">Salvar</button>`); break;
     case 'pf-salva': { const n = nomeOk($('#pf-n').value), z = dzSt(); if (!n) { toast('Escreva um nome'); break; } z.nome = n; if (amOn()) Object.assign(z.am, {nome: n, u: now()}); dzSave(); closeSheet(true); render(); scrollTo(0, 0); amSoon(500); break; }
     case 'am-start': { const n = nomeOk($('#am-nome').value); if (!n) { toast('Escreva um nome'); break; } vai(() => amStart(n)).then(() => { if (amOn()) amMais(); }); break; }
     case 'am-mais': amMais(); break;
     case 'pf-cq': cqSheet(u && amCache().l.find(x => x.uid === u)); break;
+    case 'am-busca': pedBusca(); break;
+    case 'un-abre': unSheet(); break;
+    case 'un-depois': unFora = true; render(); break;
+    case 'un-ok': { const n = unLimpa($('#un-n').value), er = unErro(n); if (er) { unDiz(er, 1); break; } const g = unGate() && $('#sheet').hidden;
+      el.disabled = true; unSalva(n, $('#un-b').checked).then(() => { closeSheet(true); render(); if (g) scrollTo(0, 0); else toast('Pronto: você é @' + n); amSoon(300); }, e => { el.disabled = false; if (/já tem dono/.test(e.message)) unDiz(e.message, 1); else unFalha(e); }); break; }
+    case 'ped-vai': if (bsU.some(x => x.uid === u)) vai(() => pedVai(bsU.find(x => x.uid === u)), 'Pedido enviado. Quando a pessoa aceitar, ela aparece na sua lista'); break;
+    case 'ped-nao': vai(() => pedNao(u), 'Recusado. A pessoa não é avisada'); break;
+    case 'ped-sim': { if (amOn()) { vai(() => pedSim(u), 'Pronto: agora vocês veem os desafios um do outro'); break; }
+      const x = pedMeus().find(y => y.uid === u); openSheet(`<h2>Aceitar ${esc(x ? x.nome : 'o pedido')}?</h2><div class="small" style="margin-bottom:12px">${AM_VE}</div><div class="field" style="margin-bottom:12px"><label for="am-nome2">Como seus amigos vão ver você</label><input class="input" id="am-nome2" maxlength="30" value="${esc(meuNome())}"></div><div class="row"><button class="btn" data-action="close-sheet">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="ped-sim2" data-u="${esc(u)}">Aceitar</button></div>`); break; }
+    case 'ped-sim2': { const n = nomeOk($('#am-nome2').value); if (!n) { toast('Escreva um nome'); break; } vai(async () => { if (!amOn()) await amStart(n); await pedSim(u); }, 'Pronto: agora vocês veem os desafios um do outro'); break; }
     case 'am-envia': amEnvia(); break;
     case 'am-cod': amCodSheet(); break;
     case 'am-ve': amVe($('#am-c').value); break;
@@ -8709,7 +9090,11 @@ function dzAct(a, el) {
     case 'am-abre': cur.amigo = u; window.scrollTo(0, 0); render(); break;
     case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
     case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
-    case 'pf-av': avSheet(); break;
+    case 'pf-av': avSheet(el.dataset.y ? pqVolY : 0); break;
+    case 'pf-ef': avPoe({e: meuAv().e === el.dataset.f ? '' : el.dataset.f}); break;
+    case 'pq-abre': pqSheet(); break;
+    case 'pq-ve': pqVe(el.dataset.k, el.dataset.f); break;
+    case 'pq-usa': pqUsa(el.dataset.k, el.dataset.x); break;
     case 'pf-cor': avPoe({c: +el.dataset.c}); break;
     case 'pf-des': avPoe({f: el.dataset.f}); break;
     case 'am-perfil': openSheet(`<h2>Seu nome nos desafios</h2><div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" value="${esc(dzSt().am.nome)}"></div>
@@ -8898,9 +9283,9 @@ function renderSettings() {
   else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
   <section class="card"><h2>Suporte</h2>${cfgLink(HELP_URL, 'Central de ajuda')}${cfgLink(`mailto:${CONTATO}?subject=${encodeURIComponent(`Comentário sobre o Shape Up (versão ${APP_V})`)}`, 'Mandar um comentário')}${cfgLink(PRIV_URL, 'Política de privacidade')}${cfgRow('creditos', 'Agradecimentos')}</section>
   <section class="card"><h2>Onde fica</h2><div class="small where">
-    <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
-    <div><span>Suplementos</span><b>Dieta › Plano</b></div>
-    <div><span>De onde vêm os números</span><b>Dieta › Plano, no fim</b></div>
+    <div><span>Plano, metas e preços</span><b>Plano › Meu plano › Revisar preferências</b></div>
+    <div><span>Suplementos</span><b>Plano › Meu plano</b></div>
+    <div><span>De onde vêm os números</span><b>Plano › Meu plano, no fim</b></div>
     ${TREINO_PROG ? '<div><span>Divisão de treino e aeróbico</span><b>Treino › Plano</b></div>' : '<div><span>Marcar treino e aeróbico</span><b>Hoje › Metas do dia</b></div><div><span>Meta de aeróbico</span><b>Ajustes › Acompanhar</b></div>'}
     <div><span>Balanças e métodos de % de gordura</span><b>Evolução › Medidas</b></div></div></section>`;
   else html = `<section class="card"><h2>Sua conta</h2>
@@ -8909,7 +9294,7 @@ function renderSettings() {
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
   <section class="card"><h2>Assinatura</h2>
-    ${cfgRow('premium', 'Shape Up Premium', premium() ? 'Ligado' : 'Grátis')}
+    ${cfgRow('premium', 'Shape Up Premium', premium() ? 'Ligado' : 'Light')}
     <label class="row mod-row"><input type="checkbox" id="s-premium" ${st.premium !== false ? 'checked' : ''}><span><b>Testar com a assinatura</b><br><span class="small muted">Desligue para ver o app como ele fica sem assinatura. É só um teste, sem cobrança, e nada se perde.</span></span></label></section>
   <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V}</div>`;
   view.innerHTML = html;
@@ -8937,16 +9322,17 @@ function mergeData(inc, preferIncoming) {
   }
   if (inc.plan && (inc.plan.u || 0) > (S.plan.u || 0)) { S.plan = inc.plan; S.planVers = inc.planVers || []; S.plan.id = S.plan.id || 'p0'; rotatePlans(); }
   for (const x of inc.assess || []) if (!(S.assess ||= []).some(y => y.data === x.data && srcOf(y) === srcOf(x))) S.assess.push(x);
-  const cs = S.settings.consent;
+  const cs = S.settings.consent, uso = [S.settings.cardUso, (inc.settings || {}).cardUso];
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (cs && ((S.settings.consent || {}).at || '') < (cs.at || '')) S.settings.consent = cs;
+  if (uso[0] || uso[1]) { const u = {...uso[0]}; for (const [t, v] of Object.entries(uso[1] || {})) u[t] = t in u ? Math.min(u[t], v) : v; S.settings.cardUso = u; } // usos do cardápio no Light
   // despensa: o mais novo de cada alimento; lista de compras: a mais nova inteira
   for (const [k, v] of Object.entries((inc.pantry || {}).items || {})) { const P = pantry(); if (!P.items[k] || (v.u || 0) > (P.items[k].u || 0)) { P.items[k] = v; P.u = Math.max(P.u || 0, inc.pantry.u || 0); } }
   if (inc.shop && (inc.shop.u || 0) > ((S.shop || {}).u || 0)) S.shop = inc.shop;
   // desafios: o que foi cumprido em qualquer aparelho fica; o resto vale o do aparelho mais novo
   if (inc.dz) {
     const a = S.dz, b = inc.dz, [N, V] = a && (a.u || 0) >= (b.u || 0) ? [a, b] : [b, a || {}], ok = new Set((V.cur || []).filter(c => c.ok).map(c => c.id));
-    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
+    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, pq: pqJunta(N.pq, V.pq), av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
   }
   if (inc.planNorm) S.planNorm = 1;
   fixasFora();
@@ -9331,6 +9717,7 @@ async function acctDelete() {
     busy(true);
     clearTimeout(acctTimer); acctTimer = null; if (acctBusy) await acctBusy.catch(() => {});
     if (amOn()) await amSai();
+    await unApaga();
     await acctClear(a);
     const idToken = await fbToken();
     if (a.how === 'apple' && code) await fbPost(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${FB.key}`, {providerId: 'apple.com', tokenType: 'CODE', token: code, idToken}).catch(() => {});
@@ -9457,11 +9844,11 @@ async function natPull() {
     const date = iso(new Date(x.quando)), day = getDay(date), min = Math.round(x.min);
     if (x.forca) {
       if (!mod('gym')) continue;
-      if (day.gym == null) { const pt = plannedTraining(date); editDay(date, d => { d.gym = true; d.gymT ||= pt && GYM_TYPES.includes(pt.label) ? pt.label : 'Outro'; }); n++; }
+      if (day.gym == null) { const pt = plannedTraining(date); editDay(date, d => { d.gym = true; d.gymS = 1; d.gymT ||= pt && GYM_TYPES.includes(pt.label) ? pt.label : 'Outro'; }); n++; }
     } else {
       if (!mod('cardio')) continue;
       // já anotou à mão um aeróbico de duração parecida: é o mesmo
-      if (min >= 5 && !(day.cardio || []).some(c => Math.abs(c.min - min) <= Math.max(5, min * .2))) { editDay(date, d => (d.cardio ||= []).push({id: uid(), t: x.nome, min})); n++; }
+      if (min >= 5 && !(day.cardio || []).some(c => Math.abs(c.min - min) <= Math.max(5, min * .2))) { editDay(date, d => (d.cardio ||= []).push({id: uid(), t: x.nome, min, s: 1})); n++; }
     }
     vis[x.id] = Date.now();
   }
@@ -9605,6 +9992,7 @@ function acctCard() {
   const a = acct() || {}, mail = a.how === 'email';
   return `<div class="eu-c"><button data-action="pf-av" aria-label="Mudar o avatar">${avatar(meuAv(), 'md')}<span class="linkish small">Mudar avatar</span></button></div>
     ${cfgRow('pf-nome', 'Nome', esc(meuNome()) || 'Escolher')}
+    ${cfgRow('un-abre', 'Username', unMeu() ? '@' + unMeu() : 'Escolher')}
     ${mail ? cfgRow('mail', 'E-mail', esc(a.email)) + cfgRow('pass', 'Senha', 'Mudar') : `<div class="cfg-r"><b>E-mail</b><span>${esc(a.email || a.name || '')}</span></div><div class="cfg-r"><b>Entra com</b><span>${a.how === 'apple' ? 'Apple' : 'Google'}</span></div>`}
     ${cfgRow('exp-sheet', 'Baixar meus dados')}
     <div class="small muted" style="margin-top:12px">Tudo salvo sozinho na conta.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
@@ -9721,16 +10109,16 @@ document.addEventListener('click', ev => {
   if (a.startsWith('ft-')) return fotoAct(a, el);
   recTap = !!el.dataset.rc;
   if (a.startsWith('rc-')) return recAct(a, el);
-  if (/^(dz|am|cj|conv|fs|pf)-/.test(a)) return dzAct(a, el);
+  if (/^(dz|am|cj|conv|fs|pf|pq|un|ped)-/.test(a)) return dzAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
-    case 'today': setDate(todayISO()); break;
+    case 'today': if (cur.area === 'hoje') scrollTo(0, 0); setDate(todayISO()); break; // em Hoje a ordem das refeições é outra: volta ao alto
     case 'open-cal': cur.calMonth = cur.date.slice(0, 7); openCalendar(); break;
     case 'cal-nav': { const [y, m] = cur.calMonth.split('-').map(Number); const d = new Date(y, m - 1 + +el.dataset.n, 1); cur.calMonth = iso(d).slice(0, 7); drawCalendar(); break; }
-    case 'cal-pick': closeSheet(); if (['hoje', 'ajustes', 'desafios'].includes(cur.area)) cur.area = 'alim'; cur.tab = 'dia'; setDate(el.dataset.d); break;
-    case 'goto-day': { const s0 = screenKey(); if (el.dataset.area) cur.area = el.dataset.area; else if (!['alim', 'treino', 'corpo'].includes(cur.area)) cur.area = 'alim'; localStorage.setItem('diario-area', cur.area); cur.tab = 'dia'; if (screenKey() !== s0) window.scrollTo(0, 0); setDate(el.dataset.d); break; }
-    case 'go': cur.area = el.dataset.area; localStorage.setItem('diario-area', cur.area); if (el.dataset.sub) cur.tab = el.dataset.sub; window.scrollTo(0, 0); render(); break;
+    case 'cal-pick': closeSheet(); if (!['treino', 'corpo'].includes(cur.area)) cur.area = 'hoje'; cur.tab = 'dia'; setDate(el.dataset.d); break;
+    case 'goto-day': { const s0 = screenKey(); if (el.dataset.area) cur.area = el.dataset.area; else if (!['treino', 'corpo'].includes(cur.area)) cur.area = 'hoje'; localStorage.setItem('diario-area', cur.area); cur.tab = 'dia'; if (screenKey() !== s0) window.scrollTo(0, 0); setDate(el.dataset.d); break; }
+    case 'go': cur.area = el.dataset.area; cur.date = todayISO(); localStorage.setItem('diario-area', cur.area); if (el.dataset.sub) cur.tab = el.dataset.sub; window.scrollTo(0, 0); render(); break;
     case 'src-new': srcNewSheet(); break;
     case 'src-pick': srcSel = el.dataset.id; render(); break;
     case 'src-add': {
@@ -9785,7 +10173,7 @@ document.addEventListener('click', ev => {
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       const n = wizSteps().length;
       const fin = S.settings.wiz >= n - 1;
-      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; wizGen = null; introStart(); }
+      if (fin) { delete S.settings.wiz; if (!S.settings.splitStart && Object.values(S.settings.split).some(Boolean)) S.settings.splitStart = todayISO(); cur.area = 'hoje'; cur.date = todayISO(); wizGen = null; introStart(); }
       else S.settings.wiz++;
       S.settings.u = now(); save(); render(); scrollTo(0, 0);
       break;
@@ -9855,7 +10243,7 @@ document.addEventListener('click', ev => {
       break;
     }
     case 'gym-m': { const id = el.dataset.m; editDay(date, d => { const mm = {...gymMuscles(d)}; const w = mm[id] || 0; if (w === 1) mm[id] = 0.5; else if (w) delete mm[id]; else mm[id] = 1; d.gymM = mm; }); render(); break; }
-    case 'gym-done': editDay(date, d => { d.gym = true; d.gymT = el.dataset.t; delete d.gymM; }); closeSheet(); render(); break;
+    case 'gym-done': editDay(date, d => { d.gym = true; d.gymT = el.dataset.t; delete d.gymM; delete d.gymS; }); closeSheet(); render(); break;
     case 'cardio-pick': $('#cs-type').value = el.dataset.t; document.querySelectorAll('#sheet .chip').forEach(c => c.classList.toggle('on', c === el)); break;
     case 'cardio-done': {
       const t = $('#cs-type').value.trim() || lastCardioType(), m = num($('#cs-min').value);
@@ -9865,7 +10253,7 @@ document.addEventListener('click', ev => {
     case 'add-supp': supps().push('Novo suplemento'); S.settings.u = now(); save(); render(); break;
     case 'del-supp': supps().splice(+el.dataset.i, 1); S.settings.u = now(); save(); render(); break;
     case 'comp-more': compMore.day = !compMore.day; render(); break;
-    case 'premium': premSheet(el.dataset.k); break;
+    case 'premium': premSheet(el.dataset.k, el.dataset.x); break;
     case 'premium-on': closeSheet(); premSet(true); break;
     case 'hub-tab': hubTab = el.dataset.v; render(); break;
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
@@ -10225,7 +10613,9 @@ document.addEventListener('click', ev => {
     case 'card-open': { const id = 'cd' + el.dataset.meal; planOpen[id] = !planOpen[id]; if (planOpen[id]) animKey = 'cd:' + el.dataset.meal; render(); break; }
     case 'card-see': cardSee(el.dataset.d, el.dataset.meal, el.dataset.v); break;
     case 'card-list': cardSheet(el.dataset.d, el.dataset.meal); break;
-    case 'card-use': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v); break;
+    case 'card-more': cardMore(el.dataset.meal, el.dataset.d, !!el.closest('#sheet')); break;
+    case 'card-pq': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v, true, true); break;
+    case 'card-use': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v, el.dataset.ok === '1'); break;
     case 'plan-open': { const id = el.dataset.meal; planOpen[id] = !planOpen[id]; if (planOpen[id]) animKey = 'pv:' + id; render(); break; }
     case 'plan-del-item': {
       const P = editPlan(), arr = P.meals[el.dataset.meal] || [], i = arr.findIndex(x => x.id === el.dataset.item); if (i < 0) break;
