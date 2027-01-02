@@ -1723,3 +1723,20 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .cq-r .cq-i { flex: none; width: 56px; height: 56px; }
 .cq-r .cq-i .fa, .cq-r .cq-i img { width: 38px; height: 38px; }
 .cq-r .dz-b { margin: 6px 0 3px; }
+
+/* bolinha de cada pessoa (02/01/2027) */
+.bola { width: 44px; height: 44px; border-radius: 50%; background: var(--c); display: grid; place-items: center; flex: none; overflow: hidden; box-sizing: border-box; }
+.bola > * { width: 84%; height: 84%; object-fit: contain; }
+.bola.gr { width: 92px; height: 92px; }
+.eu { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; margin: 0 0 10px; color: inherit; font: 600 17px/1.2 inherit; font-family: inherit; }
+.eu .bola { box-shadow: 0 0 0 3px #fffdf8; }
+.bo-p { display: block; margin: 0 auto 10px; padding: 0; border: 0; background: none; border-radius: 50%; }
+.bo-p .bola { box-shadow: 0 0 0 5px var(--bg), 0 3px 14px rgba(35,20,10,.25); }
+.bo-v { display: grid; justify-items: center; gap: 8px; margin-bottom: 16px; }
+.bo-c { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.bo-c button { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.bo-c .on { outline: 3px solid var(--accent-btn); outline-offset: 2px; }
+.bo-g { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 8px; }
+.bo-g button { aspect-ratio: 1; border: 0; border-radius: 50%; background: none; padding: 14%; display: grid; place-items: center; }
+.bo-g button > * { width: 100%; height: 100%; object-fit: contain; }
+.bo-g .on { box-shadow: inset 0 0 0 3px var(--accent-btn); }
