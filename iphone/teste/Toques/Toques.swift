@@ -53,8 +53,8 @@ final class Toques: XCTestCase {
         fecharParabens(web)
         web.buttons["Hoje"].tap(); sleep(2); fecharParabens(web); foto("hoje-depois")
         // só fotos: a estampa e o menu do alto com a tela rolada
-        web.buttons["Perfil"].firstMatch.tap(); sleep(2); foto("perfil")
-        web.buttons["Dieta"].firstMatch.tap(); sleep(2); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
+        web.buttons["Perfil"].firstMatch.tap(); _ = web.buttons["Desafios"].waitForExistence(timeout: 30); sleep(3); foto("perfil")
+        web.buttons["Dieta"].firstMatch.tap(); _ = web.buttons["Diário"].waitForExistence(timeout: 30); sleep(3); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
         // com o dedo ainda na tela: o rodar.sh tira fotos enquanto este arquivo existir, para ver se o véu do alto acompanha
         FileManager.default.createFile(atPath: "/tmp/shape-rolando", contents: nil); sleep(1)
         for (de, ate) in [(0.8, 0.3), (0.8, 0.3), (0.3, 0.8)] {
