@@ -14,6 +14,8 @@ Tem gerador de plano alimentar e de treino por perguntas. Sem build e sem depend
   (valor típico dos rótulos do Open Food Facts, ODbL, ou USDA). Nenhuma marca aparece nos nomes; `MERC_OLD` e `SEM_MARCA` ligam os
   ids antigos ao alimento comum, para plano, diário e receitas já salvos seguirem iguais.
 - `grupos.js`: uma linha por alimento na busca, com as variações dentro; nomes do dia a dia e repetidos entre tabelas. Gerado, não editar à mão.
+- `cardapio.js`: modelos de refeição do cardápio. As gramas saem na hora, para bater os macros de cada refeição do plano
+  (`cardGen` em `app.js`); a 1 é a do plano, e as variações são do Premium.
 - `receitas.js`: receitas nossas, em ingredientes da base e proporção de peso. kcal, macros e micros saem da soma.
 - Desafios com amigos: as regras do Firestore ficam em `firestore.rules` (cópia do que vai no console do Firebase) e o
   teste delas em `teste-regras/amigos.js`.
