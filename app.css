@@ -1881,6 +1881,7 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @keyframes ef-cai { 0% { transform: translateY(-90%) rotate(0); opacity: 0; } 20%, 75% { opacity: 1; } 100% { transform: translateY(120%) rotate(140deg); opacity: 0; } }
 .avt-v.fixo { position: sticky; top: -1px; z-index: 3; margin: 0 -4px 10px; padding: 6px 0 10px; background: var(--card); }
 .avt-v.fixo::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: inherit; }
+h2:has(+ .avt-v.fixo) { margin-bottom: 26px; } /* a tampa de cima não pode cobrir o título */
 .avt-g:has(.fe) { row-gap: 18px; margin-bottom: 20px; }
 .avt-g .fe .pq-p { bottom: -12px; }
 .avt-e { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 6px; margin: 4px 0 18px; }
