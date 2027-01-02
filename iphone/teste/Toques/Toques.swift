@@ -32,7 +32,11 @@ final class Toques: XCTestCase {
         XCTAssertTrue(web.buttons["Ajustes"].waitForExistence(timeout: 30))
         foto("hoje")
         web.buttons["Ajustes"].tap()
-        web.buttons["Acompanhar"].tap()
+        // no simulador lento, o toque logo depois de trocar de aba pode se perder: toca de novo até a seção abrir
+        for _ in 1...3 {
+            web.buttons["Acompanhar"].tap()
+            if web.switches.matching(NSPredicate(format: "label CONTAINS %@", "Enviar para o Saúde")).firstMatch.waitForExistence(timeout: 8) { break }
+        }
         let chave = { (texto: String) in web.switches.matching(NSPredicate(format: "label CONTAINS %@", texto)).firstMatch }
         XCTAssertTrue(chave("Enviar para o Saúde").waitForExistence(timeout: 10), app.debugDescription)
         for _ in 1...5 where !chave("Enviar para o Saúde").isHittable { web.swipeUp(); sleep(2) }
