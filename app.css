@@ -1507,6 +1507,9 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .rc-r .x-btn { width: 36px; height: 44px; flex: none; display: grid; place-items: center; }
 .rc-r .rc-t { color: var(--sec-strong); margin-right: -6px; }
 .rc-r .rc-t svg { width: 20px; height: 20px; }
+.rc-v { margin: 2px 0 14px; }
+.rc-v .chips { margin-top: 6px; }
+.rv-s { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .rc-x { padding: 8px 0 14px; }
 .rc-foot { margin-top: 14px; }
 .rc-l { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 2px 0 6px; font-size: 14px; color: var(--text); }
