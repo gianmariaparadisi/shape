@@ -1783,6 +1783,11 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
 .prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .prem-l li b, .prem-l li span { display: block; }
+/* plano: micronutrientes numa linha; o aviso é só o símbolo (Gian 02/01/2027) */
+.pmi .mi-al { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--warn); }
+.pmi .mi-al svg { width: 17px; height: 17px; }
+.pmi .mi-falta { margin-bottom: 12px; }
+.pmi > summary { padding: 6px 0; }
 
 /* ---------- ajustes: chave de ligar, linha que abre e a conta (02/01/2027) ---------- */
 #view .mod-row { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; }
@@ -1806,3 +1811,16 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* dia futuro fechado sem assinatura: só para ver */
 .prem-dia { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 #view:has(.prem-dia) .meal :is(.add-b, .check:not(.on), .x-btn, .food-acts, .cd-b, .skipped, .subs, .rc-i) { display: none; }
+/* Username e pedidos de amizade (02/01/2027) */
+.un-i { display: flex; align-items: center; gap: 8px; }
+.un-i > span { font-size: 19px; font-weight: 700; color: var(--muted); }
+.un-i .input { flex: 1; min-width: 0; }
+.un-i .btn { flex: none; margin: 0; }
+.un-m { min-height: 1.5em; margin-top: 6px; color: var(--muted); }
+.un-m.ruim { color: var(--bad, #b3261e); }
+.un-m.bom { color: var(--accent-text, var(--accent)); font-weight: 600; }
+.am-r .dz-m > b, .am-r .dz-m > span { display: block; }
+.ped { margin-bottom: 20px; }
+.un-b { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; }
+.un-b input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+.un-b small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.35; }
