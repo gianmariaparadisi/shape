@@ -1841,5 +1841,5 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .pq-g { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
 .pq-g .pq-i { width: 34px; height: 34px; }
 .avt-g .fe { position: relative; }
-.pq-p { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px 0 4px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px rgba(35,20,10,.25); font-size: 13px; font-weight: 700; }
+.avt-g .pq-p { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; width: auto; height: 22px; padding: 0 8px 0 4px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px rgba(35,20,10,.25); font-size: 13px; font-weight: 700; }
 .pq-p .pq-i { width: 16px; height: 16px; }

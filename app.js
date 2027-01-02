@@ -8476,7 +8476,7 @@ const CQ = [
 ];
 /* ---------- moedas de pão de queijo (Gian 02/01/2027) ----------
    Poucas, "sem exagero": vêm dos 3 desafios do dia, da dupla, de nível novo de medalha e da meta do mês. Nunca de comer menos nem de peso.
-   No grátis abrem por um tempo o que é do premium; os avatares dourados são para todos. Não se compram com dinheiro.
+   No Light abrem por um tempo o que é do premium; os avatares dourados são para todos. Não se compram com dinheiro.
    S.dz.pq = {ini: dia em que começou, nv: {medalha: nível que já tinha}, g: {motivo: ganho}, s: {'uso:o quê:hora': gasto}}.
    Ganhos e gastos são listas, não um saldo: dois aparelhos da mesma conta juntam as duas sem perder nem repetir. */
 const PQ_DIA = 1, PQ_NIVEL = 1, PQ_DUPLA = 2, PQ_MES = 5;
@@ -8583,8 +8583,8 @@ function avSheet() {
   const v = meuAv();
   openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
     <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
-    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
     ${S.demo ? '' : `<h3>Dourados</h3><div class="avt-g">${Object.keys(AV_OURO).map(f => { const t = pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${PQ_USO.av.q} moedas`}" data-action="${t ? 'pf-des' : 'pq-av'}" data-f="${f}">${avArte(f)}${t ? '' : `<span class="pq-p">${pqI}${PQ_USO.av.q}</span>`}</button>`; }).join('')}</div>`}
+    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
     <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
 }
 // troca só as marcas, sem refazer a folha (ela não sai do lugar)
@@ -8621,7 +8621,7 @@ function renderPerfil() {
   estPoe();
   view.innerHTML = `<section class="card pf">${pfDesde(N.desde, unMeu())}
     <div class="pf-3">${pfQ(q)}${pfAm(am.length)}<button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
-    ${S.demo ? '' : `<button class="pq-b" data-action="pq">${pqI}<b>${pqN(pqSaldo())}</b><i class="seta cd-s"></i></button><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
+    ${S.demo ? '' : `<button class="pq-b" data-action="pq-abre">${pqI}<b>${pqN(pqSaldo())}</b><i class="seta cd-s"></i></button><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
     ${pfVis(pfMeus())}</section>
   ${S.demo ? '' : `<section class="card pf">${pedLista()}<h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
   <section class="card pf"><h2>Minha coleção</h2><div class="pf-r">${col.join('')}</div>
@@ -9066,7 +9066,7 @@ function dzAct(a, el) {
     case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
     case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
     case 'pf-av': avSheet(); break;
-    case 'pq': pqSheet(); break;
+    case 'pq-abre': pqSheet(); break;
     case 'pq-av': pqAvSheet(el.dataset.f); break;
     case 'pq-usa': pqUsa(el.dataset.k, el.dataset.x); break;
     case 'pf-cor': avPoe({c: +el.dataset.c}); break;
@@ -10083,7 +10083,7 @@ document.addEventListener('click', ev => {
   if (a.startsWith('ft-')) return fotoAct(a, el);
   recTap = !!el.dataset.rc;
   if (a.startsWith('rc-')) return recAct(a, el);
-  if (/^(dz|am|cj|conv|fs|pf|un|ped)-/.test(a)) return dzAct(a, el);
+  if (/^(dz|am|cj|conv|fs|pf|pq|un|ped)-/.test(a)) return dzAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
