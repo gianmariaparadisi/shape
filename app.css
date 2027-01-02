@@ -1592,6 +1592,8 @@ body.com-capa::after { content: ''; position: fixed; inset: 40vh 0 0; z-index: -
 .cheia .bandeiras .tw.today.today.today { --f: var(--card); }
 .cheia .bandeiras .tw.today span { color: var(--text); font-weight: 800; }
 .home-head.capa h1 { max-width: 3.4em; font-size: 72px; line-height: .86; }
+.home-head.capa h1:has(.dia-b) { max-width: none; white-space: nowrap; }
+.home-head.capa h1.longa { font-size: 60px; } /* dia de dois algarismos: uma linha só, sem passar por baixo da curva */
 .home-head.capa .eyebrow { font-size: 16px; }
 .est-c { margin: calc(-1 * var(--hh, 0px)) 0 0; }
 .est-t { margin: 0; }
@@ -1674,6 +1676,7 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .tabs::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 20px; background: var(--card); pointer-events: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath d='M0 9C60-3 120-1 195 9s150 10 195 1v10H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 @media (max-width: 359px) { .home-head.capa h1 { font-size: 60px; } }
+@media (max-width: 374px) { .home-head.capa h1.longa { font-size: 48px; } }
 @media (prefers-reduced-motion: no-preference) {
   .pc.fo b { animation: bal-f calc(6.5s + var(--i) * .7s) ease-in-out var(--t) infinite alternate; }
   .pc.fr b { animation: bal-p calc(5s + var(--i) * .6s) ease-in-out var(--t) infinite alternate; }

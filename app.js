@@ -7506,7 +7506,7 @@ function renderHome() {
   const metas = !(introHid('goals') && introHid('todo')) && mod('diet'), micros = introHid('alim') ? '' : microCardHtml(t);
 
   view.innerHTML = `<div class="home-head capa">${hj ? '' : VEU}${capa('hoje')}<div class="capa-t">${hj ? `<button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button>
-    <h1><button class="dia-b" data-action="open-cal" aria-label="Abrir calendário">${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&<i class="seta"></i></span>')}</button></h1>` : `<h1>${nome}</h1>`}</div></div>
+    <h1${parseISO(t).getDate() > 9 ? ' class="longa"' : ''}><button class="dia-b" data-action="open-cal" aria-label="Abrir calendário">${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&<i class="seta"></i></span>')}</button></h1>` : `<h1>${nome}</h1>`}</div></div>
 
   ${!metas || !plan.k ? '' : `<section class="card goals kcal">${semana}<div class="g-in">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</div>${micros}</section>`}
   ${!metas || plan.k || !tot.k ? '' : `<section class="card goals">${semana}<div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
