@@ -1768,3 +1768,6 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
 .prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .prem-l li b, .prem-l li span { display: block; }
+/* dia futuro fechado sem assinatura: só para ver */
+.prem-dia { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+#view:has(.prem-dia) .meal :is(.add-b, .check:not(.on), .x-btn, .food-acts, .cd-b, .skipped, .subs, .rc-i) { display: none; }

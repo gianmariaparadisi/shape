@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 191; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 193; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -325,12 +325,17 @@ const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsW
 const premium = () => !!demo || S.settings.premium !== false;
 const premBtn = k => `<button class="prem-b" data-action="premium" data-k="${k}">${icon('cadeado')}Recurso premium</button>`;
 const premWrap = (k, html) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k)}</div>`;
-const FREE_SUBS = 3, FREE_SHOP = 3; // sem assinatura: trocas por alimento e dias da lista de compras
+const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3; // sem assinatura: trocas por alimento, dias da lista de compras e dias adiante para editar
 const shopMax = () => premium() ? 60 : FREE_SHOP;
+// dia futuro fechado (Gian 02/01: "no máximo 3 dias. Mais do que isso você não pode editar. E ele avisa"): hoje e os 3
+// seguintes se editam; do quarto em diante a pessoa vê, e o que já estava planejado continua guardado
+const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS);
+const shutCard = () => `<section class="card prem-dia"><div>No grátis, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias')}</section>`;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
   ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição, com os mesmos macros.'],
   ['troca', 'Todas as trocas', 'Cada alimento com todas as opções parecidas, sem precisar buscar.'],
+  ['dias', 'Planejar mais longe', `Edite qualquer dia futuro, não só os próximos ${FREE_DAYS}.`],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
   ['proj', 'Projeções', 'Para onde vão o peso e a gordura nas próximas semanas.'],
   ['lista', 'Compras da semana', `Lista para mais de ${FREE_SHOP} dias, com trocas, e quanto cozinhar.`],
@@ -2012,7 +2017,8 @@ function renderDay() {
     </div>${microCardHtml(date)}`}
   </section>`;
 
-  if (showD) { html += hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
+  const shut = dayShut(date);
+  if (showD) { html += shut ? shutCard() : hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
 
   // Corpo
   if (showC) html += bodyHtml(date);
@@ -2022,7 +2028,7 @@ function renderDay() {
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
   if (showT) html += `<section class="card">${trainWeekHtml(wEnd, date)}</section>
-  <section class="card">
+  ${shut ? shutCard() : `<section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
       <div class="seg" role="group" aria-label="Treinou musculação?">
@@ -2042,7 +2048,7 @@ function renderDay() {
       <button class="btn primary" data-action="add-cardio">+</button>
     </div>
     <datalist id="cardio-types">${cardioTypes().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`}
-  </section>
+  </section>`}
   ${mod('gym') && TREINO_PROG ? muscleCardHtml(date) : ''}`;
 
   view.innerHTML = html;
@@ -3373,11 +3379,14 @@ function swStart(row) {
   if ((a.l || []).length) row.insertAdjacentHTML('beforeend', `<div class="swipe-acts sw-more">${a.l.map(swBtn).join('')}</div>`);
   return {nl: (a.l || []).length, r: !!a.r, w: (a.l || []).length * SW_W, W: row.offsetWidth};
 }
+// toque num alimento de um dia fechado: abre os benefícios em vez de editar. Abrir e fechar a refeição continua
+const shutTap = el => cur.area === 'alim' && cur.tab === 'dia' && dayShut(cur.date) && !!el.closest('#view .meal') && !el.closest('[data-action=toggle-meal]');
+document.addEventListener('click', ev => { if (ev.target.closest('[data-action]') && shutTap(ev.target)) { ev.stopPropagation(); ev.preventDefault(); premSheet('dias'); } }, true);
 document.addEventListener('pointerdown', ev => {
   swEat = false;
   // toque fora das ações fecha a linha aberta; só engole o toque se foi na mesma linha
   if (swOpen && !ev.target.closest('.swipe-acts')) { const was = swOpen; swClose(was); if (was.isConnected && ev.target.closest('.sw-row') === was) { swEat = true; return; } }
-  const row = ev.target.closest('.sw-row'); if (!row || row.swGone || ev.button > 0 || ev.target.closest('.swipe-acts, input, textarea, select')) return;
+  const row = ev.target.closest('.sw-row'); if (shutTap(ev.target)) return; if (!row || row.swGone || ev.button > 0 || ev.target.closest('.swipe-acts, input, textarea, select')) return;
   sw = {row, x0: ev.clientX, y0: ev.clientY, x: 0, px: ev.clientX, pt: ev.timeStamp, v: 0};
 });
 document.addEventListener('pointermove', ev => {
@@ -3824,7 +3833,7 @@ function pantrySet(k, v, base) {
 const isOut = k => { const x = pantry().items[k]; return !!x && x.s === 'fim' && !x.hide; };
 const outOf = id => { const f = id && food(id); return !!f && partsOf(f, 100).some(([x]) => isOut(buyOf(x).k)); };
 const outTag = (id, date) => date >= todayISO() && outOf(id) ? '<span class="swap-tag why">acabou</span>' : '';
-const OUT_DAYS = 7;
+const OUT_DAYS = () => premium() ? 7 : FREE_DAYS + 1;
 function outMark(day, it, k, q, oi) {
   const old = (day.fim || {})[it.id], a = old ? old.a : (day.adj || {})[it.id] ?? null, o = old ? old.o : (day.adjO || {})[it.id] ?? null;
   (day.fim ||= {})[it.id] = {k, a, o, v: q};
@@ -3845,7 +3854,7 @@ function outBack(k) {
 // onde o que acabou ainda aparece, de hoje até daqui a uma semana (inclui o que saiu por ter acabado)
 function outNext(k) {
   const out = [];
-  for (let i = 0; i < OUT_DAYS; i++) {
+  for (let i = 0; i < OUT_DAYS(); i++) {
     const d = addDays(todayISO(), i), P = planFor(d), day = getDay(d);
     for (const m of pmeals(P)) {
       for (const it of P.meals[m.id] || []) {
@@ -3858,7 +3867,7 @@ function outNext(k) {
   return out;
 }
 function outSnap() {
-  const t = todayISO(), ds = Array.from({length: OUT_DAYS}, (_, i) => addDays(t, i));
+  const t = todayISO(), ds = Array.from({length: 7}, (_, i) => addDays(t, i));
   return JSON.stringify({p: pantry(), d: ds.map(d => [d, S.days[d] || null])});
 }
 function outUndo(snap) {
@@ -5809,6 +5818,7 @@ const cardBase = m => ({id: '', n: 'Principal', l: (S.plan.meals[m.id] || []).ma
 const cardDayN = d => d === todayISO() ? 'hoje' : d === addDays(todayISO(), 1) ? 'amanhã' : `${WEEKDAYS[parseISO(d).getDay()].toLowerCase()}, ${shortDate(d)}`;
 function cardUse(date, mid, id) {
   const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v) || (id && !premium())) return;
+  if (dayShut(date)) return premSheet('dias');
   const before = JSON.stringify(getDay(date));
   editDay(date, d => {
     for (const it of S.plan.meals[mid] || []) { for (const k of ['adj', 'adjO', 'adjU', 'fim']) if (d[k]) delete d[k][it.id]; if (v) (d.adj ||= {})[it.id] = 0; }
