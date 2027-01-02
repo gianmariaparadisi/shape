@@ -329,6 +329,7 @@ const FREE_SUBS = 3, FREE_SHOP = 3; // sem assinatura: trocas por alimento e dia
 const shopMax = () => premium() ? 60 : FREE_SHOP;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
+  ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição, com os mesmos macros.'],
   ['troca', 'Todas as trocas', 'Cada alimento com todas as opções, já na quantidade certa.'],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
   ['proj', 'Projeções', 'Para onde vão o peso e a gordura nas próximas semanas.'],
@@ -5661,6 +5662,7 @@ function genPreviewHtml(v, first) {
       const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi && microOn() ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
       return `<div class="gp-it${open ? ' open' : ''}">${ch ? `<button class="gp-pick" data-action="plan-gen-pick" data-it="${it.id}" aria-expanded="${open}">${esc(f.n)}<i class="gp-ar" aria-hidden="true"></i>${why}</button>` : `<span>${esc(f.n)}${why}</span>`}<b>${fmt0(it.opts[0].q)} g</b>${ch ? `<small class="gp-t">${icon('troca')}</small>` : '<small></small>'}<button class="x-btn" data-action="plan-gen-no" data-f="${esc(f.id)}" aria-label="Não como ${esc(f.n)}">×</button></div>
         ${open ? `<div class="gp-alts"><div class="small muted">No lugar de ${esc(f.n.toLowerCase())}:</div><div class="chips">${ch.alts.map(n => { const a = genFood(n); return a ? `<button class="chip" data-action="plan-gen-alt" data-pk="${esc(ch.pk)}" data-n="${esc(n)}">${esc(a.n)}${outOf(a.id) ? ' <small>acabou</small>' : ''}</button>` : ''; }).join('')}</div></div>` : ''}`; }).join('')}</div>`).join('')}
+    ${(() => { const n = Object.values(cardGen(v, v.mealsCfg)).reduce((a, l) => a + l.length, 0); return n ? `<div class="small muted" style="margin-bottom:10px">O plano já vem com ${n} ${n === 1 ? 'variação' : 'variações'} de refeição, em <b>Dieta › Cardápio</b>.</div>` : ''; })()}
     <div class="gen-ask"><b>Ficou bom?</b> Os horários funcionam e a comida está a seu gosto?</div>
     <div class="small muted gen-note">${esc(GEN_NOTE)}</div>
     <button class="btn primary wide" data-action="plan-gen-use">Sim, usar este plano</button>
@@ -5798,7 +5800,7 @@ const cardLow = x => x.low && x.low.length ? `Menos ${juntaE(x.low.slice(0, 3).m
 const juntaE = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
 function cardRow(x, date, m, on, lock) {
   const nomes = x.l.map(y => y.f.n.split(',')[0].replace(/ (cozid[oa]|grelhad[oa])$/, '')).join(', ');
-  return `<button class="opt cd-o ${on ? 'current' : ''}" ${lock ? 'disabled' : `data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}"`}>${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : nomes)}</b>${x.id ? `<small>${esc(nomes)}</small>` : ''}${lock ? '' : `<small>${cardMac(x.t || cardSum(x.l))}</small>`}</span>${on ? `<span class="chip-s ok">no dia</span>` : lock ? '' : '<i class="seta cd-s"></i>'}</button>`;
+  return `<button class="opt cd-o ${on ? 'current' : ''}" ${lock ? 'disabled' : `data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}"`}>${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : 'Do seu plano')}</b><small>${esc(nomes)}</small>${lock ? '' : `<small>${cardMac(x.t || cardSum(x.l))}</small>`}</span>${on ? `<span class="chip-s ok">no dia</span>` : lock ? '' : '<i class="seta cd-s"></i>'}</button>`;
 }
 // as opções de uma refeição: a do plano para todos; as variações com a assinatura
 function cardListHtml(date, m) {
@@ -9975,7 +9977,7 @@ document.addEventListener('click', ev => {
     case 'plan-swap': {
       const {meal, item} = el.dataset, it = findPlanItem(meal, item, editPlan()); if (!it) break;
       const o = it.opts[0], f0 = food(o.f);
-      pickFood(`Trocar ${f0 ? f0.n.toLowerCase() : 'alimento'}`, (fid, q) => planSet(meal, item, fid, q), f0 && !sugOff() ? {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(o.q)} g`}} : {});
+      pickFood(`Trocar ${f0 ? f0.n.toLowerCase() : 'alimento'}`, (fid, q) => planSet(meal, item, fid, q), f0 && !sugOff() && premium() ? {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(it), label: `${f0.n} ${fmt0(o.q)} g`}} : {});
       sheetCtx.confirmLabel = 'Trocar no plano';
       break;
     }
