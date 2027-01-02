@@ -1771,3 +1771,8 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
 .prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .prem-l li b, .prem-l li span { display: block; }
+/* plano: micronutrientes numa linha; o aviso é só o símbolo (Gian 02/01/2027) */
+.pmi .mi-al { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--warn); }
+.pmi .mi-al svg { width: 17px; height: 17px; }
+.pmi .mi-falta { margin-bottom: 12px; }
+.pmi > summary { padding: 6px 0; }
