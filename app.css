@@ -1567,7 +1567,7 @@ body.com-capa::after { content: ''; position: fixed; inset: 40vh 0 0; z-index: -
 .com-capa .filter, .com-capa .top .icon-btn { border: 0; }
 .com-capa .top .icon-btn { flex: none; }
 @media (max-width: 439px) { .com-capa .datebar { gap: 5px; } .com-capa .datebar .icon-btn { width: 36px; } .com-capa .datebar .date-label { font-size: 17px; padding: 9px 12px; } .com-capa .today-btn { padding: 9px 9px; } }
-@media (max-width: 359px) { .com-capa .datebar { gap: 4px; } .com-capa .datebar .icon-btn { width: 34px; } .com-capa .datebar .date-label { font-size: 14px; padding: 9px 8px; } .com-capa .today-btn { padding: 9px 8px; } }
+@media (max-width: 374px) { .com-capa .datebar { gap: 4px; } .com-capa .datebar .icon-btn { width: 34px; } .com-capa .datebar .date-label { font-size: 14px; padding: 9px 8px; } .com-capa .today-btn { padding: 9px 8px; } }
 .com-capa .top .icon-btn { background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
 .com-capa .date-label { flex: 0 1 auto; margin: 0 auto; padding: 9px 18px; border-radius: 999px; background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
 .com-capa .filter { background: color-mix(in srgb, var(--card) 70%, var(--e-fundo)); }
