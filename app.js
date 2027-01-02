@@ -5868,7 +5868,7 @@ function renderCardapio() {
   if (!has || sugOff(date)) { view.innerHTML = `<section class="card"><div class="small muted">${has ? (sugState(date) === 'hq' ? 'Antes do cardápio, responda às perguntas de saúde no alto de Hoje.' : 'O cardápio fica desligado para a sua dieta.') : 'O cardápio sai do seu plano. Gere ou monte um plano em <b>Plano</b> primeiro.'}</div></section>`; return; }
   const day = getDay(date), vs = cardGen(S.plan);
   view.innerHTML = `<section class="card"><div class="cd-d" role="group" aria-label="Dia">${days.map((d, i) => `<button class="${d === date ? 'on' : ''}" data-action="card-day" data-d="${d}" aria-pressed="${d === date}"><small>${i ? WEEKDAYS[parseISO(d).getDay()] : 'Hoje'}</small><b>${parseISO(d).getDate()}</b></button>`).join('')}</div>
-    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>
+    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>${dayShut(date) ? shutCard() : ''}
     <h2 class="section-title">Refeições</h2>${S.settings.meals.map(m => {
       const b = cardBase(m); if (!b.l.length) return '';
       const c = (day.card || {})[m.id], op = planOpen['cd' + m.id], n = (vs[m.id] || []).length, v = c && (vs[m.id] || []).find(x => x.id === c.v);
