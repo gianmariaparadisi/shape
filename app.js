@@ -8847,7 +8847,7 @@ async function unApaga() {
   await fsCommit([fsDel('nomes/' + me), fsDel('usuarios/' + un), fsDel('busca/' + me), ...pe.p.map(x => fsDel(`pedidos/${x.uid}_${me}`)), ...pe.e.map(x => fsDel(`pedidos/${me}_${x.uid}`))]);
   delete S.settings.un; unLido = '';
 }
-const AM_VE = 'Seus amigos veem a sua página do Perfil: nome, avatar, estampa, coleção, conquistas e números, como dias registrados e dias com a água na meta. Veem também o desafio em dupla que fazem com você. O que você comeu, o seu peso e o resto do diário continuam só seus.';
+const AM_VE = 'Seus amigos veem a sua página do Perfil: nome, avatar, estampa, coleção, conquistas e números, como dias registrados e dias com a água na meta. Veem também o desafio em dupla que fazem com você e se você acompanha comida, água e movimento, para o desafio servir aos dois. O que você comeu, o seu peso e o resto do diário continuam só seus.';
 function amMais() {
   openSheet(!amOn() ? `<h2>Amigos no Shape Up</h2><div style="margin-bottom:10px">O app marca desafios em dupla de 3 ou 4 dias: você escolhe um amigo ou é escolhido, sem precisar aceitar.</div>
       <div class="small muted" style="margin-bottom:14px">${AM_VE}</div>
