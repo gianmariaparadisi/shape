@@ -18,12 +18,16 @@ service cloud.firestore {
       allow delete: if logado() && resource.data.uid == eu();
       function convOk() { let d = request.resource.data; return d.keys().hasOnly(['uid', 'nome', 'at']) && d.uid == eu() && nomeOk(d.nome) && d.at == request.time; }
     }
-    // perfil: nome, quantos desafios no mês, o avatar e as frutas da estampa. Lê a própria pessoa e quem é amigo
+    // perfil: nome, quantos desafios no mês, o avatar, a estampa, a coleção e os números da página do Perfil. Lê a própria pessoa e quem é amigo
     match /perfis/{uid} {
       allow get: if logado() && (uid == eu() || exists(doc('amizades', parId(uid, eu()))));
       allow create, update: if logado() && uid == eu() && perfOk();
       allow delete: if logado() && uid == eu();
-      function perfOk() { let d = request.resource.data; return d.keys().hasOnly(['nome', 'ym', 'n', 't', 'b', 'av', 'at']) && nomeOk(d.nome) && d.ym is string && d.ym.size() == 7 && d.n is int && d.n >= 0 && d.n < 1000 && d.t is int && d.t >= 0 && d.t < 1000000 && d.b is string && d.b.size() <= 72 && (!('av' in d) || d.av is string && d.av.matches('^[a-z0-9-]{1,24}:[0-7]$')) && d.at == request.time; }
+      // c: coleção "mês:letra"; v: os números do Perfil, só contagens
+      function num(v) { return v is int && v >= 0 && v < 100000; }
+      function vOk(v) { return v is map && v.keys().hasOnly(['dias', 'desaf', 'veg', 'agua', 'rec', 'dupla', 'mov']) && num(v.get('dias', 0)) && num(v.get('desaf', 0)) && num(v.get('veg', 0)) && num(v.get('agua', 0)) && num(v.get('rec', 0)) && num(v.get('dupla', 0)) && num(v.get('mov', 0)); }
+      function maisOk(d) { return (!('d' in d) || d.d is string && d.d.matches('^[0-9]{4}-[0-9]{2}$')) && num(d.get('m', 0)) && num(d.get('am', 0)) && (!('c' in d) || d.c is string && d.c.size() <= 400 && d.c.matches('^[a-zA-Z0-9:,-]*$')) && (!('v' in d) || vOk(d.v)); }
+      function perfOk() { let d = request.resource.data; return d.keys().hasOnly(['nome', 'ym', 'n', 't', 'b', 'av', 'd', 'm', 'am', 'c', 'v', 'at']) && maisOk(d) && nomeOk(d.nome) && d.ym is string && d.ym.size() == 7 && d.n is int && d.n >= 0 && d.n < 1000 && d.t is int && d.t >= 0 && d.t < 1000000 && d.b is string && d.b.size() <= 72 && (!('av' in d) || d.av is string && d.av.matches('^[a-z0-9-]{1,24}:[0-7]$')) && d.at == request.time; }
     }
     // amizade: só cria quem mostra o convite do outro; qualquer um dos dois desfaz
     match /amizades/{id} {
