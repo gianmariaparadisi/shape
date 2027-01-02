@@ -1682,3 +1682,16 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .search-list li.pf-fix { display: block; cursor: default; padding: 8px 2px; font-size: 14px; color: var(--muted); }
 .pf-fix b { color: var(--text); }
 @media (min-width: 621px) { .estp.est-g { -webkit-mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); } }
+/* ---------- cardápio (02/01/2027) ---------- */
+.cd-d { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.cd-d button { border: 0; background: none; color: var(--muted); border-radius: 18px; padding: 8px 0 9px; display: grid; gap: 1px; justify-items: center; }
+.cd-d small { font-size: 12.5px; } .cd-d b { font-size: 17px; color: var(--text); }
+.cd-d .on { background: var(--accent-soft); color: var(--sec-strong); } .cd-d .on b { color: var(--sec-strong); }
+.cd-h { margin: 12px 2px 7px; font-weight: 650; font-size: 14px; color: var(--muted); }
+.cd-h:first-child { margin-top: 2px; }
+.cd-o { display: flex; align-items: center; gap: 11px; color: inherit; }
+.cd-t { flex: 1; min-width: 0; display: grid; gap: 2px; } .cd-t b { font-weight: 620; line-height: 1.25; } .cd-t small { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.cd-s { flex: none; transform: rotate(-90deg); }
+.cd-b { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 4px 2px; }
+.cd-b span { min-width: 0; line-height: 1.25; } .cd-b small { display: block; font-size: 12.5px; color: var(--muted); }
+.cd-b .subs-t { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 13.5px; margin-left: auto; }
