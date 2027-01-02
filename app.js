@@ -8298,9 +8298,8 @@ function festaPag() {
   else if (p.k === 'ok') {
     const ym = p.q.ym, z = dzSt(), m = (z.mes[ym] || {}).m || 10, n = dzNoMes(ym), de = Math.min(n, p.q.de), pe = v => v >= m ? 0 : v ? 86 - 78 * v / m : 100, mostra = de < m;
     c.innerHTML = `${fsChuva()}<h2 id="fs-t">Parabéns!</h2>${p.q.i.map(fsLin).join('')}
-      ${mostra ? `<div class="mes-p"><div>${mesI(mesF(ym), pe(de))}</div></div>` : ''}
-      <div class="mes-t fs-n">${mostra ? `<b>${de}</b> de ${m} desafios em ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${pqG(p.q.pq)}${fsBt()}`;
-    if (mostra) setTimeout(() => { c.querySelectorAll('.mes-i > span').forEach(e => { e.style.clipPath = `inset(${pe(n).toFixed(1)}% 0 0 0)`; }); const b = c.querySelector('.fs-n b'); if (b) b.textContent = Math.min(n, m); }, 700);
+      ${mostra ? prog('fs', n, m, {de, fim: mesI(mesF(ym), pe(n)), cls: 'gr'}) : ''}
+      <div class="mes-t">${mostra ? `Desafio de ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${pqG(p.q.pq)}${fsBt()}`;
   } else {
     const q = dzSeq(); c.innerHTML = `<h2 id="fs-t">${p.t}</h2><div class="fs-l">${p.s}</div><div class="est-a"></div>${pqG(p.pq)}${fsBt()}`;
     const e = estNova(amEu(), q, q.length, 1, true, meuNome()); c.querySelector('.est-a').append(e.cv); setTimeout(e.acorda, 350); localStorage.setItem('shape-frutas', q.length);
@@ -8336,13 +8335,14 @@ const escSeg = ym => { let k = 0; for (let m = prevMonth(ym); dzBateu(m); m = pr
 // Flor não é mais prêmio; as já ganhas ficam na estampa
 const mesF = ym => { const k = escSeg(ym) + 1; return k % 3 ? EST_L[+ym.slice(5) - 1] : 'mn'[(k / 3 - 1) % 2]; };
 const mesI = (x, pe) => `<span class="mes-i">${arteImg(estArq(x))}<span style="clip-path:inset(${pe.toFixed(1)}% 0 0 0)">${arteImg(estArq(x))}</span></span>`;
-// o desafio do mês: a fruta ganha cor de baixo para cima conforme a pessoa cumpre
+// o desafio do mês e o do dia, cada barra com o seu prêmio no fim (Gian 02/01/2027, 14h51: "barras de progresso mais visuais")
 function mesHtml(ym) {
   const t = todayISO(), z = dzSt(), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym), c = (z.es ||= {})[ym], ok = !!c, x = c ? c[0] : mesF(ym), d = daysBetween(t, iso(new Date(+ym.slice(0, 4), +ym.slice(5), 0)));
+  const {l} = dzPassosHoje(t), dia = z.cur.filter(c => c.f === t), H = Math.min(3, l.length + dia.length), h = Math.min(H, l.filter(p => z.f['p:' + p.k] != null).length + dia.filter(c => c.ok).length);
   return `<section class="card dz-mes"><h2>Desafio de ${MESES[+ym.slice(5) - 1]} <span class="sub">${ok ? 'cumprido' : d > 0 ? `faltam ${d + 1} dias` : 'último dia'}</span></h2>
-    <div class="mes-p"><div>${mesI(x, ok ? 0 : n ? Math.max(0, 86 - 78 * n / m) : 100)}${ok ? '' : `<span>${estNome(x)}</span>`}</div></div>
-    <div class="mes-t">${ok ? `${estNome(x)} na sua estampa` : `<b>${n}</b> de ${m} desafios`}</div>
-    ${ok || 'mn'.includes(x) || !escSeg(ym) ? '' : '<div class="small muted mes-t">Na terceira meta seguida vem uma fruta especial</div>'}</section>`;
+    ${prog('mes', n, m, {fim: mesI(x, ok ? 0 : n ? Math.max(0, 86 - 78 * n / m) : 100), cls: 'gr', nome: estNome(x)})}
+    ${ok ? `<div class="mes-t">${estNome(x)} na sua estampa</div>` : 'mn'.includes(x) || !escSeg(ym) ? '' : '<div class="small muted mes-t">Na terceira meta seguida vem uma fruta especial</div>'}
+    ${H ? `<h3 class="pg-h">Desafios de hoje</h3>${prog('hoje', h, H, {fim: pgMoeda(PQ_DIA), cls: 'gr', nome: pqN(PQ_DIA)})}` : ''}</section>`;
 }
 const EST_FO = ['folha-1', 'folha-2', 'folha-3', 'folha-1v', 'folha-2o', 'folha-1', 'folha-3', 'folha-2v'];
 const estImg = {}, estCar = {}; // desenhos abertos e carimbos prontos, já com a sombra
@@ -8443,8 +8443,17 @@ function estPoe() {
 const estHtml = () => `<div class="est-c"><div class="capa est-b"></div><div class="est-t"></div></div>`;
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const dzBar = (v, m) => `<div class="db-t dz-b"><span style="width:${Math.min(100, v / m * 100).toFixed(1)}%"></span></div>`;
-const dzRow = (t, v, m, o = {}) => `<div class="dz-r ${v >= m ? 'ok' : ''}"><span class="td-c">${v >= m ? '✓' : ''}</span><div class="dz-m"><b>${t}</b>${m > 1 ? dzBar(v, m) : ''}${o.sub ? `<div class="small muted">${o.sub}</div>` : ''}</div>${m > 1 ? `<span class="dz-n"><b>${(o.q || String)(v)}</b> / ${(o.q || String)(m)}</span>` : ''}${o.bt || ''}</div>`;
+/* Barra de progresso com o número dentro e o prêmio (ou o visto) no fim. k = chave: quando o valor muda, a barra enche de onde
+   estava. o = {de: de onde parte, fim: html do prêmio, meu: parte que é minha (dupla), q: como escrever o número, cls, nome} */
+const pgAnt = {};
+function prog(k, v, m, o = {}) {
+  const pc = x => Math.max(0, Math.min(100, x / m * 100)), q = o.q || String, a = pc(v), de = o.de != null ? pc(o.de) : pgAnt[k] ?? 0, tx = `<b>${q(v)}</b> / ${q(m)}`; pgAnt[k] = a;
+  return `<div class="pg ${o.cls || ''} ${o.fim ? 'pr' : ''} ${v >= m ? 'ok' : ''}" role="img" aria-label="${q(v)} de ${q(m)}${o.nome ? ', vale ' + o.nome : ''}"><div class="pg-t"><span class="pg-x">${tx}</span><span class="pg-c ${de !== a ? 'vai' : ''}" style="--a:${(100 - a).toFixed(1)}%;--de:${(100 - de).toFixed(1)}%"><i style="width:${a.toFixed(1)}%"></i>${o.meu != null ? `<i class="meu" style="width:${pc(Math.min(o.meu, v)).toFixed(1)}%"></i>` : ''}<span class="pg-x">${tx}</span></span></div>${o.fim ? `<span class="pg-f">${o.fim}</span>` : ''}</div>`;
+}
+const dzBar = (v, m, o = {}) => prog(o.k || '', v, m, o.k ? o : {de: v, ...o});
+const pgMoeda = n => `<span class="pg-m">${pqI}<b>${n}</b></span>`; // moedas no fim da barra
+const pgVisto = ok => `<span class="td-c">${ok ? '✓' : ''}</span>`;
+const dzRow = (t, v, m, o = {}) => `<div class="dz-r ${v >= m ? 'ok' : ''}"><div class="dz-m"><b>${t}</b>${prog(o.k || t, v, m, {fim: pgVisto(v >= m), ...o})}${o.sub ? `<div class="small muted">${o.sub}</div>` : ''}</div></div>`;
 /* ---------- Perfil (Gian 02/01/2027, com o perfil do Duolingo de referência) ----------
    Quem a pessoa é no app: estampa, números, amigos, coleção de frutas e flores e conquistas. Os desafios ficam na seção ao lado.
    Os números só somam: nada de conquista por peso ou por comer menos. Os dias seguidos têm lugar próprio, o embalo (Gian 02/01). */
@@ -8613,7 +8622,7 @@ function emSemana(c) {
   return `<div class="em-s">${Array.from({length: 7}, (_, i) => { const d = addDays(t, i - 6), r = !!e.d[d], den = c.vivo && d >= c.vivo.i, k = r ? 'ok' : d === t ? 'hj' : emCob(e, d) ? 'pa' : den ? 'fo' : '';
     return `<span class="${k}${r && den ? ' den' : ''}"><small>${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][parseISO(d).getDay()]}</small><i role="img" aria-label="${shortDate(d)}: ${r ? 'com registro' : k === 'hj' ? 'hoje, ainda sem registro' : k === 'pa' ? 'pausa' : 'sem registro'}">${r ? '✓' : k === 'fo' ? '−' : ''}</i></span>`; }).join('')}</div>`;
 }
-const emPremio = n => { const v = n % 7, f = 7 - v; return `<div class="em-p">${dzBar(v, 7)}${pqI}</div><div class="small muted em-c">${f === 1 ? 'Falta 1 dia' : `Faltam ${f} dias`} para ganhar moedas</div>`; };
+const emPremio = n => { const v = n % 7, f = 7 - v; return `${dzBar(v, 7, {k: 'em', fim: pgMoeda(PQ_EMB), cls: 'gr', nome: pqN(PQ_EMB)})}<div class="small muted em-c">${f === 1 ? 'Falta 1 dia' : `Faltam ${f} dias`} para ganhar moedas</div>`; };
 // a bolsinha ao lado do nome, em Hoje
 let emVisto = -1;
 const emProtHtml = () => { const n = emProt(); return `<h3>Protetores</h3><div class="em-g"><div class="em-gi" role="img" aria-label="${n} de ${EM_PROT} guardados">${Array.from({length: EM_PROT}, (_, i) => `<span class="${i < n ? 'on' : ''}">${emI}</span>`).join('')}</div><div class="small">Cada um segura o embalo por mais um dia sem registro. Ele se gasta sozinho.</div></div>${n >= EM_PROT ? `<div class="small muted">Você já tem ${EM_PROT}, o máximo.</div>` : pqBt('prot', '')}`; };
@@ -8675,7 +8684,7 @@ const cqMed = c => `<span class="cq-i${c.p ? '' : ' fim'}">${Array.from({length:
 const cqNiv = c => c.g ? `Nível ${c.g} de ${c.L.length}` : 'Ainda sem nível';
 const cqHtml = c => `<div class="cq ${c.g ? '' : 'nao'}">${cqMed(c)}<b>${c.n}</b><span class="small muted">${c.g ? 'Nível ' + c.g : 'Sem nível'}</span></div>`;
 function cqSheet(a) {
-  openSheet(`<h2>Conquistas${a ? ` de ${esc(a.nome)}` : ''}</h2><div class="cq-g">${cqL(a && a.v).map(c => `<div class="cq ${c.g ? '' : 'nao'}">${cqMed(c)}<b>${c.n}</b><span class="cq-s">${c.s}</span>${c.p ? dzBar(c.v, c.p) : ''}<span class="cq-v"><b>${c.v.toLocaleString('pt-BR')}</b>${c.p ? ' / ' + c.p : ''}</span><span class="small muted">${cqNiv(c)}</span></div>`).join('')}</div>`);
+  openSheet(`<h2>Conquistas${a ? ` de ${esc(a.nome)}` : ''}</h2><div class="cq-g">${cqL(a && a.v).map(c => `<div class="cq ${c.g ? '' : 'nao'}">${cqMed(c)}<b>${c.n}</b><span class="cq-s">${c.s}</span>${c.p ? prog('cq' + (a ? a.uid : '') + c.k, c.v, c.p) : `<span class="cq-v"><b>${c.v.toLocaleString('pt-BR')}</b></span>`}<span class="small muted">${cqNiv(c)}</span></div>`).join('')}</div>`);
 }
 // Avatar (Gian 02/01/2027, 8h42): em vez de personagem, a pessoa escolhe um desenho e a cor do fundo. Fica na beirada da estampa,
 // no alto de Hoje e na lista dos amigos. Quem não escolheu tem um sorteado pela conta, igual em todo aparelho
@@ -8728,8 +8737,8 @@ function renderPerfil() {
   const es = Object.entries(z.es ||= {}).sort((a, b) => b[1].slice(1) - a[1].slice(1)), m = (z.mes[ym] || {}).m || dzMesMeta(t), n = dzNoMes(ym);
   const col = es.map(([k, v]) => pfCo(k, v[0]));
   // na frente, o mês de agora e os que esperam a escolha
-  const vai = (k, c, p, tx) => `<button class="co" data-action="go" data-area="desafios" data-sub="desafios">${mesI(c, p)}<b>${tx}</b><span class="small muted">${mesN(k)}</span></button>`;
-  col.unshift(...(z.es[ym] || n >= m ? [] : [vai(ym, mesF(ym), n ? 86 - 78 * n / m : 100, `${n} de ${m}`)]));
+  const vai = (k, c, p, tx) => `<button class="co" data-action="go" data-area="desafios" data-sub="desafios">${mesI(c, p)}${tx}<span class="small muted">${mesN(k)}</span></button>`;
+  col.unshift(...(z.es[ym] || n >= m ? [] : [vai(ym, mesF(ym), n ? 86 - 78 * n / m : 100, prog('col', n, m, {cls: 'pq'}))]));
   const am = C.l.slice().sort((a, b) => b.n - a.n);
   localStorage.removeItem('shape-dz-novo'); if (cjJan()) localStorage.setItem('shape-dz-jan', cjJan().ini);
   estPoe();
@@ -8749,7 +8758,7 @@ function renderAmigo(a) {
   const C = amCache(), t = todayISO(), ym = t.slice(0, 7), x = C.c.find(c => c.uids.includes(a.uid) && c.fim >= t), J = cjJan(t, a), nm = esc(a.nome), col = amCol(a.c), L = a.v ? cqL(a.v) : [];
   if (amOn() && Date.now() - C.last > 60e3) amSoon(50);
   estPoe();
-  const mes = a.m && !col.some(c => c[0] === ym) ? `<div class="co">${mesI(EST_L[+ym.slice(5) - 1], a.n ? Math.max(0, 86 - 78 * a.n / a.m) : 100)}<b>${a.n} de ${a.m}</b><span class="small muted">${mesN(ym)}</span></div>` : '';
+  const mes = a.m && !col.some(c => c[0] === ym) ? `<div class="co">${mesI(EST_L[+ym.slice(5) - 1], a.n ? Math.max(0, 86 - 78 * a.n / a.m) : 100)}${prog('col' + a.uid, a.n, a.m, {cls: 'pq'})}<span class="small muted">${mesN(ym)}</span></div>` : '';
   view.innerHTML = `<section class="card pf">${a.d ? pfDesde(a.d, a.un) : ''}
     <div class="pf-3">${pfQ(a.t, col.map(c => c[1]).join(''))}${a.am == null ? '' : pfAm(a.am)}<div><b>${a.n}</b><span>${a.n === 1 ? 'Desafio' : 'Desafios'} em ${MESES[+ym.slice(5) - 1]}</span></div></div>
     ${a.v ? pfVis(a.v) : `<div class="small muted" style="text-align:center">O resto aparece quando ${nm} abrir a versão nova do app.</div>`}</section>
@@ -8762,11 +8771,11 @@ function renderDesafios() {
   dzTick(); festaSoon();
   localStorage.removeItem('shape-dz-novo');
   const z = dzSt(), t = todayISO(), ym = t.slice(0, 7), {l: pr} = dzPassosHoje(t), falta = dzPrim().length, nF = dzPassos();
-  const dia = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k]; return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q}); };
+  const dia = z.cur.filter(c => c.f >= t && DZ_TIPOS[c.k]), row = c => { const T = DZ_TIPOS[c.k]; return dzRow(T.t(c.m), c.ok ? c.m : dzVal(c), c.m, {q: T.q, k: c.id}); };
   view.innerHTML = `${mesHtml(ym)}
-  ${falta ? `<section class="card"><h2>Primeiros passos <span class="sub">${nF} de ${nF + falta}</span></h2>
-    ${pr.map(p => z.f['p:' + p.k] != null ? dzRow(p.t, 1, 1) : `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}
-    <div class="dz-cac">${mesI('o', nF ? 86 - 78 * nF / (nF + falta) : 100)}<span>Complete e ganhe um cacau</span></div></section>` : ''}
+  ${falta ? `<section class="card"><h2>Primeiros passos</h2>
+    ${prog('passos', nF, nF + falta, {fim: mesI('o', nF ? 86 - 78 * nF / (nF + falta) : 100), cls: 'gr', nome: 'um cacau'})}
+    ${pr.map(p => z.f['p:' + p.k] != null ? `<div class="dz-r ok">${pgVisto(1)}<span class="dz-m"><b>${p.t}</b></span></div>` : `<div class="dz-r"><button class="dz-go" data-action="dz-go" data-k="${p.k}"><span class="td-c"></span><span class="dz-m"><b>${p.t}</b></span><span class="dz-s">›</span></button><button class="linkish small dz-x" data-action="dz-pula" data-k="${p.k}">Pular</button></div>`).join('')}</section>` : ''}
   ${dia.length ? `<section class="card"><h2>Hoje</h2>${dia.map(row).join('')}</section>` : ''}
   ${cjCard()}`;
 }
@@ -8974,7 +8983,7 @@ const cjMeu = x => CJ_TIPOS[x.k] ? Math.min(99, CJ_TIPOS[x.k].v(dzDays(x.ini, x.
 const cjSoma = x => cjMeu(x) + (x.p[amOutro(x)] || 0);
 function cjRow(x) {
   const t = todayISO(), d = daysBetween(t, x.fim), nm = esc(amNome(x)), o = x.p[amOutro(x)];
-  return dzRow(esc(cjTxt(x)), Math.min(x.m, cjSoma(x)), x.m, {sub: `Você ${cjMeu(x)} · ${nm} ${o || 0}${d >= 0 ? ` · ${d ? `faltam ${d + 1} dias` : 'último dia'}` : ''}`});
+  return dzRow(esc(cjTxt(x)), Math.min(x.m, cjSoma(x)), x.m, {meu: cjMeu(x), k: 'c' + x.id, fim: pgMoeda(PQ_DUPLA), cls: 'gr', nome: pqN(PQ_DUPLA), sub: `Você ${cjMeu(x)} · ${nm} ${o || 0}${d >= 0 ? ` · ${d ? `faltam ${d + 1} dias` : 'último dia'}` : ''}`});
 }
 // o que os amigos veem de mim: d = mês em que comecei; m = meta do mês; am = quantos amigos; c = coleção "mês:letra"; v = os números do Perfil
 // tudo = a pessoa já viu o aviso de que os amigos veem a página inteira (am.pv); antes dele, vai só o de antes
