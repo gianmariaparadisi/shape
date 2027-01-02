@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 191; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 193; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1022,6 +1022,7 @@ function tipCard() {
   const x = S.settings.intro; if (!x || !x.at || !(x.done || introOnlyHub()) || S.demo) return '';
   const t = todayISO(), ans = x.tips || {}, n = daysBetween(x.at, t);
   if (Object.values(ans).includes(t)) return ''; // no máximo uma por dia
+  if (!exp('dica')) return '';
   const p = TIPS.find(p => !ans[p.k] && n >= p.d && p.on()); if (!p) return '';
   return `<section class="card tip-card"><h2>${p.t}</h2><div class="small">${p.x}</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary sm" data-action="tip" data-k="${p.k}" data-v="1">${p.y}</button><button class="btn sm" data-action="tip" data-k="${p.k}" data-v="">Agora não</button></div></section>`;
@@ -2755,7 +2756,7 @@ async function codeTick(s) {
   if (!s.alive) return;
   if (code && /^\d{8,14}$/.test(code)) {
     $('#scan')?.classList.add('done'); const el = $('#scan-tip'); if (el) el.textContent = code + ' ✓';
-    navigator.vibrate?.(40);
+    vibra(40);
     setTimeout(() => { if (!s.alive) return; stopScan(); s.onCode(code); }, 350);
     return;
   }
@@ -3397,7 +3398,7 @@ document.addEventListener('pointermove', ev => {
   if (x > SW_ARM && sw.r) x = SW_ARM + (x - SW_ARM) * .45;
   sw.x = x;
   const arm = x > 0 ? sw.r && x >= SW_ARM : !!sw.nl && -x > Math.max(sw.w + 40, sw.W * .62);
-  if (arm !== !!sw.arm) { sw.arm = arm; sw.row.classList.toggle('sw-arm', arm); if (arm) navigator.vibrate?.(10); }
+  if (arm !== !!sw.arm) { sw.arm = arm; sw.row.classList.toggle('sw-arm', arm); if (arm) vibra(10); }
   cancelAnimationFrame(sw.raf); const s = sw; s.raf = requestAnimationFrame(() => { if (!s.done) swX(s.row, s.x); });
 });
 document.addEventListener('pointerup', () => {
@@ -8055,7 +8056,13 @@ function festaSoon(ms = 350) {
 }
 function festaAbre() {
   const q = fsFila(); if (!q || S.demo || acctGate()) return;
-  localStorage.removeItem(FS_KEY); const pend = escPend();
+  localStorage.removeItem(FS_KEY);
+  // telas de parabéns desligadas: avisa embaixo, e a fruta do mês espera no Perfil. A mudança da dupla (av) sempre aparece
+  if (!exp('fest')) {
+    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.passos ? ['Primeiros passos completos'] : [])];
+    if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.passos = 0;
+  }
+  const pend = exp('fest') ? escPend() : [];
   fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...pend.map(m => ({k: 'mes', m})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
   if (!fsPag.length) return;
   fsVolta = document.activeElement; $('#toast').classList.remove('show');
@@ -8082,6 +8089,7 @@ function festaPag() {
     const q = dzSeq(); c.innerHTML = `<h2 id="fs-t">${p.t}</h2><div class="fs-l">${p.s}</div><div class="est-a"></div>${fsBt()}${p.m ? `<button class="linkish small" style="display:block;margin:10px auto 0" data-action="fs-volta" data-id="${p.m}">Escolher outra</button>` : ''}`;
     const e = estNova(amEu(), q, q.length, 1, true, meuNome()); c.querySelector('.est-a').append(e.cv); setTimeout(e.acorda, 350); localStorage.setItem('shape-frutas', q.length);
   }
+  if (p.k !== 'av' && p.k !== 'est') { som('festa'); vibra(20); }
   c.focus({preventScroll: true});
 }
 function festaAct(a, el) {
@@ -8360,15 +8368,30 @@ const cjProx = t => { for (let d = addDays(t, 1); ; d = addDays(d, 1)) if (CJ_IN
 const cjMeus = () => amCache().c.filter(x => x.fim >= todayISO());
 const cjLivre = a => { const J = cjJan(); return !!J && a.oc !== J.ini; };
 // dá para escolher alguém agora: desafio aberto, com mais de um dia pela frente, e eu fora de outro
-const cjPode = () => { const J = cjJan(); return !!J && todayISO() < J.fim && !cjMeus().length && !amCache().c.some(x => x.ini === J.ini) && amCache().l.some(cjLivre); };
+const cjPode = () => { const J = cjJan(); return !!J && !(dzSt().am || {}).nd && todayISO() < J.fim && !cjMeus().length && !amCache().c.some(x => x.ini === J.ini) && amCache().l.some(cjLivre); };
 function cjCard() {
-  const t = todayISO(), J = cjJan(t), C = amCache(), meus = cjMeus(); if (S.demo) return ''; if (J) localStorage.setItem('shape-dz-jan', J.ini);
+  const t = todayISO(), J = cjJan(t), C = amCache(), meus = cjMeus(); if (S.demo || (dzSt().am || {}).nd && !meus.length) return ''; if (J) localStorage.setItem('shape-dz-jan', J.ini);
   const prox = daysBetween(t, cjProx(t)), ja = J && C.c.some(x => x.ini === J.ini), aberto = J && t < J.fim && !ja;
   const cham = `<button class="btn soft wide" style="margin:0" data-action="am-mais">Chamar um amigo</button>`;
   return `<section class="card"><h2>Em dupla${!meus.length && aberto ? ` <span class="sub">até ${shortDate(J.fim)}</span>` : ''}</h2>${meus.length ? meus.map(cjRow).join('')
     : !C.l.length ? `<div class="small" style="margin-bottom:10px">Com um amigo aqui, vocês ganham desafios para fazer juntos.</div>${cham}`
     : aberto ? `<div style="margin-bottom:10px"><b>${esc(cjTxt(J))}</b></div><div class="small muted">Escolha com quem, antes que alguém escolha você.</div>${C.l.map(a => `<div class="am-r">${avAmigo(a, 'pq')}<b class="dz-m">${esc(a.nome)}</b>${cjLivre(a) ? `<button class="btn soft sm" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Escolher</button>` : '<span class="small muted">em outro desafio</span>'}</div>`).join('')}`
     : `<div class="small">O próximo começa ${prox === 1 ? 'amanhã' : `em ${prox} dias`}.</div>`}</section>`;
+}
+/* Sem desafios em dupla (Ajustes › Acompanhar): a pessoa ocupa as próprias vagas dos próximos 40 dias, e a regra do banco, que não deixa
+   ninguém entrar em dois, impede que a escolham. Os amigos veem "em outro desafio". Ligar de novo apaga as vagas sem dupla. */
+const cjInis = () => [...new Set(Array.from({length: 40}, (_, i) => (cjJan(addDays(todayISO(), i)) || {}).ini).filter(Boolean))];
+async function cjFora(fora) {
+  const me = amEu(), meus = (await fsMeus('conjuntos')).map(x => x.ini), l = cjInis().filter(i => !meus.includes(i)), id = i => `vagas/${me}_${i}`;
+  if (!fora) return l.length && fsCommit(l.map(i => fsDel(id(i))));
+  const r = await fsReq(':batchGet', {method: 'POST', body: {documents: l.map(i => `${FS_DOCS}/${id(i)}`)}}), tem = r.filter(x => x.found).map(x => x.found.name.split('_').pop());
+  const w = l.filter(i => !tem.includes(i)).map(i => fsUp(id(i), {}, {currentDocument: {exists: false}})); if (w.length) await fsCommit(w);
+  localStorage.setItem('shape-dupla-fora', me + todayISO());
+}
+async function duplaSet(t) {
+  const on = t.checked; t.disabled = true;
+  try { await cjFora(!on); Object.assign(dzSt().am, {nd: on ? 0 : 1, u: now()}); dzSave(); render(); toast(on ? 'Ligado' : cjMeus().length ? 'Desligado. O de agora vai até o fim' : 'Desligado'); }
+  catch (e) { t.disabled = false; t.checked = !on; toast('Não deu: ' + errTxt(e)); }
 }
 const cjTxt = x => CJ_TIPOS[x.k] ? CJ_TIPOS[x.k].t(x.m) : 'Desafio em dupla';
 const cjMeu = x => CJ_TIPOS[x.k] ? Math.min(99, CJ_TIPOS[x.k].v(dzDays(x.ini, x.fim))) : 0;
@@ -8396,6 +8419,7 @@ function amSync() {
     for (const x of vivos) { const v = cjMeu(x); if (x.p[me] !== v && (am.dv || x.p[me] != null) && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
     if (lixo.length) await fsCommit(lixo.flatMap(cjDel)).catch(() => {});
     if (amEu() !== me) return; // saiu da conta no meio
+    if (am.nd && localStorage.getItem('shape-dupla-fora') !== me + todayISO()) await cjFora(true).catch(() => {});
     const novos = old.last ? l.filter(a => !old.l.some(b => b.uid === a.uid)) : [];
     // quem entrou quando era preciso aceitar vê o aviso antes de mandar a conta de uma dupla em que foi escolhido (am.dv)
     if (!am.dv) { fsPoe({av: 1}); festaSoon(); }
@@ -8436,7 +8460,7 @@ async function amTira(uid) {
 // sai de tudo: some da lista de todo mundo. Também roda ao apagar a conta
 async function amSai() {
   const me = amEu(), am = dzSt().am || {}, [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
-  const w = [...az.map(x => fsDel('amizades/' + x.id)), ...cj.flatMap(cjDel), fsDel('perfis/' + me), ...(am.cod ? [fsDel('convites/' + am.cod)] : [])];
+  const w = [...az.map(x => fsDel('amizades/' + x.id)), ...cj.flatMap(cjDel), fsDel('perfis/' + me), ...(am.nd ? cjInis().filter(i => !cj.some(x => x.ini === i)).map(i => fsDel(`vagas/${me}_${i}`)) : []), ...(am.cod ? [fsDel('convites/' + am.cod)] : [])];
   for (let i = 0; i < w.length; i += 400) await fsCommit(w.slice(i, i + 400));
   dzSt().am = {u: now()}; localStorage.removeItem('shape-amigos'); dzSave();
 }
@@ -8543,6 +8567,125 @@ function dzAct(a, el) {
   }
 }
 
+/* ---------- preferências de uso e a conta (Gian 02/01/2027, prints das configurações do Duolingo) ----------
+   Ficam em S.settings.exp: {som, vib, fest, dica}. Som começa desligado; o resto, ligado. O desafio em dupla fica em S.dz.am.nd.
+   Vibração: o Safari do iPhone não deixa página vibrar (e desde o iOS 26.5 nem com o truque da chavinha), então a linha só aparece
+   onde funciona: Android e o aplicativo, que põe o navigator.vibrate no lugar. */
+const exp = k => (S.settings.exp || {})[k] ?? k !== 'som';
+const podeVibrar = () => !!navigator.vibrate && (!!NAT || matchMedia('(pointer: coarse)').matches);
+const vibra = ms => { if (exp('vib')) navigator.vibrate?.(ms); };
+let audio = null;
+// notas curtas feitas na hora, sem arquivo. 'ambient': respeita a chave de silêncio do iPhone e não para a música de outro app
+function som(k) {
+  if (!exp('som')) return;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+    audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state !== 'running') audio.resume();
+    const t0 = audio.currentTime + .02;
+    (k === 'festa' ? [523, 659, 784, 1047] : [587, 880]).forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = t0 + i * (k === 'festa' ? .11 : .07);
+      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + .012); g.gain.exponentialRampToValueAtTime(.0005, t + .32);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .34);
+    });
+  } catch { /* sem áudio neste aparelho */ }
+}
+const feito = () => { vibra(10); som('ok'); };
+const swRow = (at, on, t, d) => `<label class="row mod-row"><input type="checkbox" ${at} ${on ? 'checked' : ''}><span><b>${t}</b>${d ? `<br><span class="small muted">${d}</span>` : ''}</span></label>`;
+function expCard() {
+  return `<section class="card"><h2>Experiência</h2>
+    ${swRow('data-exp="som"', exp('som'), 'Efeitos sonoros', 'Ao marcar o que comeu e cumprir um desafio')}
+    ${podeVibrar() ? swRow('data-exp="vib"', exp('vib'), 'Vibração', 'Um toque curto ao marcar') : ''}
+    ${swRow('data-exp="fest"', exp('fest'), 'Telas de parabéns', 'Sem elas, o app só avisa embaixo')}
+    ${swRow('data-exp="dica"', exp('dica'), 'Dicas', 'No máximo uma por dia, em Hoje')}
+    ${amOn() && !S.demo ? swRow('id="s-dupla"', !dzSt().am.nd, 'Desafios em dupla', 'Desligado, nenhum amigo escolhe você') : ''}</section>`;
+}
+function expSet(k, on) {
+  (S.settings.exp ||= {})[k] = on; S.settings.u = now(); save();
+  if (on && k === 'som') som('festa'); if (on && k === 'vib') vibra(40);
+  toast(on ? 'Ligado' : 'Desligado');
+}
+// uma linha que abre algo: nome, o que está valendo e a seta
+const cfgRow = (act, t, v = '') => `<button class="cfg-r" data-action="${act}"><b>${t}</b><span>${v}</span><i class="seta" aria-hidden="true"></i></button>`;
+const cfgLink = (href, t) => `<a class="cfg-r" href="${href}" ${/^http/.test(href) ? 'target="_blank" rel="noopener"' : ''}><b>${t}</b><span></span><i class="seta" aria-hidden="true"></i></a>`;
+const CONTATO = 'contato@appshapeup.com';
+function passSheet() {
+  openSheet(`<h2>Mudar a senha</h2><div class="field"><label for="pw-a">Senha de agora</label><input class="input" id="pw-a" type="password" autocomplete="current-password"></div>
+    <div class="field" style="margin-top:10px"><label for="pw-n">Senha nova</label><input class="input" id="pw-n" type="password" autocomplete="new-password"></div>
+    <div class="small muted" style="margin-top:10px">Nos outros aparelhos, você entra de novo com a senha nova.</div>
+    <button class="btn primary wide" style="margin:14px 0 8px" data-action="pass-go">Salvar</button><button class="linkish small" data-action="pass-esq">Esqueci a senha de agora</button>`);
+}
+function mailSheet() {
+  openSheet(`<h2>Mudar o e-mail</h2><div class="field"><label for="em-n">E-mail novo</label><input class="input" id="em-n" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"></div>
+    <div class="field" style="margin-top:10px"><label for="em-p">Sua senha</label><input class="input" id="em-p" type="password" autocomplete="current-password"></div>
+    <div class="small muted" style="margin-top:10px">O endereço novo recebe um link. O e-mail só muda depois de você tocar nele, e aí o app pede para entrar de novo.</div>
+    <button class="btn primary wide" style="margin:14px 0 0" data-action="mail-go">Mandar o link</button>`);
+}
+// confirma a senha: o Firebase só muda senha e e-mail com login recente
+async function acctConfirma(pass) {
+  const a = acct();
+  let j; try { j = await fbAuth('signInWithPassword', {email: a.email, password: pass}); } catch (e) { throw ['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD'].includes(e.code) ? new Error('a senha de agora não confere') : e; }
+  if (j.localId !== a.uid) throw new Error('conta diferente'); return j;
+}
+// guarda o passe novo sem perder o resto do que se sabe da conta
+const acctPasse = j => setAcct({...acct(), id: j.idToken, rt: j.refreshToken, exp: Date.now() + ((+j.expiresIn || 3600) - 120) * 1000});
+async function ctaVai(btn, lab, fn, ok) {
+  const t = btn.textContent; btn.disabled = true; btn.textContent = lab;
+  try { await fn(); closeSheet(); render(); toast(ok); } catch (e) { btn.disabled = false; btn.textContent = t; toast('Não deu: ' + errTxt(e)); }
+}
+function passGo(btn) {
+  const a = $('#pw-a').value, n = $('#pw-n').value; if (!a) return toast('Escreva a senha de agora'); if (n.length < 6) return toast('Senha nova com 6 caracteres ou mais');
+  return ctaVai(btn, 'Salvando…', async () => { const j = await acctConfirma(a), k = await fbAuth('update', {idToken: j.idToken, password: n}); acctPasse(k.idToken && k.refreshToken ? k : await fbAuth('signInWithPassword', {email: acct().email, password: n})); }, 'Senha mudada');
+}
+function mailGo(btn) {
+  const n = $('#em-n').value.trim(), p = $('#em-p').value; if (!/^\S+@\S+\.\S+$/.test(n)) return toast('Escreva o e-mail novo'); if (n.toLowerCase() === (acct().email || '').toLowerCase()) return toast('Esse já é o seu e-mail'); if (!p) return toast('Escreva a sua senha');
+  return ctaVai(btn, 'Mandando…', async () => {
+    const j = await acctConfirma(p); acctPasse(j);
+    try { await fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB.key}`, {requestType: 'VERIFY_AND_CHANGE_EMAIL', idToken: j.idToken, newEmail: n}); } catch (e) { throw e.code === 'EMAIL_EXISTS' ? new Error('esse e-mail já tem outra conta') : e; }
+  }, 'Link enviado. Veja também o spam.');
+}
+function passEsq(btn) { return ctaVai(btn, 'Mandando…', () => fbPost(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB.key}`, {requestType: 'PASSWORD_RESET', email: acct().email}), 'Mandei um e-mail para criar uma senha nova. Veja também o spam.'); }
+
+// baixar os dados: a planilha é para ler; a cópia completa tem tudo o que fica na conta
+function expSheet() {
+  openSheet(`<h2>Baixar meus dados</h2>
+    <button class="btn primary wide" style="margin:0 0 6px" data-action="exp-csv">Planilha do diário</button><div class="small muted" style="margin-bottom:16px">Comida, água, peso e treinos, dia a dia. Abre no Excel e no Google Planilhas.</div>
+    <button class="btn soft wide" style="margin:0 0 6px" data-action="exp-json">Cópia completa</button><div class="small muted">Também o plano, as receitas e as configurações, num arquivo JSON.</div>`);
+}
+function diarioCsv() {
+  const nm = x => typeof x === 'number' ? String(Math.round(x * 10) / 10).replace('.', ',') : x ?? '';
+  // texto que começa com sinal de conta viraria fórmula na planilha
+  const c = x => { let t = String(nm(x)); if (typeof x === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const L = [['Data', 'Tipo', 'Item', 'Quantidade', 'Unidade', 'kcal', 'Proteína (g)', 'Carboidrato (g)', 'Gordura (g)']], ms = S.settings.meals, src = srcList();
+  for (const d of Object.keys(S.days).sort()) {
+    const D = S.days[d], dt = shortDateFull(d), ids = [...new Set([...ms.map(m => m.id), ...Object.keys(D.meals || {})])];
+    for (const id of ids) for (const e of (D.meals || {})[id] || []) { const m = entryMacros(e), M = ms.find(x => x.id === id); L.push([dt, M ? mealShort(M) : 'Refeição', e.n || (food(e.f) || {}).n || '', e.q, 'g', m.k, m.p, m.c, m.g]); }
+    if (D.water > 0) L.push([dt, 'Água', '', D.water, 'ml']);
+    for (const x of src) { if (D[x.w] != null) L.push([dt, 'Peso', x.n, D[x.w], 'kg']); if (D[x.bf] != null) L.push([dt, 'Gordura corporal', x.n, D[x.bf], '%']); }
+    if (D.gym) L.push([dt, 'Treino', D.gymT || '', '', '']);
+    for (const x of D.cardio || []) L.push([dt, 'Aeróbico', x.t || '', x.min, 'min']);
+  }
+  return '\ufeff' + L.map(l => Array.from({length: 9}, (_, i) => c(l[i])).join(';')).join('\r\n');
+}
+async function baixa(nome, tipo, texto) {
+  const f = new File([texto], nome, {type: tipo});
+  // no iPhone e no Android, o compartilhar deixa escolher onde salvar; no computador, baixa direto
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({files: [f]})) {
+    try { await navigator.share({files: [f]}); closeSheet(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  closeSheet(); toast('Arquivo baixado');
+}
+// quem o app usa e agradece: dados com licença que pede crédito, letras e leitores
+const CREDITOS = [
+  ['Tabelas de alimentos', [['TACO, 4ª edição', 'NEPA, Unicamp'], ['Tabelas de composição e de medidas', 'IBGE, POF 2008-2009'], ['FoodData Central', 'USDA'], ['Open Food Facts', 'e quem colabora com ele, licença ODbL', 'https://openfoodfacts.org']]],
+  ['Letras', [['Hanken Grotesk', 'The Hanken Grotesk Project Authors, licença OFL'], ['Square Peg', 'The Square Peg Project Authors, licença OFL']]],
+  ['Leitura de rótulo e código de barras', [['Tesseract.js', 'licença Apache 2.0'], ['ZXing', 'licença Apache 2.0']]]];
+function credSheet() {
+  openSheet(`<h2>Agradecimentos</h2><div style="margin-bottom:6px">O Shape Up usa o trabalho de todos estes. Obrigado.</div>
+    ${CREDITOS.map(([t, l]) => `<h3>${t}</h3>${l.map(([n, d, u]) => `<div class="cred"><b>${u ? `<a href="${u}" target="_blank" rel="noopener">${n}</a>` : n}</b><span class="small muted">${d}</span></div>`).join('')}`).join('')}
+    <button class="btn wide" data-action="close-sheet" style="margin-top:16px">Fechar</button>`);
+}
+
 /* ---------- aba Ajustes ---------- */
 // configurações de cada assunto, no fim da própria aba (fechadas até tocar)
 const cfgOpen = new Set();
@@ -8592,11 +8735,12 @@ function renderSettings() {
   if (t === 'aparencia') html = themeCard();
   else if (t === 'acomp') html = `<section class="card"><h2>O que acompanhar</h2>
     ${MODS.map(([k, l, d]) => `<label class="row mod-row"><input type="checkbox" data-mod="${k}" ${mod(k) ? 'checked' : ''} ${k === 'micro' && !mod('diet') ? 'disabled' : ''}><span><b>${l}</b><br><span class="small muted">${d}</span></span></label>`).join('')}
-    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${NAT ? natCard() : ''}${!TREINO_PROG && mod('cardio') ? `<section class="card"><h2>Meta de aeróbico</h2><div class="grid2">
+    <button class="linkish small" data-action="wiz-start" style="margin-top:8px">Refazer o passo a passo</button></section>${expCard()}${NAT ? natCard() : ''}${!TREINO_PROG && mod('cardio') ? `<section class="card"><h2>Meta de aeróbico</h2><div class="grid2">
     <div class="field"><label for="s-cmin">Minutos por dia</label><input class="input" id="s-cmin" inputmode="numeric" value="${st.cardioMin || 30}"></div>
     <div class="field"><label for="s-cdays">Dias por semana</label><input class="input" id="s-cdays" inputmode="numeric" value="${st.cardioDays || 5}"></div></div>
     <div class="small muted" style="margin-top:6px">A OMS recomenda 150 a 300 min por semana de aeróbico moderado.</div></section>` : ''}`;
   else if (t === 'ajuda') html = `<section class="card"><h2>Ajuda</h2><div class="row wrap" style="gap:8px"><button class="btn soft sm" data-action="demo">Treinar com dados de mentira</button><button class="btn soft sm" data-action="guide">Ver o guia da tela</button><button class="btn soft sm" data-action="tour">Ver funcionalidades</button></div></section>
+  <section class="card"><h2>Suporte</h2>${cfgLink(HELP_URL, 'Central de ajuda')}${cfgLink(`mailto:${CONTATO}?subject=${encodeURIComponent(`Comentário sobre o Shape Up (versão ${APP_V})`)}`, 'Mandar um comentário')}${cfgLink(PRIV_URL, 'Política de privacidade')}${cfgRow('creditos', 'Agradecimentos')}</section>
   <section class="card"><h2>Onde fica</h2><div class="small where">
     <div><span>Plano, metas e preços</span><b>Dieta › Plano › Revisar preferências</b></div>
     <div><span>Suplementos</span><b>Dieta › Plano</b></div>
@@ -8609,8 +8753,8 @@ function renderSettings() {
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
   <section class="card"><h2>Assinatura</h2>
-    <label class="row mod-row"><input type="checkbox" id="s-premium" ${st.premium !== false ? 'checked' : ''}><span><b>Shape Up Premium</b><br><span class="small muted">Desligue para ver o app como ele fica sem assinatura. É só um teste, sem cobrança, e nada se perde.</span></span></label></section>
-  <div class="small doc-links"><a href="${PRIV_URL}" target="_blank" rel="noopener">Política de privacidade</a><a href="${HELP_URL}" target="_blank" rel="noopener">Suporte</a></div>
+    ${cfgRow('premium', 'Shape Up Premium', premium() ? 'Ligado' : 'Grátis')}
+    <label class="row mod-row"><input type="checkbox" id="s-premium" ${st.premium !== false ? 'checked' : ''}><span><b>Testar com a assinatura</b><br><span class="small muted">Desligue para ver o app como ele fica sem assinatura. É só um teste, sem cobrança, e nada se perde.</span></span></label></section>
   <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V}</div>`;
   view.innerHTML = html;
 }
@@ -9065,7 +9209,7 @@ async function wipeGo(force) {
 async function wipeLocal(keep) {
   clearTimeout(acctTimer); clearTimeout(cloudTimer); clearTimeout(natTimer); acctTimer = cloudTimer = natTimer = null;
   wiped = true; S = defaultState(); S.demo = true; // nada volta a ser gravado até recarregar
-  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last', 'shape-amigos', 'shape-dz-novo', 'shape-frutas']) localStorage.removeItem(k);
+  for (const k of [STORE_KEY, CLOUD_KEY, COMM_KEY, NAT_KEY, DONO_KEY, 'shape-conta', 'shape-conta-g', 'shape-conta-ask', 'shape-conta-del', 'diario-area', 'diario-evo-last', 'shape-amigos', 'shape-dz-novo', 'shape-frutas', 'shape-dupla-fora']) localStorage.removeItem(k);
   if (keep) setAcct(keep);
   if (NAT) { await NAT.apagar().catch(() => {}); await NAT.lembretes([]).catch(() => {}); }
   location.reload();
@@ -9302,10 +9446,15 @@ function renderLogin() {
   ${loc || d ? '<button class="linkish small" data-action="wipe" style="margin:0 6px 24px">Apagar os dados deste aparelho</button>' : ''}`;
 }
 function acctCard() {
-  const a = acct() || {};
-  return `<div class="small">Salvando sozinho na conta <b>${esc(a.email || a.name || 'Google')}</b>${a.how === 'google' ? ' (Google)' : a.how === 'apple' ? ' (Apple)' : ''}.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
+  const a = acct() || {}, mail = a.how === 'email';
+  return `<div class="eu-c"><button data-action="pf-av" aria-label="Mudar o avatar">${avatar(meuAv(), 'md')}<span class="linkish small">Mudar avatar</span></button></div>
+    ${cfgRow('pf-nome', 'Nome', esc(meuNome()) || 'Escolher')}
+    ${mail ? cfgRow('mail', 'E-mail', esc(a.email)) + cfgRow('pass', 'Senha', 'Mudar') : `<div class="cfg-r"><b>E-mail</b><span>${esc(a.email || a.name || '')}</span></div><div class="cfg-r"><b>Entra com</b><span>${a.how === 'apple' ? 'Apple' : 'Google'}</span></div>`}
+    ${cfgRow('exp-sheet', 'Baixar meus dados')}
+    <div class="small muted" style="margin-top:12px">Tudo salvo sozinho na conta.${a.last ? ' Última vez ' + agoTxt(a.last) + '.' : ''}</div>
     ${a.err ? `<div class="small" style="color:var(--bad)">Não consegui salvar na conta: ${esc(a.err)}. Tento de novo sozinho.</div>` : ''}
-    <div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn sm" data-action="acct-out">Sair da conta</button><button class="btn sm" data-action="acct-del">Apagar a conta</button></div>${consentLine()}${fotoLine()}`;
+    ${consentLine()}${fotoLine()}
+    <button class="btn soft wide" style="margin:16px 0 8px" data-action="acct-out">Sair da conta</button><button class="btn wide perigo" style="margin:0" data-action="acct-del">Apagar a conta</button>`;
 }
 
 /* ---------- alimentos da comunidade: quem tem conta compartilha os alimentos que cria, e todos veem ----------
@@ -9515,6 +9664,15 @@ document.addEventListener('click', ev => {
     case 'consent-ok': if (consentTake()) { if (acct().first) acctFirst(); else { render(); acctSync().catch(() => {}); toast('Pronto. Seus dados seguem salvos na conta.'); } } break;
     case 'consent-no': consentNoSheet(); break;
     case 'acct-del': acctDelSheet(); break;
+    case 'mail': mailSheet(); break;
+    case 'mail-go': mailGo(el); break;
+    case 'pass': passSheet(); break;
+    case 'pass-go': passGo(el); break;
+    case 'pass-esq': passEsq(el); break;
+    case 'exp-sheet': expSheet(); break;
+    case 'exp-csv': baixa(`shape-up-diario-${todayISO()}.csv`, 'text/csv', diarioCsv()); break;
+    case 'exp-json': baixa(`shape-up-copia-${todayISO()}.json`, 'application/json', JSON.stringify(S, null, 1)); break;
+    case 'creditos': credSheet(); break;
     case 'acct-del-go': acctDelete(); break;
     case 'wipe': wipeSheet(); break;
     case 'wipe-go': wipeGo(); break;
@@ -9809,7 +9967,7 @@ document.addEventListener('click', ev => {
         for (const x of ((d.extra || {})[mealId] || [])) if (food(x.f)) arr.push(makeEntry(x.f, x.q, x.own ? {sug: x} : {comp: true, sug: x}));
         if (d.extra) delete d.extra[mealId];
       });
-      render();
+      render(); feito();
       toast('Refeição marcada. Toque num alimento para trocar ou ajustar.');
       break;
     }
@@ -9817,7 +9975,7 @@ document.addEventListener('click', ev => {
       const it = findPlanItem(el.dataset.meal, el.dataset.item);
       const oi = planOi(date, it);
       editDay(date, d => (d.meals[el.dataset.meal] ||= []).push(makeEntry(it.opts[oi].f, planQ(date, it), {pl: it.id, oi})));
-      animKey = 'it:' + it.id; render();
+      animKey = 'it:' + it.id; render(); feito();
       break;
     }
     case 'uneat': {
@@ -10180,6 +10338,8 @@ document.addEventListener('change', ev => {
     return;
   }
   if (t.id === 's-cmin' || t.id === 's-cdays') { const v = num(t.value); if (v) { S.settings[t.id === 's-cmin' ? 'cardioMin' : 'cardioDays'] = r0(v); if (S.settings.gen) S.settings.gen.cMin = cardioWeek(); S.settings.u = now(); save(); toast('Salvo'); } return; }
+  if (t.dataset.exp) { expSet(t.dataset.exp, t.checked); return; }
+  if (t.id === 's-dupla') { duplaSet(t); return; }
   if (t.id === 's-premium') { premSet(t.checked); return; }
   if (t.id === 's-price') { S.settings.priceOn = t.checked; if (t.checked && S.settings.priceSP == null) S.settings.priceSP = priceMode() === 'both' || S.settings.priceMode == null; S.settings.u = now(); save(); render(); toast(t.checked ? 'Preços ligados' : 'Preços desligados'); return; }
   if (t.id === 's-carry') { S.settings.carry = t.checked; if (t.checked) S.settings.carryFrom = addDays(todayISO(), -1); S.settings.u = now(); carryMemo = {}; save(); toast(t.checked ? 'Ligado: vale a partir do saldo de ontem' : 'Desligado'); return; }

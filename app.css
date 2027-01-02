@@ -1768,3 +1768,24 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
 .prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .prem-l li b, .prem-l li span { display: block; }
+
+/* ---------- ajustes: chave de ligar, linha que abre e a conta (02/01/2027) ---------- */
+#view .mod-row { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; }
+#view .mod-row > span { flex: 1; min-width: 0; }
+#view .mod-row input { appearance: none; -webkit-appearance: none; margin: 0; width: 50px; height: 30px; border-radius: 999px; background: color-mix(in srgb, var(--text) 22%, transparent); position: relative; transition: background .18s; cursor: pointer; }
+#view .mod-row input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.28); transition: transform .18s; }
+#view .mod-row input:checked { background: var(--accent-btn); }
+#view .mod-row input:checked::before { transform: translateX(20px); }
+#view .mod-row input:disabled { opacity: .45; }
+#view .mod-row input:focus-visible { outline: 3px solid var(--accent-btn); outline-offset: 2px; }
+.cfg-r { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--text); text-align: left; text-decoration: none; }
+.cfg-r:last-child { border-bottom: 0; }
+.cfg-r > b { flex: none; font-weight: 600; }
+.cfg-r > span { flex: 1; min-width: 0; text-align: right; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfg-r .seta { transform: rotate(-90deg); flex: none; }
+.eu-c { text-align: center; margin: 4px 0 8px; }
+.eu-c > button { background: none; border: 0; padding: 0; display: inline-grid; justify-items: center; gap: 8px; font: inherit; }
+.btn.perigo { color: var(--bad); }
+.cred { padding: 8px 0; border-bottom: 1px solid var(--line); display: grid; }
+.cred a { color: var(--sec-strong); }
+@media (prefers-reduced-motion: reduce) { #view .mod-row input, #view .mod-row input::before { transition: none; } }

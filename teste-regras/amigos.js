@@ -64,5 +64,12 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('desfazer', await wr('bia', del('amizades/ana_bia'), del('conjuntos/' + id), del('vagas/ana_2027-01-01'), del('vagas/bia_2027-01-01')), true);
   eq('depois de desfazer, caio pode', await wr('caio', dupla({uids: ['bia', 'caio'], por: 'caio', p: {caio: 1}}, 'bia_caio_2027-01-01'), vg('bia'), vg('caio')), true);
   eq('perfil depois de desfazer', await req('bia', '/perfis/ana'), false);
+  // desafios em dupla desligados nos Ajustes: a pessoa ocupa a própria vaga antes de começar
+  const d7 = {uids: ['bia', 'caio'], ini: '2027-01-07', fim: '2027-01-09', por: 'bia', p: {bia: 1}}, i7 = 'bia_caio_2027-01-07', v7 = u => vg(u, '2027-01-07');
+  eq('caio desliga a dupla', await wr('caio', v7('caio')), true);
+  eq('bia escolhe quem desligou', await wr('bia', dupla(d7, i7), v7('bia'), v7('caio')), false);
+  eq('bia ocupa a vaga do caio', await wr('bia', vg('caio', '2027-01-13')), false);
+  eq('caio liga de novo', await wr('caio', del('vagas/caio_2027-01-07'), del('vagas/caio_2027-01-13')), true);
+  eq('bia escolhe de novo', await wr('bia', dupla(d7, i7), v7('bia'), v7('caio')), true);
   console.log(bad ? bad + ' ERROS' : 'tudo certo'); process.exit(bad ? 1 : 0);
 })();
