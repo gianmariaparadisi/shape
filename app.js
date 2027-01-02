@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 198; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 200; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -349,27 +349,27 @@ const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsW
    O que é pago pergunta a premium() e, sem ela, aparece esmaecido (premWrap) com o botão que abre os benefícios.
    Nada é apagado: ligou de novo, volta como estava. No dia de mentira tudo funciona. */
 const premium = () => !!demo || S.settings.premium !== false;
-const premBtn = k => `<button class="prem-b" data-action="premium" data-k="${k}">${icon('cadeado')}Recurso premium</button>`;
-const premWrap = (k, html) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k)}</div>`;
+const premBtn = (k, x = '') => `<button class="prem-b" data-action="premium" data-k="${k}" data-x="${esc(x)}">${icon('cadeado')}Recurso premium</button>`;
+const premWrap = (k, html, x) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k, x)}</div>`;
 const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3; // sem assinatura: trocas por alimento, dias da lista de compras e dias adiante para editar
-const shopMax = () => premium() ? 60 : FREE_SHOP;
+const shopMax = () => premium() ? 60 : pqTem('lista') ? 7 : FREE_SHOP;
 // dia futuro fechado (Gian 02/01: "no máximo 3 dias. Mais do que isso você não pode editar. E ele avisa"): hoje e os 3
 // seguintes se editam; do quarto em diante a pessoa vê, e o que já estava planejado continua guardado
-const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS);
-const shutCard = () => `<section class="card prem-dia"><div>No grátis, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias')}</section>`;
+const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS) && !pqTem('dia', date);
+const shutCard = date => `<section class="card prem-dia"><div>No grátis, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias', date)}</section>`;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
-  ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição, com os mesmos macros.'],
+  ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição por vez, com os mesmos macros.'],
   ['troca', 'Todas as trocas', 'Cada alimento com todas as opções parecidas, sem precisar buscar.'],
   ['dias', 'Planejar mais longe', `Edite qualquer dia futuro, não só os próximos ${FREE_DAYS}.`],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
   ['proj', 'Projeções', 'Para onde vão o peso e a gordura nas próximas semanas.'],
   ['lista', 'Compras da semana', `Lista para mais de ${FREE_SHOP} dias, com trocas, e quanto cozinhar.`],
 ];
-function premSheet(k) {
+function premSheet(k, x = '') {
   // o que a pessoa tocou vem primeiro
   const L = [...PREM_L].sort((a, b) => (b[0] === k) - (a[0] === k));
-  openSheet(`<h2>Shape Up Premium</h2><ul class="prem-l">${L.map(([, t, d]) => `<li><b>${t}</b><span class="small muted">${d}</span></li>`).join('')}</ul>
+  openSheet(`${pqOferta(k, x)}<h2>Shape Up Premium</h2><ul class="prem-l">${L.map(([, t, d]) => `<li><b>${t}</b><span class="small muted">${d}</span></li>`).join('')}</ul>
     <div class="small muted">A assinatura ainda não está à venda. Para testar, ligue e desligue em Ajustes › Dados.</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div><button class="btn primary" data-action="premium-on">Ligar para testar</button></div>`);
 }
@@ -2049,7 +2049,7 @@ function renderDay() {
   </section>`;
 
   const shut = dayShut(date);
-  if (showD) { html += shut ? shutCard() : hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
+  if (showD) { html += shut ? shutCard(date) : hubHtml(date); for (const m of S.settings.meals) html += mealCardHtml(date, m); }
 
   // Corpo
   if (showC) html += bodyHtml(date);
@@ -2059,7 +2059,7 @@ function renderDay() {
   const cardio = day.cardio || [];
   const cmin = cardio.reduce((s, c) => s + (c.min || 0), 0);
   if (showT) html += `<section class="card">${trainWeekHtml(wEnd, date)}</section>
-  ${shut ? shutCard() : `<section class="card">
+  ${shut ? shutCard(date) : `<section class="card">
     ${!mod('gym') ? '' : `<h2>Musculação ${pt ? `<span class="sub">Previsto: ${pt.label ? esc(pt.label) : 'descanso'}${pt.deload ? ' · semana de deload' : ''}</span>` : ''}</h2>
     <div class="row wrap">
       <div class="seg" role="group" aria-label="Treinou musculação?">
@@ -2915,9 +2915,10 @@ function autoSubs(f, q) {
   return spreadSwaps(out.sort((a, b) => a.t - b.t || a.dist - b.dist), f).slice(0, 12);
 }
 // trocas além das que o grátis usa: só o nome, sem gramas nem macros (Gian 02/01)
-const lockSubs = L => L.length ? premWrap('troca', L.slice(0, 5).map(f => `<div class="opt"><div class="top-l">${foodArt(f)}<b>${esc(f.n)}</b></div></div>`).join('')) : '';
+const lockSubs = (L, id) => L.length ? premWrap('troca', L.slice(0, 5).map(f => `<div class="opt"><div class="top-l">${foodArt(f)}<b>${esc(f.n)}</b></div></div>`).join(''), id) : '';
 function autoSubsHtml(subs, attrs) {
-  if (!premium() && subs.length > FREE_SUBS) return autoSubsHtml(subs.slice(0, FREE_SUBS), attrs) + lockSubs(subs.slice(FREE_SUBS).map(x => x.f));
+  const de = ((subs[0] || {}).from || {}).id || '';
+  if (!premium() && !pqTem('troca', de) && subs.length > FREE_SUBS) return autoSubsHtml(subs.slice(0, FREE_SUBS), attrs) + lockSubs(subs.slice(FREE_SUBS).map(x => x.f), de);
   return subs.map((x, i) => { const om = macrosOf(x.f, x.q), nr = x.t === 0 || (x.from && subNear(x.from, x.f)); return `<button class="opt ${i >= 4 ? 'more' : ''} ${nr ? 'near' : ''}" data-action="auto-swap" data-f="${esc(x.f.id)}" data-q="${x.q}" ${attrs}>
     <div class="top-l">${foodArt(x.f)}<b>${esc(x.f.n)} · ${fmt0(x.q)} g${mq(x.f, x.q)}</b>${nr ? '' : FAR_TAG}</div><div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${costTxt(x.f.id, x.q)}</div></button>`; }).join('')
     + (subs.length > 4 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${subs.length - 4} ${subs.length - 4 === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '');
@@ -3413,7 +3414,7 @@ function swStart(row) {
 }
 // toque num alimento de um dia fechado: abre os benefícios em vez de editar. Abrir e fechar a refeição continua
 const shutTap = el => cur.area === 'alim' && cur.tab === 'dia' && dayShut(cur.date) && !!el.closest('#view .meal') && !el.closest('[data-action=toggle-meal]');
-document.addEventListener('click', ev => { if (ev.target.closest('[data-action]') && shutTap(ev.target)) { ev.stopPropagation(); ev.preventDefault(); premSheet('dias'); } }, true);
+document.addEventListener('click', ev => { if (ev.target.closest('[data-action]') && shutTap(ev.target)) { ev.stopPropagation(); ev.preventDefault(); premSheet('dias', cur.date); } }, true);
 document.addEventListener('pointerdown', ev => {
   swEat = false;
   // toque fora das ações fecha a linha aberta; só engole o toque se foi na mesma linha
@@ -3490,7 +3491,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null, autoA
   const SHOW = FREE_SUBS + 1;
   // trocas calculadas na hora (Gian 22/12: o plano gerado só tem o principal)
   let auto = calc ? itemAutoSubs({...pi, opts: pi.opts.filter((_, i) => !i || i === currentOi)}) : [], lock = [];
-  if (!premium()) { // sem assinatura: o principal, 3 trocas e a que já está em uso
+  if (!premium() && !pqTem('troca', pi.opts[0].f)) { // sem assinatura: o principal, 3 trocas e a que já está em uso
     const keep = (i, pos) => pos < SHOW || i === currentOi, nA = Math.max(0, SHOW - order.length);
     lock = [...order.filter((i, pos) => !keep(i, pos)).map(i => food(pi.opts[i].f)), ...auto.slice(nA).map(x => x.f)];
     order = order.filter(keep); auto = auto.slice(0, nA);
@@ -3514,7 +3515,7 @@ function planOptsHtml(pi, currentOi, action, extra = '', autoAttrs = null, autoA
     return `<button class="opt ${currentOi === i ? 'current' : ''} ${more ? 'more' : ''} ${nr ? 'near' : ''}" data-action="${action}" data-oi="${i}" ${extra}>
       <div class="top-l">${foodArt(f)}<b>${esc(f.n)} · ${fmt0(o.q)} g${mq(f, o.q)}</b>${i === 0 ? '<span class="chip">principal</span>' : (nr || !refF ? '' : FAR_TAG)}${i === cheap ? '<span class="chip">mais barata</span>' : ''}</div>
       <div class="delta">${fmt0(om.k)} kcal · ${LM.p} ${fmt1(om.p)} · ${LM.c} ${fmt1(om.c)} · ${LM.g} ${fmt1(om.g)}${(() => { const c = pOn ? costOf(f.id, o.q) : null; return c == null ? '' : ` · ${fmtR(c)}${i && c0 != null ? ` (${fmtRd(c - c0)})` : ''}`; })()}</div></button>`;
-  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '') + lockSubs(lock);
+  }).join('') + autoHtml + (hidden > 0 ? `<button class="linkish small show-more" data-action="opts-more">Ver mais ${hidden} ${hidden === 1 ? 'opção' : 'opções'}<i class="seta"></i></button>` : '') + lockSubs(lock, pi.opts[0].f);
 }
 // trocas calculadas para um item do plano: as mesmas da folha de "+ troca" (mesmo grupo primeiro), na quantidade equivalente
 function itemAutoSubs(it, n = 8, all = false) {
@@ -4140,7 +4141,7 @@ function renderShopPlan() {
     <section class="card"><h2>Comprar para quantos dias?</h2>
       <div class="grid2"><div class="field"><label for="dp-from">A partir de</label><input class="input" type="date" id="dp-from" min="${todayISO()}" value="${sh.from}"></div>
       <div class="field"><label for="dp-n">Dias</label><div class="step"><button class="btn" data-action="dp-n" data-n="-1" aria-label="Menos um dia">−</button><input class="input" id="dp-n" inputmode="numeric" value="${sh.n}"><button class="btn" data-action="dp-n" data-n="1" aria-label="Mais um dia">+</button></div></div></div>
-      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">No grátis, até ${FREE_SHOP} dias e sem trocas.</span>${premBtn('lista')}</div>`}</section>`;
+      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">${shopMax() > FREE_SHOP ? `Liberada com moedas, até ${shopMax()} dias e sem trocas.` : `No grátis, até ${FREE_SHOP} dias e sem trocas.`}</span>${premBtn('lista')}</div>`}</section>`;
   if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Dieta › Plano para o app calcular a lista.</div></section>`;
   else {
     html += `<section class="card"><h2>É esse o plano que você quer seguir?</h2>${premium() ? '<div class="small muted">O que você trocar aqui vale só nesses dias. Depois o plano volta ao normal.</div>' : ''}</section>`;
@@ -4151,7 +4152,7 @@ function renderShopPlan() {
   }
   view.innerHTML = html;
   $('#dp-from').addEventListener('change', e => { const v = e.target.value; dpPlan.from = v && v >= todayISO() ? v : todayISO(); dpFit(); render(); });
-  $('#dp-n').addEventListener('change', e => { const v = Math.max(1, Math.round(num(e.target.value) || 1)); dpPlan.n = Math.min(shopMax(), v); dpFit(); render(); if (v > FREE_SHOP && !premium()) premSheet('lista'); });
+  $('#dp-n').addEventListener('change', e => { const v = Math.max(1, Math.round(num(e.target.value) || 1)); dpPlan.n = Math.min(shopMax(), v); dpFit(); render(); if (v > shopMax() && !premium()) premSheet('lista'); });
 }
 // mudou o período: as divisões por dia se ajustam ao número novo (a sobra vai para a última)
 function dpFit() {
@@ -5081,7 +5082,7 @@ function despAct(a, el) {
       for (const [key, P] of Object.entries(sh.picks)) { let g = gone; picks[key] = P.map(p => { const c = Math.min(g, p.n); g -= c; return {...p, n: p.n - c}; }).filter(p => p.n > 0); if (!picks[key].length) delete picks[key]; }
       shopStart({...newShop(), edit: 1, from: gone ? todayISO() : sh.from, n: Math.min(shopMax(), sh.n - gone), picks, got: {...sh.got}, force: {...sh.force}}); break;
     }
-    case 'dp-n': if (!premium() && dpPlan.n + +el.dataset.n > FREE_SHOP) { premSheet('lista'); break; } dpPlan.n = Math.min(shopMax(), Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
+    case 'dp-n': if (!premium() && dpPlan.n + +el.dataset.n > shopMax()) { premSheet('lista'); break; } dpPlan.n = Math.min(shopMax(), Math.max(1, dpPlan.n + +el.dataset.n)); dpFit(); render(); break;
     case 'dp-swap': { const x = shopItems(dpPlan).find(y => y.key === k); if (!x) break; const p = dpPlan.picks[k]; dpEdit = {key: k, split: !!p && p.length > 1, parts: p ? p.map(y => ({...y})) : [{f: x.it.opts[0].f, q: x.it.opts[0].q, n: x.days.length}]}; dpSwapSheet(); break; }
     case 'dp-split': { dpEdit.split = !!el.dataset.v; if (!dpEdit.split) { const n = dpEdit.parts.reduce((t, p) => t + p.n, 0); dpEdit.parts = [{...dpEdit.parts[0], n}]; } dpSwapSheet(); break; }
     case 'dp-pick': { dpPick(el.dataset.f, +el.dataset.q); dpSwapSheet(); if (dpEdit.split) { $('#sheet').scrollTop = 0; $('#sheet-body').scrollTop = 0; } break; }
@@ -5950,29 +5951,45 @@ function cardGen(P, ms = pmeals(P)) {
       // o que fica bem abaixo do principal naquela refeição (mais de um décimo da meta do dia) é dito na tela
       const low = MORD.filter(k => k !== 'na' && k !== 'vd' && (b0[k] - r.v[k]) / MG[k] > 0.1);
       const n1 = genFood(t.i[0][0][0]) ? r.l.find(x => t.i[0][0].includes(x.f.n)) : null;
-      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + ti * 0.002});
+      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, r: t.r, v: t.v, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + ti * 0.002});
     });
     // variedade: a proteína muda em relação ao plano e às outras; só depois repete a proteína com outro acompanhamento
-    const res = [], bc = eat.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0], igual = (a, b) => a && b && (a.f.id === b.f.id || sameFood(a.f, b.f));
+    // primeiro as 5 mais variadas; as que sobram viram outras levas, com a mesma regra, para quem pede "Ver outras" (Gian 02/01)
+    const all = [], bc = eat.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0], igual = (a, b) => a && b && (a.f.id === b.f.id || sameFood(a.f, b.f));
     cand.sort((a, b) => a.j - b.j);
-    for (const nivel of [0, 1, 2]) for (const x of cand) {
-      if (res.length >= CARD_MAX) break; if (res.includes(x)) continue;
-      const todos = [{p0: main, c0: bc}, ...res];
-      if (nivel === 0 ? todos.some(y => igual(x.p0, y.p0)) : todos.some(y => igual(x.p0, y.p0) && (nivel === 1 || !res.includes(y)) && igual(x.c0, y.c0))) continue;
-      res.push(x);
+    for (let pg = 0; ; pg++) {
+      const res = [];
+      // a leva 1 usa a reserva (r) só se faltar; da 2 em diante, prato vegetal (v) só para quem é vegetariano
+      for (const falta of pg ? [1] : [0, 1]) for (const nivel of [0, 1, 2]) for (const x of cand) {
+        if (res.length >= CARD_MAX) break; if (res.includes(x) || all.includes(x) || (x.r && !falta) || (pg && x.v && !veg)) continue;
+        const todos = [{p0: main, c0: bc}, ...res];
+        if (nivel === 0 ? todos.some(y => igual(x.p0, y.p0)) : todos.some(y => igual(x.p0, y.p0) && (nivel === 1 || !res.includes(y)) && igual(x.c0, y.c0))) continue;
+        res.push(x);
+      }
+      if (!res.length) break;
+      if (!pg) res.forEach(x => used.add(x.id));
+      all.push(...res.sort((a, b) => a.j - b.j).map(x => Object.assign(x, {pg})));
     }
-    res.forEach(x => used.add(x.id)); out[m.id] = res.sort((a, b) => a.j - b.j);
+    out[m.id] = all;
   });
   cardMemo = {key, r: out}; return out;
 }
 // os dias em que dá para escolher: hoje e os próximos 6, enquanto valer o mesmo plano que o diário usa
+// "Ver outras": mostra a próxima leva de variações daquela refeição; depois da última volta à primeira. Não mexe no que já está marcado em algum dia
+const cardPgs = vs => vs.length ? vs[vs.length - 1].pg + 1 : 0;
+const cardPg = (mid, vs) => { const n = cardPgs(vs); return n ? ((S.settings.cardPg || {})[mid] || 0) % n : 0; };
+function cardMore(mid, date, sheet) {
+  const vs = cardGen(S.plan)[mid] || [], n = cardPgs(vs); if (!premium() || n < 2) return;
+  (S.settings.cardPg ||= {})[mid] = (cardPg(mid, vs) + 1) % n; S.settings.u = now(); save();
+  if (sheet) { const y = $('#sheet').scrollTop; cardSheet(date, mid); $('#sheet').scrollTop = y; } else render();
+}
 const cardDays = () => { const t = todayISO(); return Array.from({length: 7}, (_, i) => addDays(t, i)).filter(d => planFor(d) === S.plan); };
 const cardOn = date => mod('diet') && date >= todayISO() && !sugOff(date) && planFor(date) === S.plan;
 const cardBase = m => ({id: '', n: 'Principal', l: (S.plan.meals[m.id] || []).map(it => ({f: food(it.opts[0]?.f), q: it.opts[0]?.q || 0})).filter(x => x.f)});
 const cardDayN = d => d === todayISO() ? 'hoje' : d === addDays(todayISO(), 1) ? 'amanhã' : `${WEEKDAYS[parseISO(d).getDay()].toLowerCase()}, ${shortDate(d)}`;
 function cardUse(date, mid, id) {
   const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v) || (id && !premium())) return;
-  if (dayShut(date)) return premSheet('dias');
+  if (dayShut(date)) return premSheet('dias', date);
   const before = JSON.stringify(getDay(date));
   editDay(date, d => {
     for (const it of S.plan.meals[mid] || []) { for (const k of ['adj', 'adjO', 'adjU', 'fim']) if (d[k]) delete d[k][it.id]; if (v) (d.adj ||= {})[it.id] = 0; }
@@ -5994,9 +6011,11 @@ function cardRow(x, date, m, on, lock) {
 // as opções de uma refeição: a do plano para todos; as variações com a assinatura
 function cardListHtml(date, m) {
   const b = cardBase(m), vs = cardGen(S.plan)[m.id] || [], act = ((getDay(date).card || {})[m.id] || {}).v || '', pr = premium();
+  const pg = pr ? cardPg(m.id, vs) : 0, n = cardPgs(vs), i0 = vs.findIndex(x => x.pg === pg), leva = vs.filter(x => x.pg === pg), dia = vs.find(x => x.id === act);
+  const lista = dia && !leva.includes(dia) ? [dia, ...leva] : leva; // a do dia fica sempre à vista
   if (!b.l.length) return '<div class="small muted">Sem alimentos nesta refeição do plano.</div>';
   return `<div class="cd-h">Principal</div>${cardRow(b, date, m, !act)}
-    ${vs.length ? `<div class="cd-h">Variações</div>${premWrap('cardapio', vs.map(x => cardRow(x, date, m, act === x.id, !pr)).join(''))}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
+    ${vs.length ? `<div class="cd-m"><div class="cd-h">Variações${pr && n > 1 ? ` <small>${leva.length > 1 ? `${i0 + 1} a ${i0 + leva.length}` : i0 + 1} de ${vs.length}</small>` : ''}</div>${pr && n > 1 ? `<button class="btn soft sm" data-action="card-more" data-meal="${m.id}" data-d="${date}">${pg + 1 < n ? 'Ver outras' : 'Ver as primeiras'}</button>` : ''}</div>${premWrap('cardapio', lista.map(x => cardRow(x, date, m, act === x.id, !pr)).join(''))}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
 }
 function cardSee(date, mid, id) {
   const m = S.settings.meals.find(x => x.id === mid), b = m && cardBase(m), x = id ? (cardGen(S.plan)[mid] || []).find(y => y.id === id) : b; if (!x || (id && !premium())) return;
@@ -6022,7 +6041,7 @@ function renderCardapio() {
   if (!has || sugOff(date)) { view.innerHTML = `<section class="card"><div class="small muted">${has ? (sugState(date) === 'hq' ? 'Antes do cardápio, responda às perguntas de saúde no alto de Hoje.' : 'O cardápio fica desligado para a sua dieta.') : 'O cardápio sai do seu plano. Gere ou monte um plano em <b>Plano</b> primeiro.'}</div></section>`; return; }
   const day = getDay(date), vs = cardGen(S.plan);
   view.innerHTML = `<section class="card"><div class="cd-d" role="group" aria-label="Dia">${days.map((d, i) => `<button class="${d === date ? 'on' : ''}" data-action="card-day" data-d="${d}" aria-pressed="${d === date}"><small>${i ? WEEKDAYS[parseISO(d).getDay()] : 'Hoje'}</small><b>${parseISO(d).getDate()}</b></button>`).join('')}</div>
-    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>${dayShut(date) ? shutCard() : ''}
+    <div class="small muted" style="margin-top:10px">Cada variação fecha os macros da refeição do seu plano. Escolha uma para este dia.</div></section>${dayShut(date) ? shutCard(date) : ''}
     <h2 class="section-title">Refeições</h2>${S.settings.meals.map(m => {
       const b = cardBase(m); if (!b.l.length) return '';
       const c = (day.card || {})[m.id], op = planOpen['cd' + m.id], n = (vs[m.id] || []).length, v = c && (vs[m.id] || []).find(x => x.id === c.v);
@@ -8197,8 +8216,11 @@ function dzTick() {
   for (const m of new Set(velhos.map(x => x[1].slice(0, 7)))) { (z.mes[m] ||= {m: 10}).n = dzNoMes(m); ch = true; }
   for (const [id] of velhos) delete z.f[id];
   for (const x of amCache().c) if (!z.f['c:' + x.id] && cjSoma(x) >= x.m) cumpriu('c:' + x.id, x.fim < t ? x.fim : t, `${cjTxt(x)}, com ${amNome(x)}`);
+  if (feitos.length) pfMemo = {};
+  const pq = pqTick(t); if (pq) ch = true;
   if (ch) dzSave();
-  if (feitos.length || passos) fsPoe({i: feitos, de: antes, passos});
+  if (feitos.length || passos) fsPoe({i: feitos, de: antes, passos, pq});
+  else if (pq) toast(`Você ganhou ${pqN(pq)}`);
   return feitos;
 }
 let dzTimer = 0, dzVisto = '';
@@ -8222,7 +8244,7 @@ const fsFila = () => { try { const q = JSON.parse(localStorage.getItem(FS_KEY));
 function fsPoe(o) {
   if (S.demo) return; const q = fsFila() || {uid: amEu(), i: [], du: []}, ym = todayISO().slice(0, 7);
   if (o.i && o.i.length) { if (q.ym !== ym || q.de == null) { q.ym = ym; q.de = o.de; } q.i.push(...o.i); }
-  if (o.passos) q.passos = 1; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du);
+  if (o.passos) q.passos = 1; if (o.pq) q.pq = (q.pq || 0) + o.pq; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du);
   localStorage.setItem(FS_KEY, JSON.stringify(q));
 }
 let fsTimer = 0, fsPag = [], fsVolta = null;
@@ -8238,7 +8260,7 @@ function festaAbre() {
   localStorage.removeItem(FS_KEY);
   // telas de parabéns desligadas: avisa embaixo, e a fruta do mês espera no Perfil. A mudança da dupla (av) sempre aparece
   if (!exp('fest')) {
-    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.passos ? ['Primeiros passos completos'] : [])];
+    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.passos ? ['Primeiros passos completos'] : []), ...(q.pq ? [`Você ganhou ${pqN(q.pq)}`] : [])];
     if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.passos = 0;
   }
   const pend = exp('fest') ? escPend() : [];
@@ -8260,7 +8282,7 @@ function festaPag() {
     const ym = p.q.ym, z = dzSt(), m = (z.mes[ym] || {}).m || 10, n = dzNoMes(ym), de = Math.min(n, p.q.de), pe = v => v >= m ? 0 : v ? 86 - 78 * v / m : 100, mostra = de < m;
     c.innerHTML = `${fsChuva()}<h2 id="fs-t">Parabéns!</h2>${p.q.i.map(fsLin).join('')}
       ${mostra ? `<div class="mes-p" style="grid-template-columns:repeat(${escPar(ym).length},1fr)">${escPar(ym).map(x => `<div>${mesI(x, pe(de))}</div>`).join('')}</div>` : ''}
-      <div class="mes-t fs-n">${mostra ? `<b>${de}</b> de ${m} desafios em ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${fsBt()}`;
+      <div class="mes-t fs-n">${mostra ? `<b>${de}</b> de ${m} desafios em ${MESES[+ym.slice(5) - 1]}` : `<b>${n}</b> desafios em ${MESES[+ym.slice(5) - 1]}`}</div>${p.q.pq ? `<div class="pq-g">${pqI}<b>Você ganhou ${pqN(p.q.pq)}</b></div>` : ''}${fsBt()}`;
     if (mostra) setTimeout(() => { c.querySelectorAll('.mes-i > span').forEach(e => { e.style.clipPath = `inset(${pe(n).toFixed(1)}% 0 0 0)`; }); const b = c.querySelector('.fs-n b'); if (b) b.textContent = Math.min(n, m); }, 700);
   } else if (p.k === 'mes') {
     const P = escPar(p.m);
@@ -8424,6 +8446,72 @@ const CQ = [
   {k: 'dupla', n: 'Arroz e feijão', s: 'desafios em dupla', a: () => faImg('feijao'), L: [1, 3, 5, 10, 15, 20, 30, 40, 50, 60]},
   {k: 'mov', n: 'Sebo nas canelas', s: 'dias em movimento', on: () => mod('gym') || mod('cardio'), a: () => arteImg('f-banana'), L: [3, 7, 14, 30, 50, 75, 100, 150, 200, 300]},
 ];
+/* ---------- moedas de pão de queijo (Gian 02/01/2027) ----------
+   Poucas, "sem exagero": vêm dos 3 desafios do dia, da dupla, de nível novo de medalha e da meta do mês. Nunca de comer menos nem de peso.
+   No grátis abrem por um tempo o que é do premium; os avatares dourados são para todos. Não se compram com dinheiro.
+   S.dz.pq = {ini: dia em que começou, nv: {medalha: nível que já tinha}, g: {motivo: ganho}, s: {'uso:o quê:hora': gasto}}.
+   Ganhos e gastos são listas, não um saldo: dois aparelhos da mesma conta juntam as duas sem perder nem repetir. */
+const PQ_DIA = 1, PQ_NIVEL = 1, PQ_DUPLA = 2, PQ_MES = 5;
+// dias: por quanto tempo fica aberto (0 = para sempre)
+const PQ_USO = {
+  troca: {q: 5, dias: 7, t: 'Todas as trocas de um alimento, por 7 dias', p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
+  dia: {q: 5, dias: 0, t: 'Abrir mais um dia para editar', p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
+  lista: {q: 15, dias: 7, t: 'Lista de compras da semana', p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
+  av: {q: 30, dias: 0, t: 'Avatar dourado, para sempre'},
+};
+const pqI = '<img class="pq-i" src="arte/moeda.webp" alt="" aria-hidden="true" draggable="false">';
+const pqN = n => `${n} ${n === 1 ? 'moeda' : 'moedas'}`;
+const pqSt = () => (S.dz || {}).pq || {g: {}, s: {}};
+const pqSaldo = () => { const {g = {}, s = {}} = pqSt(), t = o => Object.values(o).reduce((a, b) => a + b, 0); return Math.max(0, t(g) - t(s)); };
+// k: o uso; x: o dia, o alimento ou o avatar
+const pqTem = (k, x = '') => Object.keys(pqSt().s || {}).some(i => { const [a, b, h] = i.split('|'), d = PQ_USO[k].dias; return a === k && (!x || b === String(x)) && (!d || now() - h < d * 864e5); });
+// desconta e devolve se deu; o que foi usado fica na lista
+function pqGasta(n, k, x = '') {
+  if (S.demo || pqSaldo() < n) return false;
+  const q = dzSt().pq; (q.s ||= {})[`${k}|${x}|${now()}`] = n; dzSave(); return true;
+}
+function pqJunta(a, b) {
+  if (!a || !b) return a || b;
+  const v = a.ini <= b.ini ? a : b; return {ini: v.ini, nv: v.nv, g: {...b.g, ...a.g}, s: {...b.s, ...a.s}};
+}
+// confere o que rendeu moeda desde que elas existem; cada motivo paga uma vez só. Devolve quantas entraram agora
+function pqTick(t) {
+  const z = dzSt(), L = cqL();
+  const q = z.pq ||= {ini: t, nv: Object.fromEntries(L.map(c => [c.k, c.g])), g: {}, s: {}};
+  let n = 0; const ganha = (id, v) => { if (q.g[id] == null) { q.g[id] = v; n += v; } };
+  const conta = d => Object.entries(z.f).filter(([id, x]) => x === d && !id.startsWith('c:')).length;
+  const hoje = Math.min(3, dzPassosHoje(t).l.length + z.cur.filter(c => c.f === t).length), ontem = addDays(t, -1);
+  if (hoje && conta(t) >= hoje) ganha('d:' + t, PQ_DIA);
+  if (ontem >= q.ini && conta(ontem) >= 3) ganha('d:' + ontem, PQ_DIA);
+  for (const ym of [prevMonth(t.slice(0, 7)), t.slice(0, 7)]) if (ym >= q.ini.slice(0, 7) && dzBateu(ym)) ganha('m:' + ym, PQ_MES);
+  for (const [id, d] of Object.entries(z.f)) if (id.startsWith('c:') && d >= q.ini) ganha(id, PQ_DUPLA);
+  for (const c of L) { q.nv[c.k] ??= 0; for (let i = q.nv[c.k] + 1; i <= c.g; i++) ganha(`n:${c.k}:${i}`, PQ_NIVEL); }
+  return n;
+}
+// o que a pessoa tocou pode sair por moedas: aparece no alto da folha do premium
+function pqOferta(k, x) {
+  const u = k === 'dias' ? 'dia' : k, U = PQ_USO[u]; if (S.demo || !U || !U.p || (u !== 'lista' && !x) || pqTem(u, x)) return '';
+  return `<div class="pq-o"><h2>Usar moedas</h2><div>${esc(U.p(x))}</div>${pqBt(u, x)}</div>`;
+}
+function pqBt(k, x) {
+  const q = PQ_USO[k].q, tem = pqSaldo();
+  return `<button class="btn primary wide pq-c" data-action="pq-usa" data-k="${k}" data-x="${esc(x)}" ${tem < q ? 'disabled' : ''}>${pqI}Usar ${pqN(q)}</button>
+    <div class="small muted pq-s">Você tem ${pqN(tem)}${tem < q ? `. Faltam ${q - tem}` : ''}</div>`;
+}
+function pqUsa(k, x) {
+  const U = PQ_USO[k]; if (!U || !pqGasta(U.q, k, x)) return;
+  compMemo = {};
+  if (k === 'av') { avSheet(); avPoe({f: x}); return; }
+  closeSheet(true); render(); toast(U.ok);
+}
+const pqAvSheet = f => Object.hasOwn(AV_OURO, f) && openSheet(`<h2>${avNome(f)}</h2><div class="avt-v">${avatar({...meuAv(), f}, 'gr')}</div>${pqBt('av', f)}<button class="btn wide" style="margin:12px 0 0" data-action="pf-av">Voltar</button>`);
+function pqSheet() {
+  const li = l => `<ul class="pq-l">${l.map(([t, q]) => `<li><span>${t}</span><b>${pqI}${q}</b></li>`).join('')}</ul>`;
+  openSheet(`<div class="pq-t">${pqI}<b>${pqSaldo()}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
+    <h3>Como ganhar</h3>${li([['Cumprir os 3 desafios do dia', PQ_DIA], ['Subir o nível de uma medalha', PQ_NIVEL], ['Completar um desafio em dupla', PQ_DUPLA], ['Bater a meta do mês', PQ_MES]])}
+    <h3>Onde usar</h3>${li(Object.entries(PQ_USO).filter(([k]) => k === 'av' || !premium()).map(([, u]) => [u.t, u.q]))}
+    <button class="btn wide" data-action="close-sheet">Fechar</button>`);
+}
 let pfMemo = {};
 function pfNum() {
   const k = todayISO() + '|' + saveN + '|' + !!S.demo; if (pfMemo.k === k) return pfMemo.v;
@@ -8448,12 +8536,14 @@ function cqSheet(a) {
 // no alto de Hoje e na lista dos amigos. Quem não escolheu tem um sorteado pela conta, igual em todo aparelho
 const AVC = [['#F6C445', 'Amarelo'], ['#F08A4B', 'Laranja'], ['#E5604D', 'Vermelho'], ['#F2A7B5', 'Rosa'], ['#B79AD6', 'Lilás'], ['#8FC1E3', 'Azul'], ['#9CCB6B', 'Verde'], ['#FBF3DF', 'Creme']];
 const AV_COM = {paodequeijo: 'Pão de queijo', cafe: 'Café', cuscuz: 'Cuscuz', tapioca: 'Tapioca', brigadeiro: 'Brigadeiro', acai: 'Açaí', cocoverde: 'Coco verde', feijao: 'Feijão', milho: 'Milho', ovo: 'Ovo', abacate: 'Abacate', melancia: 'Melancia', brocolis: 'Brócolis', cenoura: 'Cenoura', berinjela: 'Berinjela', pudim: 'Pudim', pamonha: 'Pamonha', acaraje: 'Acarajé', sushi: 'Sushi', pizza: 'Pizza'};
+// dourados: se compram com moedas e ficam para sempre, com ou sem assinatura
+const AV_OURO = {'o-paodequeijo': 'Pão de queijo dourado', 'o-caju': 'Caju dourado', 'o-abacaxi': 'Abacaxi dourado', 'o-cacau': 'Cacau dourado'};
 const AVG = [['Frutas', DZ_FRUTAS.slice(0, 15)], ['Flores', DZ_FRUTAS.slice(15)], ['Comidas', Object.keys(AV_COM)]];
-const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c];
+const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_OURO, v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c];
 const avDe = (uid, v) => avOk(v) ? v : {f: DZ_FRUTAS[Math.floor(dzRnd(uid + '|av') * 15)], c: Math.floor(dzRnd(uid + '|cor') * AVC.length)};
 const avTxt = v => v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'); return {f, c: +c}; };
 const meuAv = () => avDe(S.demo ? 'demo' : amEu(), dzSt().av);
-const avArte = f => /^[fl]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
+const avArte = f => /^[flo]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || AV_OURO[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
 const avatar = (v, cls = '') => `<span class="avt ${cls}" style="--c:${AVC[v.c][0]}">${avArte(v.f)}</span>`;
 const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
 function avSheet() {
@@ -8461,13 +8551,14 @@ function avSheet() {
   openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
     <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
     ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
+    ${S.demo ? '' : `<h3>Dourados</h3><div class="avt-g">${Object.keys(AV_OURO).map(f => { const t = pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${PQ_USO.av.q} moedas`}" data-action="${t ? 'pf-des' : 'pq-av'}" data-f="${f}">${avArte(f)}${t ? '' : `<span class="pq-p">${pqI}${PQ_USO.av.q}</span>`}</button>`; }).join('')}</div>`}
     <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
 }
 // troca só as marcas, sem refazer a folha (ela não sai do lugar)
 function avPoe(x) {
   const v = {...meuAv(), ...x, u: now()}; dzSt().av = v; dzSave(); amSoon();
   $('.avt-v').innerHTML = avatar(v, 'gr');
-  for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { if (b.dataset.action === 'pq-av') continue; const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   render();
 }
 const mesN = k => k === 'passos' ? 'começo' : MESES[+k.slice(5) - 1];
@@ -8497,7 +8588,7 @@ function renderPerfil() {
   estPoe();
   view.innerHTML = `<section class="card pf">${pfDesde(N.desde, unMeu())}
     <div class="pf-3">${pfQ(q)}${pfAm(am.length)}<button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
-    ${S.demo ? '' : '<button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>'}
+    ${S.demo ? '' : `<button class="pq-b" data-action="pq">${pqI}<b>${pqN(pqSaldo())}</b><i class="seta cd-s"></i></button><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
     ${pfVis(pfMeus())}</section>
   ${S.demo ? '' : `<section class="card pf">${pedLista()}<h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
   <section class="card pf"><h2>Minha coleção</h2><div class="pf-r">${col.join('')}</div>
@@ -8942,6 +9033,9 @@ function dzAct(a, el) {
     case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
     case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
     case 'pf-av': avSheet(); break;
+    case 'pq': pqSheet(); break;
+    case 'pq-av': pqAvSheet(el.dataset.f); break;
+    case 'pq-usa': pqUsa(el.dataset.k, el.dataset.x); break;
     case 'pf-cor': avPoe({c: +el.dataset.c}); break;
     case 'pf-des': avPoe({f: el.dataset.f}); break;
     case 'am-perfil': openSheet(`<h2>Seu nome nos desafios</h2><div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" value="${esc(dzSt().am.nome)}"></div>
@@ -9178,7 +9272,7 @@ function mergeData(inc, preferIncoming) {
   // desafios: o que foi cumprido em qualquer aparelho fica; o resto vale o do aparelho mais novo
   if (inc.dz) {
     const a = S.dz, b = inc.dz, [N, V] = a && (a.u || 0) >= (b.u || 0) ? [a, b] : [b, a || {}], ok = new Set((V.cur || []).filter(c => c.ok).map(c => c.id));
-    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
+    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, pq: pqJunta(N.pq, V.pq), av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
   }
   if (inc.planNorm) S.planNorm = 1;
   fixasFora();
@@ -10099,7 +10193,7 @@ document.addEventListener('click', ev => {
     case 'add-supp': supps().push('Novo suplemento'); S.settings.u = now(); save(); render(); break;
     case 'del-supp': supps().splice(+el.dataset.i, 1); S.settings.u = now(); save(); render(); break;
     case 'comp-more': compMore.day = !compMore.day; render(); break;
-    case 'premium': premSheet(el.dataset.k); break;
+    case 'premium': premSheet(el.dataset.k, el.dataset.x); break;
     case 'premium-on': closeSheet(); premSet(true); break;
     case 'hub-tab': hubTab = el.dataset.v; render(); break;
     case 'comp-split': compSplit = el.dataset.v === '1'; render(); break;
@@ -10459,6 +10553,7 @@ document.addEventListener('click', ev => {
     case 'card-open': { const id = 'cd' + el.dataset.meal; planOpen[id] = !planOpen[id]; if (planOpen[id]) animKey = 'cd:' + el.dataset.meal; render(); break; }
     case 'card-see': cardSee(el.dataset.d, el.dataset.meal, el.dataset.v); break;
     case 'card-list': cardSheet(el.dataset.d, el.dataset.meal); break;
+    case 'card-more': cardMore(el.dataset.meal, el.dataset.d, !!el.closest('#sheet')); break;
     case 'card-use': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v); break;
     case 'plan-open': { const id = el.dataset.meal; planOpen[id] = !planOpen[id]; if (planOpen[id]) animKey = 'pv:' + id; render(); break; }
     case 'plan-del-item': {
