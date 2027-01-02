@@ -8479,18 +8479,18 @@ const CQ = [
    No Light abrem por um tempo o que é do premium; os avatares dourados são para todos. Não se compram com dinheiro.
    S.dz.pq = {ini: dia em que começou, nv: {medalha: nível que já tinha}, g: {motivo: ganho}, s: {'uso:o quê:hora': gasto}}.
    Ganhos e gastos são listas, não um saldo: dois aparelhos da mesma conta juntam as duas sem perder nem repetir. */
-const PQ_DIA = 1, PQ_NIVEL = 1, PQ_DUPLA = 2, PQ_MES = 5;
+const PQ_DIA = 50, PQ_NIVEL = 50, PQ_DUPLA = 100, PQ_MES = 200; // Gian 02/01, 14h38: "na casa do 50-200"; os custos subiram junto
 // dias: por quanto tempo fica aberto (0 = para sempre)
 const PQ_USO = {
-  card: {q: 10, dias: 0, t: 'Mais uma variação no cardápio, além das 3 da semana'},
-  outras: {q: 5, dias: 7, t: 'Ver outras variações de uma refeição, por 7 dias', p: x => `Ver outras variações${(m => m ? ' de ' + m.name.toLowerCase() : '')(S.settings.meals.find(m => m.id === x))} por 7 dias`, ok: 'Outras variações liberadas por 7 dias'},
-  troca: {q: 5, dias: 7, t: 'Todas as trocas de um alimento, por 7 dias', p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
-  dia: {q: 5, dias: 0, t: 'Abrir mais um dia para editar', p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
-  lista: {q: 15, dias: 7, t: 'Lista de compras da semana', p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
-  av: {q: 30, dias: 0, t: 'Avatar dourado, para sempre'},
+  card: {q: 500, dias: 0, t: 'Mais uma variação no cardápio, além das 3 da semana'},
+  outras: {q: 250, dias: 7, t: 'Ver outras variações de uma refeição, por 7 dias', p: x => `Ver outras variações${(m => m ? ' de ' + m.name.toLowerCase() : '')(S.settings.meals.find(m => m.id === x))} por 7 dias`, ok: 'Outras variações liberadas por 7 dias'},
+  troca: {q: 250, dias: 7, t: 'Todas as trocas de um alimento, por 7 dias', p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
+  dia: {q: 250, dias: 0, t: 'Abrir mais um dia para editar', p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
+  lista: {q: 750, dias: 7, t: 'Lista de compras da semana', p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
+  av: {q: 1500, dias: 0, t: 'Avatar dourado, para sempre'},
 };
 const pqI = '<img class="pq-i" src="arte/moeda.webp" alt="" aria-hidden="true" draggable="false">';
-const pqN = n => `${n} ${n === 1 ? 'moeda' : 'moedas'}`;
+const pqQ = n => n.toLocaleString('pt-BR'), pqN = n => `${pqQ(n)} ${n === 1 ? 'moeda' : 'moedas'}`;
 const pqSt = () => (S.dz || {}).pq || {g: {}, s: {}};
 const pqSaldo = () => { const {g = {}, s = {}} = pqSt(), t = o => Object.values(o).reduce((a, b) => a + b, 0); return Math.max(0, t(g) - t(s)); };
 // k: o uso; x: o dia, o alimento ou o avatar
@@ -8529,7 +8529,7 @@ function pqOferta(k, x) {
 function pqBt(k, x, act = `data-action="pq-usa" data-k="${k}" data-x="${esc(x)}"`) {
   const q = PQ_USO[k].q, tem = pqSaldo();
   return `<button class="btn primary wide pq-c" ${act} ${tem < q ? 'disabled' : ''}>${pqI}Usar ${pqN(q)}</button>
-    <div class="small muted pq-s">Você tem ${pqN(tem)}${tem < q ? `. Faltam ${q - tem}` : ''}</div>`;
+    <div class="small muted pq-s">Você tem ${pqN(tem)}${tem < q ? `. Faltam ${pqQ(q - tem)}` : ''}</div>`;
 }
 function pqUsa(k, x) {
   const U = PQ_USO[k]; if (!U || !pqGasta(U.q, k, x)) return;
@@ -8539,8 +8539,8 @@ function pqUsa(k, x) {
 }
 const pqAvSheet = f => Object.hasOwn(AV_OURO, f) && openSheet(`<h2>${avNome(f)}</h2><div class="avt-v">${avatar({...meuAv(), f}, 'gr')}</div>${pqBt('av', f)}<button class="btn wide" style="margin:12px 0 0" data-action="pf-av">Voltar</button>`);
 function pqSheet() {
-  const li = l => `<ul class="pq-l">${l.map(([t, q]) => `<li><span>${t}</span><b>${pqI}${q}</b></li>`).join('')}</ul>`;
-  openSheet(`<div class="pq-t">${pqI}<b>${pqSaldo()}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
+  const li = l => `<ul class="pq-l">${l.map(([t, q]) => `<li><span>${t}</span><b>${pqI}${pqQ(q)}</b></li>`).join('')}</ul>`;
+  openSheet(`<div class="pq-t">${pqI}<b>${pqQ(pqSaldo())}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
     <h3>Como ganhar</h3>${li([['Cumprir os 3 desafios do dia', PQ_DIA], ['Subir o nível de uma medalha', PQ_NIVEL], ['Completar um desafio em dupla', PQ_DUPLA], ['Bater a meta do mês', PQ_MES]])}
     <h3>Onde usar</h3>${li(Object.entries(PQ_USO).filter(([k]) => k === 'av' || !premium()).map(([, u]) => [u.t, u.q]))}
     <button class="btn wide" data-action="close-sheet">Fechar</button>`);
@@ -8583,7 +8583,7 @@ function avSheet() {
   const v = meuAv();
   openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
     <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
-    ${S.demo ? '' : `<h3>Dourados</h3><div class="avt-g">${Object.keys(AV_OURO).map(f => { const t = pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${PQ_USO.av.q} moedas`}" data-action="${t ? 'pf-des' : 'pq-av'}" data-f="${f}">${avArte(f)}${t ? '' : `<span class="pq-p">${pqI}${PQ_USO.av.q}</span>`}</button>`; }).join('')}</div>`}
+    ${S.demo ? '' : `<h3>Dourados</h3><div class="avt-g">${Object.keys(AV_OURO).map(f => { const t = pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${PQ_USO.av.q} moedas`}" data-action="${t ? 'pf-des' : 'pq-av'}" data-f="${f}">${avArte(f)}${t ? '' : `<span class="pq-p">${pqI}${pqQ(PQ_USO.av.q)}</span>`}</button>`; }).join('')}</div>`}
     ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
     <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
 }
