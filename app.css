@@ -1606,7 +1606,7 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .veu > i { --v: calc(var(--hh, 0px) + 26px); display: block; position: sticky; top: 0; height: var(--v); margin-top: calc(-1 * var(--v)); background: linear-gradient(var(--f, var(--e-fundo)) calc(100% - 40px), transparent); }
 .com-veu .fx-c { z-index: 4; }
 .cena > .capa { overflow: visible; }
-.cena .capa-p { z-index: 4; pointer-events: none; clip-path: inset(calc(-1 * var(--hh, 0px)) 0 0); }
+.cena .capa-p { z-index: 4; pointer-events: none; overflow-x: clip; clip-path: inset(calc(-1 * var(--hh, 0px)) 0 0); }
 /* instalado no iPhone, a faixa do relógio copia a cor do que está preso no alto: esta tira, da cor da faixa que passa ali */
 @supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { .com-capa .top::after { content: ''; position: absolute; inset: 0 0 auto; height: 6px; z-index: -1; background-color: var(--alto, var(--e-fundo)); } } }
 .fx > .section-title:nth-child(4) { margin-top: 10px; }

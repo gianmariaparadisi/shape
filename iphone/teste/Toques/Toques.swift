@@ -55,12 +55,12 @@ final class Toques: XCTestCase {
         // só fotos: a estampa e o menu do alto com a tela rolada
         web.buttons["Perfil"].firstMatch.tap(); _ = web.buttons["Desafios"].waitForExistence(timeout: 30); sleep(3); foto("perfil")
         web.buttons["Dieta"].firstMatch.tap(); _ = web.buttons["Diário"].waitForExistence(timeout: 30); sleep(3); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
-        // com o dedo ainda na tela: o rodar.sh tira fotos enquanto este arquivo existir, para ver se o véu do alto acompanha
-        FileManager.default.createFile(atPath: "/tmp/shape-rolando", contents: nil); sleep(1)
-        for (de, ate) in [(0.8, 0.3), (0.8, 0.3), (0.3, 0.8)] {
-            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: de)).press(forDuration: 0.1, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: ate)), withVelocity: 60, thenHoldForDuration: 0.1)
+        // a tela ainda correndo depois de soltar o dedo: o véu do alto tem de acompanhar
+        for n in 1...3 {
+            if n % 2 == 1 { web.swipeDown(velocity: .fast) } else { web.swipeUp(velocity: .fast) }
+            for f in 1...3 { foto("rolando-\(n)-\(f)") }
         }
-        try? FileManager.default.removeItem(atPath: "/tmp/shape-rolando"); sleep(1)
+        sleep(2)
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
         web.buttons["Sair da conta"].tap()

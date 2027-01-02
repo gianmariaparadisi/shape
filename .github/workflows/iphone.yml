@@ -37,7 +37,7 @@ jobs:
         if: always()
         working-directory: iphone/teste/saida
         run: |
-          for f in aberto.png fotos/*.png rola/*.png; do [ -f "$f" ] || continue
+          for f in aberto.png fotos/*.png; do [ -f "$f" ] || continue
             sips -s format jpeg -s formatOptions 60 --resampleWidth 480 "$f" --out /tmp/f.jpg >/dev/null
             echo "FOTO $f $(base64 -i /tmp/f.jpg | tr -d '\n')"; done
           cat fotos/manifest.json 2>/dev/null | grep -E "exportedFileName|suggestedHumanReadableName" || true
