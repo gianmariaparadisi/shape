@@ -25,6 +25,9 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('perfil com 72 na estampa', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(72)})), true);
   eq('perfil com avatar', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'l', av: 'paodequeijo:7'})), true);
   for (const av of ['paodequeijo:8', '<img>:1', 'x'.repeat(25) + ':1', 3]) eq('avatar inválido ' + av, await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'l', av})), false);
+  const cheio = (o = {}) => up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'l', d: '2026-08', m: 12, am: 3, c: 'passos:o,2026-09:i', v: {dias: 14, veg: 5}, ...o});
+  eq('perfil inteiro', await wr('ana', cheio()), true);
+  for (const o of [{v: {peso: 60}}, {v: {dias: -1}}, {v: {dias: 'x'}}, {c: '<img>'}, {c: 'a'.repeat(401)}, {d: 'ontem'}, {am: 'x'}]) eq('perfil inteiro inválido ' + JSON.stringify(o).slice(0, 30), await wr('ana', cheio(o)), false);
   eq('perfil com 73', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(73)})), false);
   eq('perfil de outro', await wr('bia', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), false);
   eq('perfil com peso', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll', peso: 60})), false);
@@ -64,5 +67,12 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('desfazer', await wr('bia', del('amizades/ana_bia'), del('conjuntos/' + id), del('vagas/ana_2027-01-01'), del('vagas/bia_2027-01-01')), true);
   eq('depois de desfazer, caio pode', await wr('caio', dupla({uids: ['bia', 'caio'], por: 'caio', p: {caio: 1}}, 'bia_caio_2027-01-01'), vg('bia'), vg('caio')), true);
   eq('perfil depois de desfazer', await req('bia', '/perfis/ana'), false);
+  // desafios em dupla desligados nos Ajustes: a pessoa ocupa a própria vaga antes de começar
+  const d7 = {uids: ['bia', 'caio'], ini: '2027-01-07', fim: '2027-01-09', por: 'bia', p: {bia: 1}}, i7 = 'bia_caio_2027-01-07', v7 = u => vg(u, '2027-01-07');
+  eq('caio desliga a dupla', await wr('caio', v7('caio')), true);
+  eq('bia escolhe quem desligou', await wr('bia', dupla(d7, i7), v7('bia'), v7('caio')), false);
+  eq('bia ocupa a vaga do caio', await wr('bia', vg('caio', '2027-01-13')), false);
+  eq('caio liga de novo', await wr('caio', del('vagas/caio_2027-01-07'), del('vagas/caio_2027-01-13')), true);
+  eq('bia escolhe de novo', await wr('bia', dupla(d7, i7), v7('bia'), v7('caio')), true);
   console.log(bad ? bad + ' ERROS' : 'tudo certo'); process.exit(bad ? 1 : 0);
 })();
