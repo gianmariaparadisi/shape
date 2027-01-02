@@ -8470,20 +8470,22 @@ const CQ = [
 ];
 /* ---------- moedas de pão de queijo (Gian 02/01/2027) ----------
    Poucas, "sem exagero": vêm dos 3 desafios do dia, da dupla, de nível novo de medalha e da meta do mês. Nunca de comer menos nem de peso.
-   No Light abrem por um tempo o que é do premium; os avatares dourados são para todos. Não se compram com dinheiro.
+   No Light abrem por um tempo o que é do premium; os desenhos especiais e os efeitos do avatar são para todos.
+   As telas explicam sem tabela de valores (Gian 02/01, 14h54); o preço aparece só no que se compra. Não se compram com dinheiro.
    S.dz.pq = {ini: dia em que começou, nv: {medalha: nível que já tinha}, g: {motivo: ganho}, s: {'uso:o quê:hora': gasto}}.
    Ganhos e gastos são listas, não um saldo: dois aparelhos da mesma conta juntam as duas sem perder nem repetir. */
 const PQ_DIA = 50, PQ_NIVEL = 50, PQ_DUPLA = 100, PQ_MES = 200; // Gian 02/01, 14h38: "na casa do 50-200"; os custos subiram junto
 // dias: por quanto tempo fica aberto (0 = para sempre)
 const PQ_USO = {
-  card: {q: 500, dias: 0, t: 'Mais uma variação no cardápio, além das 3 da semana'},
-  outras: {q: 250, dias: 7, t: 'Ver outras variações de uma refeição, por 7 dias', p: x => `Ver outras variações${(m => m ? ' de ' + m.name.toLowerCase() : '')(S.settings.meals.find(m => m.id === x))} por 7 dias`, ok: 'Outras variações liberadas por 7 dias'},
-  troca: {q: 250, dias: 7, t: 'Todas as trocas de um alimento, por 7 dias', p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
-  dia: {q: 250, dias: 0, t: 'Abrir mais um dia para editar', p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
-  lista: {q: 750, dias: 7, t: 'Lista de compras da semana', p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
-  av: {q: 1500, dias: 0, t: 'Avatar dourado, para sempre'},
-  emb: {q: 500, dias: 0, t: 'Recuperar o embalo que parou'},
-  prot: {q: 250, dias: 0, t: 'Protetor de embalo'},
+  card: {q: 500, dias: 0},
+  outras: {q: 250, dias: 7, p: x => `Ver outras variações${(m => m ? ' de ' + m.name.toLowerCase() : '')(S.settings.meals.find(m => m.id === x))} por 7 dias`, ok: 'Outras variações liberadas por 7 dias'},
+  troca: {q: 250, dias: 7, p: x => `Ver todas as trocas${food(x) ? ' de ' + food(x).n.split(',')[0].toLowerCase() : ''} por 7 dias`, ok: 'Trocas liberadas por 7 dias'},
+  dia: {q: 250, dias: 0, p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
+  lista: {q: 750, dias: 7, p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
+  av: {q: 500, dias: 0},
+  ef: {dias: 0}, // cada efeito tem o seu preço, em AV_EF
+  emb: {q: 500, dias: 0}, // recuperar o embalo que parou
+  prot: {q: 250, dias: 0}, // protetor de embalo
 };
 const pqI = '<img class="pq-i" src="arte/moeda.webp" alt="" aria-hidden="true" draggable="false">';
 const pqG = n => n ? `<div class="pq-g">${pqI}<b>Você ganhou ${pqN(n)}</b></div>` : '';
@@ -8524,26 +8526,33 @@ function pqOferta(k, x) {
   const u = {dias: 'dia', cardapio: 'outras'}[k] || k, U = PQ_USO[u]; if (S.demo || !U || !U.p || (u !== 'lista' && !x) || pqTem(u, x)) return '';
   return `<div class="pq-o"><h2>Usar moedas</h2><div>${esc(U.p(x))}</div>${pqBt(u, x)}</div>`;
 }
+const pqPreco = (k, x) => k === 'ef' ? AV_EF[x].q : PQ_USO[k].q;
 function pqBt(k, x, act = `data-action="pq-usa" data-k="${k}" data-x="${esc(x)}"`) {
-  const q = PQ_USO[k].q, tem = pqSaldo();
+  const q = pqPreco(k, x), tem = pqSaldo();
   return `<button class="btn primary wide pq-c" ${act} ${tem < q ? 'disabled' : ''}>${pqI}Usar ${pqN(q)}</button>
-    <div class="small muted pq-s">Você tem ${pqN(tem)}${tem < q ? `. Faltam ${pqQ(q - tem)}` : ''}</div>`;
+    <div class="small muted pq-s">${tem < q ? 'Você ainda não tem moedas suficientes' : `Você tem ${pqN(tem)}`}</div>`;
 }
 function pqUsa(k, x) {
-  const U = PQ_USO[k], foi = k === 'emb' ? emCalc().foi : null; if (!U || k === 'emb' && (!foi || foi.f !== x) || k === 'prot' && emProt() >= EM_PROT || !pqGasta(U.q, k, x)) return;
+  const U = PQ_USO[k], foi = k === 'emb' ? emCalc().foi : null; if (!U || k === 'emb' && (!foi || foi.f !== x) || k === 'prot' && emProt() >= EM_PROT || !['emb', 'prot'].includes(k) && pqTem(k, x) || !pqGasta(pqPreco(k, x), k, x)) return;
   compMemo = {};
   if (k === 'emb') { emVolta(x, todayISO()); dzSave(); closeSheet(true); fsPoe({em: emCalc().n, volta: 1}); render(); festaSoon(); return; }
   if (k === 'prot') { const v = pqVolta(); render(); emSheet(); toast('Protetor guardado', () => { v(); dzSave(); if (!$('#sheet').hidden) emSheet(); render(); }); return; }
-  if (k === 'av') { avSheet(); avPoe({f: x}); return; }
+  if (k === 'av' || k === 'ef') { const v = {...meuAv(), ...(k === 'av' ? {f: x} : {e: x})}; avGuarda(v); render(); avSheet(pqVolY); return; }
   closeSheet(true); render(); toast(U.ok);
 }
-const pqAvSheet = f => Object.hasOwn(AV_OURO, f) && openSheet(`<h2>${avNome(f)}</h2><div class="avt-v">${avatar({...meuAv(), f}, 'gr')}</div>${pqBt('av', f)}<button class="btn wide" style="margin:12px 0 0" data-action="pf-av">Voltar</button>`);
+// experimentar antes de comprar: o desenho com o efeito ligado, ou o efeito no desenho de agora
+let pqVolY = 0;
+function pqVe(k, x) {
+  const v = {...meuAv(), ...(k === 'av' ? {f: x} : {e: x})}; if (!avOk(v)) return;
+  pqVolY = $('#sheet').scrollTop;
+  openSheet(`<h2>${k === 'av' ? avNome(x) : AV_EF[x].n}</h2><div class="avt-v">${avatar(v, 'gr')}</div>${pqBt(k, x)}<button class="btn wide" style="margin:12px 0 0" data-action="pf-av" data-y="1">Voltar</button>`);
+  $('#sheet').scrollTop = 0;
+}
 function pqSheet() {
-  const li = l => `<ul class="pq-l">${l.map(([t, q]) => `<li><span>${t}</span><b>${pqI}${pqQ(q)}</b></li>`).join('')}</ul>`;
   openSheet(`<div class="pq-t">${pqI}<b>${pqQ(pqSaldo())}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
-    <h3>Como ganhar</h3>${li([['Cumprir os 3 desafios do dia', PQ_DIA], ['Subir o nível de uma medalha', PQ_NIVEL], ['Completar um desafio em dupla', PQ_DUPLA], ['Bater a meta do mês', PQ_MES], ...(emOn() ? [['Cada 7 dias de embalo', PQ_EMB]] : [])])}
-    <h3>Onde usar</h3>${li(Object.entries(PQ_USO).filter(([k]) => k === 'emb' || k === 'prot' ? emOn() : k === 'av' || !premium()).map(([, u]) => [u.t, u.q]))}
-    <button class="btn wide" data-action="close-sheet">Fechar</button>`);
+    <h3>Como ganhar</h3><p>Cumpra os desafios do dia e do mês, faça duplas com amigos${emOn() ? ', suba o nível das suas medalhas e mantenha o embalo' : ' e suba o nível das suas medalhas'}.</p>
+    <h3>Onde usar</h3><p>${premium() ? 'Em desenhos especiais e efeitos para o seu avatar' : 'Em desenhos especiais e efeitos para o seu avatar, ou para ir além do Light: mais variações, trocas, dias e listas de compras'}${emOn() ? '. Também protegem e recuperam o seu embalo' : ''}.</p>
+    <button class="btn primary wide" data-action="pf-av">Ver avatares</button>${emOn() ? '<button class="btn soft wide" style="margin:10px 0 0" data-action="em-abre">Ver o meu embalo</button>' : ''}<button class="btn wide" style="margin:10px 0 0" data-action="close-sheet">Fechar</button>`);
 }
 /* ---------- embalo: dias seguidos (Gian 02/01/2027) ----------
    Conta o dia em que a pessoa registrou qualquer coisa: refeição, água ou treino. Nunca por comer menos nem por peso.
@@ -8690,29 +8699,68 @@ function cqSheet(a) {
 // no alto de Hoje e na lista dos amigos. Quem não escolheu tem um sorteado pela conta, igual em todo aparelho
 const AVC = [['#F6C445', 'Amarelo'], ['#F08A4B', 'Laranja'], ['#E5604D', 'Vermelho'], ['#F2A7B5', 'Rosa'], ['#B79AD6', 'Lilás'], ['#8FC1E3', 'Azul'], ['#9CCB6B', 'Verde'], ['#FBF3DF', 'Creme']];
 const AV_COM = {paodequeijo: 'Pão de queijo', cafe: 'Café', cuscuz: 'Cuscuz', tapioca: 'Tapioca', brigadeiro: 'Brigadeiro', acai: 'Açaí', cocoverde: 'Coco verde', feijao: 'Feijão', milho: 'Milho', ovo: 'Ovo', abacate: 'Abacate', melancia: 'Melancia', brocolis: 'Brócolis', cenoura: 'Cenoura', berinjela: 'Berinjela', pudim: 'Pudim', pamonha: 'Pamonha', acaraje: 'Acarajé', sushi: 'Sushi', pizza: 'Pizza'};
-// dourados: se compram com moedas e ficam para sempre, com ou sem assinatura
-const AV_OURO = {'o-paodequeijo': 'Pão de queijo dourado', 'o-caju': 'Caju dourado', 'o-abacaxi': 'Abacaxi dourado', 'o-cacau': 'Cacau dourado'};
+// especiais: só com moedas, e ficam para sempre, com ou sem assinatura (Gian 02/01, 14h54: "que não estão disponíveis para todos"; às 14h57, verduras e legumes no lugar das flores)
+const AV_ESP = {guarana: 'Guaraná', cupuacu: 'Cupuaçu', 'f-jabuticaba': 'Jabuticaba', jaca: 'Jaca', cereja: 'Cereja', framboesa: 'Framboesa', kiwi: 'Kiwi', figo: 'Figo', roma: 'Romã', lichia: 'Lichia',
+  beterraba: 'Beterraba', rabanete: 'Rabanete', pimentao: 'Pimentão', abobora: 'Abóbora', cogumelo: 'Cogumelo', tomate: 'Tomate', quiabo: 'Quiabo', aspargo: 'Aspargo', couveflor: 'Couve-flor', pepino: 'Pepino',
+  'd-quindim': 'Quindim', 'd-picole': 'Picolé', 'd-rosquinha': 'Rosquinha', pacoca: 'Paçoca', cocada: 'Cocada', sorvete: 'Sorvete', bolo: 'Bolo', chocolate: 'Chocolate', doce: 'Bolinho', biscoito: 'Biscoito'};
+const AVE = [['Frutas especiais', Object.keys(AV_ESP).slice(0, 10)], ['Verduras e legumes especiais', Object.keys(AV_ESP).slice(10, 20)], ['Doces especiais', Object.keys(AV_ESP).slice(20)]];
+// efeitos: valem em qualquer desenho, um por vez, liga e desliga. "Esses efeitos são caros." A ordem é o número que vai para os amigos: novo entra no fim
+const AV_EF = {choc: {n: 'Chocolate', q: 2000}, sol: {n: 'Raios de sol', q: 2000}, folha: {n: 'Chuva de folhas', q: 3000}, brilho: {n: 'Brilho', q: 3000}, arco: {n: 'Arco-íris', q: 4000}, ouro: {n: 'Dourado', q: 5000}}, AV_EK = Object.keys(AV_EF);
 const AVG = [['Frutas', DZ_FRUTAS.slice(0, 15)], ['Flores', DZ_FRUTAS.slice(15)], ['Comidas', Object.keys(AV_COM)]];
-const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_OURO, v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c];
+const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_ESP, v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c] && (!v.e || Object.hasOwn(AV_EF, v.e));
 const avDe = (uid, v) => avOk(v) ? v : {f: DZ_FRUTAS[Math.floor(dzRnd(uid + '|av') * 15)], c: Math.floor(dzRnd(uid + '|cor') * AVC.length)};
-const avTxt = v => v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'); return {f, c: +c}; };
+// "desenho:cor" para os amigos; com efeito, "x2-desenho:cor" (cabe na regra que já existe no Firestore)
+const avTxt = v => (v.e ? `x${AV_EK.indexOf(v.e)}-` : '') + v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'), m = f.match(/^x(\d)-(.+)/); return {f: m ? m[2] : f, c: +c, e: m ? AV_EK[+m[1]] || '' : ''}; };
 const meuAv = () => avDe(S.demo ? 'demo' : amEu(), dzSt().av);
-const avArte = f => /^[flo]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || AV_OURO[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
-const avatar = (v, cls = '') => `<span class="avt ${cls}" style="--c:${AVC[v.c][0]}">${avArte(v.f)}</span>`;
-const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
-function avSheet() {
-  const v = meuAv();
-  openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
-    <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
-    ${S.demo ? '' : `<h3>Dourados</h3><div class="avt-g">${Object.keys(AV_OURO).map(f => { const t = pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${PQ_USO.av.q} moedas`}" data-action="${t ? 'pf-des' : 'pq-av'}" data-f="${f}">${avArte(f)}${t ? '' : `<span class="pq-p">${pqI}${pqQ(PQ_USO.av.q)}</span>`}</button>`; }).join('')}</div>`}
-    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
-    <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
+const avArte = f => /^[fld]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || AV_ESP[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
+/* Dourado: repinta o desenho com uma escala de ouro, do mais escuro ao mais claro dele, para a fruta escura também virar ouro.
+   Pinta uma vez por desenho e troca na tela quando fica pronto; até lá, ou se o aparelho não deixar ler a imagem, vale o filtro do CSS */
+const OURO = {}, OURO_R = [[112, 62, 8], [186, 114, 18], [232, 164, 38], [251, 206, 74], [255, 234, 140]];
+function ouroArte(f) {
+  if (OURO[f] && OURO[f] !== 1) return `<img class="au" src="${OURO[f]}" alt="" aria-hidden="true" draggable="false">`;
+  if (!OURO[f]) { OURO[f] = 1; ouroPinta(f); }
+  return `<span class="ou" data-ou="${f}">${avArte(f)}</span>`;
 }
+async function ouroPinta(f) {
+  try {
+    const arq = /^[fld]-/.test(f), i = new Image(); i.src = `arte/${arq ? f : 'comidas'}.webp`; await i.decode();
+    const k = FA_L.indexOf(f), w = arq ? i.naturalWidth : 108, h = arq ? i.naturalHeight : 108, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(i, arq ? 0 : k % 12 * 108, arq ? 0 : Math.floor(k / 12) * 108, w, h, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h), D = d.data, lum = j => .5 * D[j] + .4 * D[j + 1] + .1 * D[j + 2], l = [];
+    for (let j = 0; j < D.length; j += 4) if (D[j + 3] > 128) l.push(lum(j));
+    l.sort((a, b) => a - b); const a = l[Math.floor(l.length * .03)], b = Math.max(a + 1, l[Math.floor(l.length * .97)]);
+    for (let j = 0; j < D.length; j += 4) { const t = Math.max(0, Math.min(.9999, (lum(j) - a) / (b - a))) * 4, n = Math.floor(t); for (let m = 0; m < 3; m++) D[j + m] = OURO_R[n][m] + (OURO_R[n + 1][m] - OURO_R[n][m]) * (t - n); }
+    g.putImageData(d, 0, 0); OURO[f] = c.toDataURL();
+    for (const e of document.querySelectorAll(`[data-ou="${f}"]`)) e.outerHTML = ouroArte(f);
+  } catch {}
+}
+const AV_EH = {
+  sol: '<s class="ef-sol"></s>', arco: '<s class="ef-arco"></s>',
+  brilho: `<s class="ef-b">${[[20, 24, 20], [78, 18, 15], [84, 62, 22], [16, 70, 14], [55, 86, 16]].map(([x, y, w], i) => `<i style="left:${x}%;top:${y}%;width:${w}%;--d:${i * -.55}s"></i>`).join('')}</s>`,
+  folha: `<s class="ef-f">${[[14, 20, 0], [38, 8, 1], [66, 14, 2], [86, 34, 0], [10, 58, 2], [88, 70, 1], [30, 86, 0], [64, 90, 2]].map(([x, y, n], i) => `<img src="arte/${['folha-1', 'folha-2o', 'folha-3'][n]}.webp" alt="" style="left:${x}%;top:${y}%;--d:${i * -.7}s">`).join('')}</s>`,
+};
+const avatar = (v, cls = '') => `<span class="avt ${cls}${v.e ? ' ef ef-' + v.e : ''}" style="--c:${AVC[v.c][0]}">${/^(sol|arco)$/.test(v.e) ? AV_EH[v.e] : ''}${v.e === 'ouro' ? ouroArte(v.f) : avArte(v.f)}${/^(brilho|folha)$/.test(v.e) ? AV_EH[v.e] : ''}</span>`;
+const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
+const avBt = (f, v) => { const t = !Object.hasOwn(AV_ESP, f) || pqTem('av', f); return `<button class="${f === v.f ? 'on' : ''}${t ? '' : ' fe'}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}${t ? '' : `, ${pqN(PQ_USO.av.q)}`}" data-action="${t ? 'pf-des' : 'pq-ve'}" data-k="av" data-f="${f}">${avArte(f)}${t ? '' : pqTag(PQ_USO.av.q)}</button>`; };
+const pqTag = q => `<span class="pq-p">${pqI}${pqQ(q)}</span>`;
+const avEfs = v => AV_EK.map(e => { const t = pqTem('ef', e), on = v.e === e; return `<button class="${on ? 'on' : ''}" aria-pressed="${on}" data-action="${t ? 'pf-ef' : 'pq-ve'}" data-k="ef" data-f="${e}">${avatar({...v, e}, 'md')}<b>${AV_EF[e].n}</b>${t ? `<span class="small muted">${on ? 'Ligado' : 'Desligado'}</span>` : pqTag(AV_EF[e].q)}</button>`; }).join('');
+// primeiro tudo o que é de graça; o que se compra fica embaixo (Gian 02/01, 14h54)
+function avSheet(y = 0) {
+  const v = meuAv(), g = ([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => avBt(f, v)).join('')}</div>`;
+  openSheet(`<h2>Seu avatar</h2><div class="avt-v fixo">${avatar(v, 'gr')}</div>
+    <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
+    ${AVG.map(g).join('')}
+    ${S.demo ? '' : `${AVE.map(g).join('')}<h3>Efeitos</h3><div class="avt-e">${avEfs(v)}</div>`}
+    <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
+  $('#sheet').scrollTop = y;
+}
+const avGuarda = v => { dzSt().av = {...v, u: now()}; dzSave(); amSoon(); };
 // troca só as marcas, sem refazer a folha (ela não sai do lugar)
 function avPoe(x) {
-  const v = {...meuAv(), ...x, u: now()}; dzSt().av = v; dzSave(); amSoon();
+  const v = {...meuAv(), ...x}; avGuarda(v);
   $('.avt-v').innerHTML = avatar(v, 'gr');
-  for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { if (b.dataset.action === 'pq-av') continue; const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  if ($('.avt-e')) $('.avt-e').innerHTML = avEfs(v);
+  for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   render();
 }
 const mesN = k => k === 'passos' ? 'começo' : MESES[+k.slice(5) - 1];
@@ -9184,9 +9232,10 @@ function dzAct(a, el) {
     case 'am-abre': cur.amigo = u; window.scrollTo(0, 0); render(); break;
     case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
     case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
-    case 'pf-av': avSheet(); break;
+    case 'pf-av': avSheet(el.dataset.y ? pqVolY : 0); break;
+    case 'pf-ef': avPoe({e: meuAv().e === el.dataset.f ? '' : el.dataset.f}); break;
     case 'pq-abre': pqSheet(); break;
-    case 'pq-av': pqAvSheet(el.dataset.f); break;
+    case 'pq-ve': pqVe(el.dataset.k, el.dataset.f); break;
     case 'pq-usa': pqUsa(el.dataset.k, el.dataset.x); break;
     case 'pf-cor': avPoe({c: +el.dataset.c}); break;
     case 'pf-des': avPoe({f: el.dataset.f}); break;
