@@ -329,7 +329,7 @@ const FREE_SUBS = 3, FREE_SHOP = 3; // sem assinatura: trocas por alimento e dia
 const shopMax = () => premium() ? 60 : FREE_SHOP;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
-  ['troca', 'Todas as trocas', 'Cada alimento com todas as opções, já na quantidade certa.'],
+  ['troca', 'Todas as trocas', 'Cada alimento com todas as opções parecidas, sem precisar buscar.'],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
   ['proj', 'Projeções', 'Para onde vão o peso e a gordura nas próximas semanas.'],
   ['lista', 'Compras da semana', `Lista para mais de ${FREE_SHOP} dias, com trocas, e quanto cozinhar.`],
@@ -3577,8 +3577,8 @@ function swapFind(w) {
   const X = swapWhat(w); if (!X) return;
   const date = cur.date, o = X.it.opts[0], f0 = food(o.f);
   pickFood(`Trocar ${X.now.n.toLowerCase()}`, (fid, q) => X.pl ? swapAny(date, w.meal, {item: X.pl, entry: w.entry}, fid, q) : swapFree(date, w.meal, X.id, X.kind, fid, q),
-    // só diário (ou sem as perguntas de saúde) e no grátis: sem quantidade calculada, a pessoa põe a dela
-    sugOff(date) || !premium() ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(X.it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
+    // só diário (ou sem as perguntas de saúde): sem quantidade calculada, a pessoa põe a dela
+    sugOff(date) ? {} : {ref: {m: macrosOf(f0, o.q), q: o.q, f: f0.id, key: subKey(X.it), label: `${f0.n} ${fmt0(o.q)} g`}, day: date});
   sheetCtx.confirmLabel = 'Trocar';
 }
 // troca de um alimento solto (fora do plano): fica como estava, marcado ou por marcar
