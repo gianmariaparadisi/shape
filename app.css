@@ -1602,11 +1602,13 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
 .ramo > .pc { translate: 0 60px; }
 /* véu do menu do alto: tapa só o conteúdo; a curva e as folhas passam por cima dele */
-.veu { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 3; }
+.veu { position: absolute; inset: 0; clip-path: inset(0); pointer-events: none; z-index: 3; }
 .veu > i { --v: calc(var(--hh, 0px) + 26px); display: block; position: sticky; top: 0; height: var(--v); margin-top: calc(-1 * var(--v)); background: linear-gradient(var(--f, var(--e-fundo)) calc(100% - 40px), transparent); }
 .com-veu .fx-c { z-index: 4; }
-.cena > .capa { overflow: clip; }
-.cena .capa-p { z-index: 4; pointer-events: none; }
+.cena > .capa { overflow: visible; }
+.cena .capa-p { z-index: 4; pointer-events: none; overflow-x: clip; clip-path: inset(calc(-1 * var(--hh, 0px)) 0 0); }
+/* instalado no iPhone, a faixa do relógio copia a cor do que está preso no alto: esta tira, da cor da faixa que passa ali */
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { .com-capa .top::after { content: ''; position: absolute; inset: 0 0 auto; height: 6px; z-index: -1; background-color: var(--alto, var(--e-fundo)); } } }
 .fx > .section-title:nth-child(4) { margin-top: 10px; }
 .fx > .btn:last-child { margin-bottom: 36px; }
 .fx > .btn.soft { background: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); color: var(--sec-strong); }

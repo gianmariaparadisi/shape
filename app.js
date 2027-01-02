@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 194; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 197; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1338,7 +1338,8 @@ function fxNova(e, a, scr) {
   return scr === 'alim:despensa' || cur.area === 'desafios' || scr === 'corpo:dia' && a === a.parentElement.firstElementChild || scr === 'alim:plano' && a.matches('.prefs-btn');
 }
 // véu: o conteúdo some aos poucos ao chegar no menu do alto, e a cor da faixa, a curva e as folhas continuam passando por
-// trás dele (Gian 01/01). Cada faixa tem o seu, da sua cor, preso no alto da tela e recortado nela: só CSS, sem conta na rolagem
+// trás dele (Gian 01/01). Cada faixa tem o seu, da sua cor, preso no alto da tela e recortado nela: só CSS, sem conta na rolagem.
+// O recorte é clip-path, nunca overflow: com overflow em volta, o iPhone movia o véu atrasado e deixava o conteúdo à mostra (Gian 02/01)
 const VEU = '<div class="veu" aria-hidden="true"><i></i></div>';
 // agrupa em faixas o que a tela acabou de desenhar. Roda antes de devolver a posição, para nada andar na tela
 const fxOlho = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(x => x.target.classList.toggle('fx-para', !x.isIntersecting)), {rootMargin: '80px'}) : null;
@@ -1373,7 +1374,7 @@ function altoCor() {
   if (lockY != null) return;
   const R = document.documentElement, com = document.body.classList.contains('com-capa'); let c = com ? 'var(--e-fundo)' : '';
   if (com) for (const f of view.querySelectorAll(':scope > .fx')) { if (f.getBoundingClientRect().top > 42) break; c = f.style.getPropertyValue('--f'); }
-  if (R.dataset.alto !== c) { R.dataset.alto = c; R.style.backgroundColor = c; }
+  if (R.dataset.alto !== c) { R.dataset.alto = c; R.style.backgroundColor = c; R.style.setProperty('--alto', c); }
   const cor = com ? getComputedStyle(R).backgroundColor : getComputedStyle(R).getPropertyValue('--page').trim();
   document.querySelectorAll('meta[name=theme-color]').forEach(m => { if (m.content !== cor) m.content = cor; });
   if (estMinha && com && cur.area === 'desafios') estMinha.some();

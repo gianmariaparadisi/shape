@@ -53,8 +53,14 @@ final class Toques: XCTestCase {
         fecharParabens(web)
         web.buttons["Hoje"].tap(); sleep(2); fecharParabens(web); foto("hoje-depois")
         // só fotos: a estampa e o menu do alto com a tela rolada
-        web.buttons["Perfil"].firstMatch.tap(); sleep(2); foto("perfil")
-        web.buttons["Dieta"].firstMatch.tap(); sleep(2); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
+        web.buttons["Perfil"].firstMatch.tap(); _ = web.buttons["Desafios"].waitForExistence(timeout: 30); sleep(3); foto("perfil")
+        web.buttons["Dieta"].firstMatch.tap(); _ = web.buttons["Diário"].waitForExistence(timeout: 30); sleep(3); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
+        // a tela ainda correndo depois de soltar o dedo: o véu do alto tem de acompanhar
+        for n in 1...3 {
+            if n % 2 == 1 { web.swipeDown(velocity: .fast) } else { web.swipeUp(velocity: .fast) }
+            for f in 1...3 { foto("rolando-\(n)-\(f)") }
+        }
+        sleep(2)
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
         // o botão fica abaixo das linhas da conta, atrás da barra de abas: rola até dar para tocar
