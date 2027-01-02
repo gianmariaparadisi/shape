@@ -519,8 +519,6 @@ body.welcome #tabs, body.welcome .top { display: none; }
 .gr-macros b { font-size: 17px; }
 .gr-macros small { font-size: 11px; color: var(--muted); }
 .comp-tg { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
-.comp.closed { padding-bottom: 10px; }
-.comp.closed .comp-h { margin-bottom: 0; }
 .todo { display: flex; flex-direction: column; margin: 4px 0 6px; border-top: 1px solid var(--line); }
 .td { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; text-align: left; font: inherit; color: var(--text); width: 100%; }
 .td-c { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--faint); flex: none; display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800; }
@@ -1468,9 +1466,6 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub .comp-tg { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 32px; }
 .hub .comp-tg .hub-t { margin: 0; }
 .hub-n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--sec-strong); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
-.hub .comp-tg .caret { margin-left: auto; color: var(--faint); font-size: 13px; transition: transform .2s; }
-.hub .comp-tg[aria-expanded=true] .caret { transform: rotate(180deg); }
-.hub.closed .comp-tg { margin-bottom: 0; }
 .hub > .fin { margin-bottom: 8px; }
 /* total do dia: "Meta ajustada" no canto e micronutrientes numa linha só, sem vão (Gian 29/12) */
 .summary .mi-in > .linkish.small { margin-top: 0; }
@@ -1623,9 +1618,9 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .mc .food:not(.done) .food-main b, .mc .food:not(.done) .food-q { color: var(--muted); }
 /* abrir mais: a mesma seta de pincel em todo lugar; aberta, vira para cima */
 .seta, .mc .caret, .hub .caret, .top .caret, .more-d > summary::after, .ist-d > summary::after, .mi-in > summary::after, .cfg > summary::after, .fonte > summary::after, .nota-det summary::after, .rc-d > summary::after { content: ''; font-size: 0; display: inline-block; flex: none; width: 15px; height: 15px; margin-left: 7px; border: 0; background: currentColor; opacity: .85; vertical-align: -2px; transform: none; transition: transform .2s; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='xMidYMid'%3E%3Cpath d='M3.500 7.200c1-1 2.200-.8 3 .1l5.200 6 5.700-6.500c1-1 2.600-.5 3 .5.300.900-.2 1.500-.8 2.200l-5.700 7c-1.200 1.400-2.900 1.500-4.100.100L3.700 9.800c-.8-1-.9-1.900-.2-2.600z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='xMidYMid'%3E%3Cpath d='M3.500 7.200c1-1 2.200-.8 3 .1l5.200 6 5.700-6.500c1-1 2.600-.5 3 .5.300.900-.2 1.500-.8 2.200l-5.700 7c-1.200 1.400-2.900 1.500-4.100.100L3.700 9.800c-.8-1-.9-1.900-.2-2.600z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.hub .comp-tg .caret, .rc-d > summary::after { margin-left: auto; }
+.rc-d > summary::after { margin-left: auto; }
 .top .caret { vertical-align: middle; }
-.seta.on, .mc.open .caret, .comp-tg[aria-expanded=true] .caret, .more-d[open] > summary::after, .ist-d[open] > summary::after, .mi-in[open] > summary::after, .cfg[open] > summary::after, .fonte[open] > summary::after, .nota-det[open] summary::after, .rc-d[open] > summary::after { content: ''; transform: rotate(180deg); }
+.seta.on, .mc.open .caret, .more-d[open] > summary::after, .ist-d[open] > summary::after, .mi-in[open] > summary::after, .cfg[open] > summary::after, .fonte[open] > summary::after, .nota-det[open] summary::after, .rc-d[open] > summary::after { content: ''; transform: rotate(180deg); }
 /* seção com uma coisa só: sai a caixa e o conteúdo fica solto na faixa */
 #view .fx > .livre { background: none; border: 0; box-shadow: none; border-radius: 0; margin-bottom: 0; padding: 4px 8px 32px; --accent-soft: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); --line: color-mix(in srgb, var(--accent-btn) 34%, transparent); }
 #view .fx:first-of-type > .livre { padding-top: 20px; }
@@ -1682,3 +1677,18 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .search-list li.pf-fix { display: block; cursor: default; padding: 8px 2px; font-size: 14px; color: var(--muted); }
 .pf-fix b { color: var(--text); }
 @media (min-width: 621px) { .estp.est-g { -webkit-mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); mask: linear-gradient(90deg, transparent, #000 60px calc(100% - 60px), transparent); } }
+
+/* sem assinatura: o que é pago aparece esmaecido, com o botão por cima (Gian 02/01/2027) */
+.prem { position: relative; min-height: 76px; padding-bottom: 14px; }
+.prem-in { opacity: .5; filter: grayscale(1); pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(#000 20%, transparent 96%); mask-image: linear-gradient(#000 20%, transparent 96%); }
+.prem-b { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--sec-strong); font: inherit; font-size: 15px; font-weight: 650; }
+.prem > .prem-b { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); white-space: nowrap; background: color-mix(in srgb, var(--accent-btn) 16%, var(--card)); }
+.prem-b svg { width: 17px; height: 17px; flex: none; }
+.subs > .prem { margin-bottom: 10px; }
+.prem-g { display: block; width: 100%; height: auto; }
+.prem-g .a { fill: var(--accent-soft); }
+.prem-g .l { fill: none; stroke: var(--accent-btn); stroke-width: 3; stroke-linecap: round; }
+.prem-n { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
+.prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.prem-l li b, .prem-l li span { display: block; }
