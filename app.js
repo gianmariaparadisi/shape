@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 190; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 191; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -7037,7 +7037,7 @@ function renderHome() {
   const askOut = ask && !shown.some(x => x.m.id === ask.id);
   const titleOf = m => !pendingOf(m) ? 'Refeição registrada' : m === open ? 'O que você comeu?' : m === late0 ? 'Ficou pendente' : 'Próxima refeição';
 
-  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><button class="eu" data-action="go" data-area="desafios" data-sub="meus">${bola(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button><h1>${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&</span>')}</h1></div></div>
+  view.innerHTML = `<div class="home-head capa">${capa('hoje')}<div class="capa-t"><button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button><h1>${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&</span>')}</h1></div></div>
 
   ${mod('diet') ? missCard() : ''}${tipCard()}${noPlanCard()}
   ${introHid('goals') && introHid('todo') || !mod('diet') || plan.k || !tot.k ? '' : `<section class="card goals"><div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
@@ -7889,7 +7889,7 @@ function estNova(chave, q, t, novas, mexe, nome = '', grande = false) {
     O.push(L.splice(b, 1)[0]);
   }
   if (nome) for (const p of O) if (!noNome(p) && Math.abs(p.x - EW / 2) < 150) p.y = p.y < EH / 2 ? Math.min(p.y, 42) : Math.max(p.y, 206);
-  if (grande) { for (const p of O) p.y = 40 + p.y * 1.15; CY = window.OPA ? 236 : 185; if (window.OPA) for (const p of O) { const d = p.x - EW / 2; if (p.y < 190 && Math.abs(d) < 110 && p.y > 20) { p.x = EW / 2 + (d < 0 ? -1 : 1) * (p.y < 100 ? 92 : 138); if (p.y < 100) p.y = 52; } else if (p.y >= 190 && Math.abs(d) < 150) p.y = Math.max(p.y, 318); } }
+  if (grande) { for (const p of O) { p.y = 40 + p.y * 1.15; const d = p.x - EW / 2; if (p.y > 250 && Math.abs(d) < 92) p.x = EW / 2 + (d < 0 ? -92 : 92); /* o avatar fica ali */ } CY = 185; }
   // folhinhas soltas que já estão lá antes da primeira (Gian 29/12, 13h36); as frutas e flores caem por cima delas
   const B = O.slice(0, 8).map((p, j) => ({x: p.x, y: p.y, a: rn(j, 'b') * 6.283, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}));
   for (let j = t - N; j < t; j++) { const p = O[j % EST_N], v = j >= EST_N ? 24 : 0; F.push({x: p.x + (rn(j, 'u') - 0.5) * v, y: p.y + (rn(j, 'v') - 0.5) * v, a: rn(j, 'a') * 6.283, r: (rn(j, 'r') - 0.5) * 2.2, t: (88 + rn(j, 't') * 12) * Z, i: j, dx: 0, dy: 0, vx: 0, vy: 0, w: 0, vw: 0, e: 1}); }
@@ -7946,6 +7946,7 @@ function estPoe() {
   if (!S.demo) localStorage.setItem('shape-frutas', n);
   $('#cena .est-t').innerHTML = n ? '' : estTxt(n); // o tique de agora pode ter somado uma fruta
   el.append(estMinha.cv); estMinha.acorda();
+  el.insertAdjacentHTML('beforeend', `<button class="avt-p" data-action="pf-av" aria-label="Mudar o avatar">${avatar(meuAv(), 'gr')}</button>`);
   if (!nm) el.insertAdjacentHTML('beforeend', '<button class="btn soft est-q" data-action="pf-nome">Colocar o meu nome</button>');
 }
 const estTxt = n => !n ? 'Cada meta do mês põe uma fruta ou flor aqui' : n <= EST_N ? `<b>${n}</b> de ${EST_N}` : `<b>${n}</b> frutas e flores`;
@@ -7982,30 +7983,31 @@ const cqHtml = c => `<div class="cq ${c.g ? '' : 'nao'}"><span class="cq-i">${c.
 function cqSheet() {
   openSheet(`<h2>Conquistas</h2>${cqL().map(c => `<div class="cq-r ${c.g ? '' : 'nao'}"><span class="cq-i">${c.a()}</span><div class="dz-m"><b>${c.n}</b>${c.p ? `${dzBar(c.v, c.p)}<div class="small muted">${c.p - c.v === 1 ? 'falta 1' : `faltam ${c.p - c.v}`} para ${c.p}</div>` : '<div class="small muted">Todas ganhas</div>'}</div><span class="dz-n"><b>${c.v}</b></span></div>`).join('')}`);
 }
-// a bolinha de cada pessoa: um desenho e uma cor de fundo (Gian 02/01/2027, 8h42)
-const AVC = ['#F6C445', '#F08A4B', '#E5604D', '#F2A7B5', '#B79AD6', '#8FC1E3', '#9CCB6B', '#FBF3DF'];
-const AV_COM = 'paodequeijo cafe cuscuz tapioca brigadeiro acai cocoverde feijao milho ovo abacate melancia brocolis cenoura berinjela pudim pamonha acaraje sushi pizza'.split(' ');
-const AVG = [['Frutas', DZ_FRUTAS.slice(0, 15)], ['Flores', DZ_FRUTAS.slice(15)], ['Comidas', AV_COM]];
-const avIni = u => ({f: DZ_FRUTAS[Math.floor(dzRnd(u + '|av') * 15)], c: Math.floor(dzRnd(u + '|cor') * AVC.length)});
-const meuAv = () => dzSt().av || avIni(S.demo ? 'demo' : amEu());
-const avArte = f => /^[fl]-/.test(f) ? arteImg(f) : faImg(f);
-const bola = (v, cls = '') => `<span class="bola ${cls}" style="--c:${AVC[v.c]}">${avArte(v.f)}</span>`;
+// Avatar (Gian 02/01/2027, 8h42): em vez de personagem, a pessoa escolhe um desenho e a cor do fundo. Fica na beirada da estampa,
+// no alto de Hoje e na lista dos amigos. Quem não escolheu tem um sorteado pela conta, igual em todo aparelho
+const AVC = [['#F6C445', 'Amarelo'], ['#F08A4B', 'Laranja'], ['#E5604D', 'Vermelho'], ['#F2A7B5', 'Rosa'], ['#B79AD6', 'Lilás'], ['#8FC1E3', 'Azul'], ['#9CCB6B', 'Verde'], ['#FBF3DF', 'Creme']];
+const AV_COM = {paodequeijo: 'Pão de queijo', cafe: 'Café', cuscuz: 'Cuscuz', tapioca: 'Tapioca', brigadeiro: 'Brigadeiro', acai: 'Açaí', cocoverde: 'Coco verde', feijao: 'Feijão', milho: 'Milho', ovo: 'Ovo', abacate: 'Abacate', melancia: 'Melancia', brocolis: 'Brócolis', cenoura: 'Cenoura', berinjela: 'Berinjela', pudim: 'Pudim', pamonha: 'Pamonha', acaraje: 'Acarajé', sushi: 'Sushi', pizza: 'Pizza'};
+const AVG = [['Frutas', DZ_FRUTAS.slice(0, 15)], ['Flores', DZ_FRUTAS.slice(15)], ['Comidas', Object.keys(AV_COM)]];
+const avOk = v => !!v && (DZ_FRUTAS.includes(v.f) || Object.hasOwn(AV_COM, v.f)) && !!AVC[v.c];
+const avDe = (uid, v) => avOk(v) ? v : {f: DZ_FRUTAS[Math.floor(dzRnd(uid + '|av') * 15)], c: Math.floor(dzRnd(uid + '|cor') * AVC.length)};
+const avTxt = v => v.f + ':' + v.c, avLe = t => { const [f, c] = String(t || '').split(':'); return {f, c: +c}; };
+const meuAv = () => avDe(S.demo ? 'demo' : amEu(), dzSt().av);
+const avArte = f => /^[fl]-/.test(f) ? arteImg(f) : faImg(f), avNome = f => AV_COM[f] || DZ_NOMES[DZ_FRUTAS.indexOf(f)];
+const avatar = (v, cls = '') => `<span class="avt ${cls}" style="--c:${AVC[v.c][0]}">${avArte(v.f)}</span>`;
+const avAmigo = (a, cls) => avatar(avDe(a.uid, avLe(a.av)), cls);
 function avSheet() {
   const v = meuAv();
-  openSheet(`<h2>Sua bolinha</h2><div class="bo-v">${bola(v, 'gr')}<b>${esc(meuNome())}</b></div>
-    <div class="bo-c" role="group" aria-label="Cor do fundo">${AVC.map((c, i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="Cor ${i + 1}" data-action="bo-cor" data-c="${i}"></button>`).join('')}</div>
-    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="bo-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${esc(f.replace(/^[fl]-/, ''))}" data-action="bo-f" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
+  openSheet(`<h2>Seu avatar</h2><div class="avt-v">${avatar(v, 'gr')}</div>
+    <div class="avt-c" role="group" aria-label="Cor do fundo">${AVC.map(([c, n], i) => `<button style="--c:${c}" class="${i === v.c ? 'on' : ''}" aria-pressed="${i === v.c}" aria-label="${n}" data-action="pf-cor" data-c="${i}"></button>`).join('')}</div>
+    ${AVG.map(([n, l]) => `<h3>${n}</h3><div class="avt-g">${l.map(f => `<button class="${f === v.f ? 'on' : ''}" aria-pressed="${f === v.f}" aria-label="${avNome(f)}" data-action="pf-des" data-f="${f}">${avArte(f)}</button>`).join('')}</div>`).join('')}
     <button class="btn primary wide" data-action="close-sheet">Pronto</button>`);
 }
-// bolinha do amigo: a inicial no meio da estampa dele
-const avMemo = {};
-function avPoe() {
-  const tinta = getComputedStyle(document.documentElement).getPropertyValue('--e-tinta');
-  for (const el of view.querySelectorAll('.av[data-u]')) {
-    const a = amCache().l.find(x => x.uid === el.dataset.u); if (!a) continue;
-    const k = a.uid + a.b + a.t + a.nome + tinta; if ((avMemo[a.uid] || {}).k !== k) avMemo[a.uid] = {k, cv: estNova(a.uid, a.b || '', a.t || 0, 0, false, ' ').cv};
-    avMemo[a.uid].cv.setAttribute('aria-hidden', 'true'); el.prepend(avMemo[a.uid].cv);
-  }
+// troca só as marcas, sem refazer a folha (ela não sai do lugar)
+function avPoe(x) {
+  const v = {...meuAv(), ...x, u: now()}; dzSt().av = v; dzSave(); amSoon();
+  $('.avt-v').innerHTML = avatar(v, 'gr');
+  for (const b of document.querySelectorAll('.avt-c button, .avt-g button')) { const on = b.dataset.f ? b.dataset.f === v.f : +b.dataset.c === v.c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  render();
 }
 function renderPerfil() {
   dzTick(); festaSoon();
@@ -8021,15 +8023,14 @@ function renderPerfil() {
     ...(mod('diet') ? [['veg', faImg('brocolis'), 'frutas e verduras diferentes'], ['rec', faImg('panqueca'), N.rec === 1 ? 'receita provada' : 'receitas provadas']] : [])];
   localStorage.removeItem('shape-dz-novo'); if (cjJan()) localStorage.setItem('shape-dz-jan', cjJan().ini);
   estPoe();
-  view.innerHTML = `<section class="card pf"><button class="bo-p" data-action="bo-abre" aria-label="Mudar a sua bolinha">${bola(meuAv(), 'gr')}</button><div class="pf-d">No Shape Up desde ${MESES[+N.desde.slice(5, 7) - 1]} de ${N.desde.slice(0, 4)}</div>
+  view.innerHTML = `<section class="card pf"><div class="pf-d">No Shape Up desde ${MESES[+N.desde.slice(5, 7) - 1]} de ${N.desde.slice(0, 4)}</div>
     <div class="pf-3"><div><b>${q}</b><span>${q === 1 ? 'Fruta ou flor' : 'Frutas e flores'}</span></div><div><b>${am.length}</b><span>${am.length === 1 ? 'Amigo' : 'Amigos'}</span></div><button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
     ${S.demo ? '' : '<button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>'}
     <h2>Até aqui</h2><div class="pf-v">${vis.map(([k, a, l]) => `<div>${a}<span><b>${N[k].toLocaleString('pt-BR')}</b><span>${l}</span></span></div>`).join('')}</div></section>
-  ${S.demo ? '' : `<section class="card pf"><h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}"><span class="av" data-u="${esc(a.uid)}"><i>${esc([...a.nome][0].toUpperCase())}</i></span><b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
+  ${S.demo ? '' : `<section class="card pf"><h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
   <section class="card pf"><h2>Minha coleção</h2><div class="pf-r">${col.join('')}</div>
     <h2>Conquistas <button class="linkish small" data-action="pf-cq">Ver todas</button></h2><div class="pf-c">${cqL().sort((a, b) => b.g - a.g).slice(0, 4).map(cqHtml).join('')}</div></section>
   ${S.demo ? '' : `<button class="linkish small" style="margin:0 6px 24px" data-action="${amOn() ? 'am-perfil' : 'pf-nome'}">${amOn() ? 'Mudar meu nome ou sair' : 'Mudar o meu nome'}</button>`}`;
-  avPoe();
 }
 function renderDesafios() {
   if (cur.tab !== 'desafios') return renderPerfil();
@@ -8046,9 +8047,9 @@ function renderDesafios() {
 }
 
 /* ---------- amigos (Gian 29/12) ----------
-   O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês, a estampa de frutas e a contagem do desafio em dupla.
+   O amigo vê só: o nome que a pessoa escolheu, quantos desafios cumpriu no mês, o avatar, a estampa de frutas e a contagem do desafio em dupla.
    Comida, peso, calorias, e-mail e o resto do diário continuam em users/{uid}, que só a própria pessoa lê.
-   Firestore (regras em firestore.rules): convites/{código} {uid, nome}; perfis/{uid} {nome, ym, n, t: total de frutas, b: as da estampa de agora};
+   Firestore (regras em firestore.rules): convites/{código} {uid, nome}; perfis/{uid} {nome, ym, n, t: total de frutas, b: as da estampa de agora, av: avatar "desenho:cor"};
    amizades/{a_b} {uids, cod}: só cria quem tem o código do outro; conjuntos/{a_b_início}: o desafio em dupla,
    cada um escreve só a própria contagem; vagas/{uid_início}: a pessoa já está num desafio em dupla (só isso, sem dizer com quem). O navegador não lê os contatos do iPhone: o convite vai pelo compartilhar. */
 var amBusy = null, amTimer = null;
@@ -8103,7 +8104,7 @@ function cjCard() {
   const cham = `<button class="btn soft wide" style="margin:0" data-action="am-mais">Chamar um amigo</button>`;
   return `<section class="card"><h2>Em dupla${!meus.length && aberto ? ` <span class="sub">até ${shortDate(J.fim)}</span>` : ''}</h2>${meus.length ? meus.map(cjRow).join('')
     : !C.l.length ? `<div class="small" style="margin-bottom:10px">Com um amigo aqui, vocês ganham desafios para fazer juntos.</div>${cham}`
-    : aberto ? `<div style="margin-bottom:10px"><b>${esc(cjTxt(J))}</b></div><div class="small muted">Escolha com quem, antes que alguém escolha você.</div>${C.l.map(a => `<div class="am-r"><span class="am-i">${esc([...a.nome][0].toUpperCase())}</span><b class="dz-m">${esc(a.nome)}</b>${cjLivre(a) ? `<button class="btn soft sm" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Escolher</button>` : '<span class="small muted">em outro desafio</span>'}</div>`).join('')}`
+    : aberto ? `<div style="margin-bottom:10px"><b>${esc(cjTxt(J))}</b></div><div class="small muted">Escolha com quem, antes que alguém escolha você.</div>${C.l.map(a => `<div class="am-r">${avAmigo(a, 'pq')}<b class="dz-m">${esc(a.nome)}</b>${cjLivre(a) ? `<button class="btn soft sm" style="margin:0" data-action="cj-novo" data-u="${esc(a.uid)}">Escolher</button>` : '<span class="small muted">em outro desafio</span>'}</div>`).join('')}`
     : `<div class="small">O próximo começa ${prox === 1 ? 'amanhã' : `em ${prox} dias`}.</div>`}</section>`;
 }
 const cjTxt = x => CJ_TIPOS[x.k] ? CJ_TIPOS[x.k].t(x.m) : 'Desafio em dupla';
@@ -8120,13 +8121,13 @@ function amSync() {
   if (amBusy) return amBusy;
   amBusy = (async () => {
     const me = amEu(), z = dzSt(), ym = todayISO().slice(0, 7), old = amCache(), am = z.am;
-    const mine = JSON.stringify([am.nome, am.cod, ym, dzNoMes(ym), dzSeq()]);
-    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ym, n: dzNoMes(ym), t: dzSeq().length, b: dzSeq().slice(-EST_V)}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
+    const mine = JSON.stringify([am.nome, am.cod, ym, dzNoMes(ym), dzSeq(), avTxt(meuAv())]);
+    if (old.mine !== mine) await fsCommit([fsUp('perfis/' + me, {nome: am.nome, ym, n: dzNoMes(ym), t: dzSeq().length, b: dzSeq().slice(-EST_V), av: avTxt(meuAv())}), fsUp('convites/' + am.cod, {uid: me, nome: am.nome})]);
     const [az, cj] = await Promise.all([fsMeus('amizades'), fsMeus('conjuntos')]);
     const uids = az.map(a => a.uids.find(u => u !== me)), J = cjJan();
     const pf = uids.length ? await fsReq(':batchGet', {method: 'POST', body: {documents: uids.flatMap(u => [`${FS_DOCS}/perfis/${u}`, ...(J ? [`${FS_DOCS}/vagas/${u}_${J.ini}`] : [])])}}) : [];
     const V = new Set(pf.filter(x => x.found && x.found.name.includes('/vagas/')).map(x => x.found.name.split('/').pop())), P = Object.fromEntries(pf.filter(x => x.found && x.found.name.includes('/perfis/')).map(x => [x.found.name.split('/').pop(), fsO(x.found.fields)]));
-    const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0, t: +(P[u] || {}).t || 0, b: String((P[u] || {}).b || '').slice(-EST_V), ...(J && V.has(`${u}_${J.ini}`) ? {oc: J.ini} : {})}));
+    const l = uids.map(u => ({uid: u, nome: nomeOk((P[u] || {}).nome) || 'Amigo', n: (P[u] || {}).ym === ym ? +P[u].n || 0 : 0, t: +(P[u] || {}).t || 0, b: String((P[u] || {}).b || '').slice(-EST_V), av: String((P[u] || {}).av || ''), ...(J && V.has(`${u}_${J.ini}`) ? {oc: J.ini} : {})}));
     const vivos = [], lixo = [];
     for (const x of cj) (uids.includes(amOutro(x)) && x.fim >= addDays(todayISO(), -10) ? vivos : lixo).push(x);
     for (const x of vivos) { const v = cjMeu(x); if (x.p[me] !== v && (am.dv || x.p[me] != null) && x.fim >= addDays(todayISO(), -1)) { x.p[me] = v; await amProg(x, v); } }
@@ -8149,7 +8150,7 @@ function amSoon(ms = 5000) { if (!amOn() || S.demo) return; clearTimeout(amTimer
 const amErr = e => e && e.status === 403 ? 'não deu para confirmar o convite' : errTxt(e);
 async function amStart(nome) {
   const z = dzSt(), cod = amCod();
-  await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7)), t: dzSeq().length, b: dzSeq().slice(-EST_V)})]);
+  await fsCommit([fsUp('convites/' + cod, {uid: amEu(), nome}, {currentDocument: {exists: false}}), fsUp('perfis/' + amEu(), {nome, ym: todayISO().slice(0, 7), n: dzNoMes(todayISO().slice(0, 7)), t: dzSeq().length, b: dzSeq().slice(-EST_V), av: avTxt(meuAv())})]);
   z.nome = nome; z.am = {nome, cod, dv: 1, u: now()}; dzSave(); await amSync();
 }
 async function amBusca(cod) {
@@ -8176,7 +8177,7 @@ async function amSai() {
   for (let i = 0; i < w.length; i += 400) await fsCommit(w.slice(i, i + 400));
   dzSt().am = {u: now()}; localStorage.removeItem('shape-amigos'); dzSave();
 }
-const AM_VE = 'Seus amigos veem só o seu nome, a sua estampa, quantos desafios você cumpriu no mês, a conta do desafio em dupla e se você já está em um. Comida, peso e o resto continuam só seus.';
+const AM_VE = 'Seus amigos veem só o seu nome, o seu avatar, a sua estampa, quantos desafios você cumpriu no mês, a conta do desafio em dupla e se você já está em um. Comida, peso e o resto continuam só seus.';
 function amMais() {
   openSheet(!amOn() ? `<h2>Amigos no Shape Up</h2><div style="margin-bottom:10px">O app marca desafios em dupla de 3 ou 4 dias: você escolhe um amigo ou é escolhido, sem precisar aceitar.</div>
       <div class="small muted" style="margin-bottom:14px">${AM_VE}</div>
@@ -8265,8 +8266,9 @@ function dzAct(a, el) {
     case 'am-abre': amAmigoSheet(u); break;
     case 'am-tira': openSheet(`<h2>Tirar da lista?</h2><div style="margin-bottom:12px">Vocês deixam de se ver nos desafios. O seu convite antigo para de valer.</div><div class="row"><button class="btn" data-action="close-sheet">Cancelar</button><div class="spacer"></div><button class="btn primary" data-action="am-tira2" data-u="${esc(u)}">Tirar</button></div>`); break;
     case 'am-tira2': vai(() => amTira(u), 'Pronto'); break;
-    case 'bo-abre': avSheet(); break;
-    case 'bo-cor': case 'bo-f': { dzSt().av = {...meuAv(), ...(a === 'bo-f' ? {f: el.dataset.f} : {c: +el.dataset.c}), u: now()}; dzSave(); const y = $('#sheet-body').scrollTop; avSheet(); $('#sheet-body').scrollTop = y; break; }
+    case 'pf-av': avSheet(); break;
+    case 'pf-cor': avPoe({c: +el.dataset.c}); break;
+    case 'pf-des': avPoe({f: el.dataset.f}); break;
     case 'am-perfil': openSheet(`<h2>Seu nome nos desafios</h2><div class="field"><label for="am-nome">Como seus amigos vão ver você</label><input class="input" id="am-nome" maxlength="30" value="${esc(dzSt().am.nome)}"></div>
       <button class="btn primary wide" style="margin:12px 0 8px" data-action="am-salva">Salvar</button><button class="btn wide" style="margin:0" data-action="am-sai">Sair dos desafios com amigos</button>
       <div class="small muted" style="margin-top:8px">Sair tira você da lista de todos e acaba com os desafios em dupla. Os seus continuam.</div>`); break;
@@ -8379,7 +8381,7 @@ function mergeData(inc, preferIncoming) {
   // desafios: o que foi cumprido em qualquer aparelho fica; o resto vale o do aparelho mais novo
   if (inc.dz) {
     const a = S.dz, b = inc.dz, [N, V] = a && (a.u || 0) >= (b.u || 0) ? [a, b] : [b, a || {}], ok = new Set((V.cur || []).filter(c => c.ok).map(c => c.id));
-    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null};
+    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
   }
   if (inc.planNorm) S.planNorm = 1;
   S.settings.owner = S.settings.owner || 'eu';
@@ -9148,7 +9150,7 @@ document.addEventListener('click', ev => {
   if (a.startsWith('ft-')) return fotoAct(a, el);
   recTap = !!el.dataset.rc;
   if (a.startsWith('rc-')) return recAct(a, el);
-  if (/^(dz|am|bo|cj|conv|fs|pf)-/.test(a)) return dzAct(a, el);
+  if (/^(dz|am|cj|conv|fs|pf)-/.test(a)) return dzAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
