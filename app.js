@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 191; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 193; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -6941,30 +6941,39 @@ const twDate = d => `<small class="tw-dt">${fmtDM(d)}</small>`;
 const kShort = k => k >= 1000 ? fmt1(k / 1000) + 'k' : fmt0(k);
 /* ---------- semana da dieta: plano x comido ---------- */
 function dietWeekHtml(t, sel = t) {
-  const cells = [], stats = {on: 0, n: 0, k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0}, today = todayISO();
+  const cells = [], today = todayISO();
   for (let i = 6; i >= 0; i--) {
     const d = addDays(t, -i), x = S.days[d], fut = d > today;
     const has = x && dayHasFood(x), tot = has ? dayTotal(x) : null;
     const plan = planDayTotal(d);
     let cls = '', mark = '';
-    // hoje ainda não acabou e os dias à frente nem começaram: aparece o total, mas fica fora da média e sem selo
+    // hoje ainda não acabou e os dias à frente nem começaram: aparece o total, sem selo
     if (has && plan.k && d < today) {
       // no plano = até 5% da meta de kcal
       const r = tot.k / plan.k, st = Math.abs(r - 1) <= 0.05 ? 'ok' : r > 1 ? 'over' : 'miss';
       cls = st;
       mark = st === 'ok' ? '✓' : st === 'over' ? '+' : '−';
-      stats.n++; stats.k += tot.k; stats.p += tot.p; stats.c += tot.c; stats.g += tot.g; if (st === 'ok') stats.on++;
-      const dg = dayGoal(d); for (const m of ['k', 'p', 'c', 'g']) goal[m] += dg[m];
     }
     cells.push(`<div class="tw-c"><button class="tw ${cls} ${fut ? 'fut' : ''} ${d === sel ? 'today' : ''}" data-action="goto-day" data-area="alim" data-d="${d}" aria-label="${fmtDM(d)}${has ? `, ${fmt0(tot.k)} kcal` : fut && plan.k ? `, planejado ${fmt0(plan.k)} kcal` : ''}">
       <span class="tw-d">${WEEKDAYS[parseISO(d).getDay()][0]}</span>
       <span class="tw-l">${has ? kShort(tot.k) : fut && plan.k ? kShort(plan.k) : '—'}</span>
       <span class="tw-m">${mark}</span></button>${twDate(d)}</div>`);
   }
-  // Gian 23/12: só a média e a meta (a meta em negrito), pequeno
-  const av = m => fmt0(stats[m] / stats.n), gv = m => `<b>${fmt0(goal[m] / stats.n)}</b>`;
-  const lines = stats.n ? [`Média da semana: ${av('k')} / ${gv('k')} kcal`, `${LM.p} ${av('p')} / ${gv('p')} · ${LM.c} ${av('c')} / ${gv('c')} · ${LM.g} ${av('g')} / ${gv('g')} g`] : [];
-  return `<div class="tweek bandeiras">${cells.join('')}</div><div class="small muted wk-avg">${lines.join('<br>')}</div>`;
+  return `<div class="tweek bandeiras">${cells.join('')}</div>`;
+}
+// a média da semana fica só na Evolução (Gian 02/01): os 7 dias que já acabaram, os mesmos da nota. Só a média e a meta
+// (a meta em negrito; Gian 23/12)
+function mediaSemHtml() {
+  if (!mod('diet')) return '';
+  const t = todayISO(), a = {k: 0, p: 0, c: 0, g: 0}, goal = {k: 0, p: 0, c: 0, g: 0}; let n = 0;
+  for (let i = 7; i >= 1; i--) {
+    const d = addDays(t, -i), x = S.days[d]; if (!x || !dayHasFood(x) || !planDayTotal(d).k) continue;
+    const tot = dayTotal(x), dg = dayGoal(d); n++;
+    for (const m of ['k', 'p', 'c', 'g']) { a[m] += tot[m]; goal[m] += dg[m]; }
+  }
+  if (!n) return '';
+  const v = m => `${fmt0(a[m] / n)} / <b>${fmt0(goal[m] / n)}</b>`;
+  return `<section class="card media-sem"><h2>Média da semana <span class="sub">últimos 7 dias</span></h2><div class="wk-avg">${v('k')} kcal<br>${LM.p} ${v('p')} · ${LM.c} ${v('c')} · ${LM.g} ${v('g')} g</div></section>`;
 }
 
 /* ---------- semana de treino: previsto x feito ---------- */
@@ -7728,7 +7737,7 @@ function renderEvo() {
   const card = (title, sub, body) => `<section class="card"><h2>${title} <span class="sub">${sub}</span></h2>${body}</section>`;
   const per = s => s.weekly ? 'média por semana' : 'por dia';
   const head = evoSubs().length > 1 ? '' : '<div class="home-head"><div class="eyebrow">Evolução</div><h1>Como estou indo</h1></div>';
-  if (all) { view.innerHTML = head + notaCardHtml() + projCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card"><h2>.*?<\/h2>|<\/section>$/g, '')}</details>`; bindCharts(); return; }
+  if (all) { view.innerHTML = head + notaCardHtml() + mediaSemHtml() + projCardHtml() + evoTiles(addDays(todayISO(), -29)) + `<details class="card cfg" data-cfg="mes" ${cfgOpen.has('mes') ? 'open' : ''}><summary>Resumo do mês</summary>${monthCard().replace(/^<section class="card"><h2>.*?<\/h2>|<\/section>$/g, '')}</details>`; bindCharts(); return; }
   let html = `<div class="evo-top"><button class="btn soft sm" data-action="evo" data-k="tudo">‹ Voltar</button></div><div class="range">${rangeBtns}</div>`;
   if (want('peso')) html += card('Peso', 'kg', weightChart('e-w', start, 'Sem pesagens no período.'));
   if (want('gordura')) html += card('Gordura corporal', '%', bfChart('e-bf', start, 'Sem medidas no período.'));
