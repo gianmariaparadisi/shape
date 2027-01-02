@@ -43,7 +43,10 @@ tocar() {
   # segunda tentativa só se o Xcode nem conseguiu começar o teste; teste que começou e falhou não se repete
   for vez in 1 2; do
     hora "tocando ($vez)"; rm -rf "$SAIDA/toques.xcresult"; R=0
+    # a cada minuto, em que toque está: se a etapa estourar o tempo, o registro mostra onde parou
+    ( while sleep 60; do hora "$(grep -aE '^ +t = ' "$SAIDA/toques.txt" 2>/dev/null | tail -2 | cut -c1-260)"; done ) & VIGIA=$!
     xcodebuild test-without-building -project teste/Teste.xcodeproj -scheme Toques -destination "id=$S" -derivedDataPath build/teste -resultBundlePath "$SAIDA/toques.xcresult" > "$SAIDA/toques.txt" 2>&1 || R=1
+    kill $VIGIA 2>/dev/null || true
     hora "fim (resultado $R)"
     grep -E "error:|Test Case|TEST " "$SAIDA/toques.txt" | cut -c1-600 || true
     # o Xcode às vezes não consegue abrir o app vizinho numa máquina lenta: o Shape Up ainda nem foi tocado, então conta como não ter começado
