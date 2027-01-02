@@ -1400,6 +1400,7 @@ const ABAS = ['hoje', 'alim', 'evo', 'treino', 'ajustes', 'desafios'];
 const ICONS = {
   cadeado: '<rect x="5" y="10.5" width="14" height="9.5" rx="2.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
   estrela: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  alerta: '<path d="M12 4.2 3.6 18.6a1 1 0 0 0 .9 1.5h15a1 1 0 0 0 .9-1.5zM12 10v4.2"/><path stroke-width="2.4" d="M12 17v.01"/>',
   volta: '<path d="M8.5 4 4 8.5 8.5 13M4.5 8.5H14a5.5 5.5 0 0 1 0 11h-3.5"/>',
   troca: '<path d="M4 7.5h15M15 3.5l4 4-4 4M20 16.5H5M9 12.5l-4 4 4 4"/>',
   mic: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
@@ -5555,6 +5556,7 @@ const GEN = {
   carbBf: ['Aveia em flocos', 'Pão de forma integral', 'Goma de tapioca', 'Pão francês'],
   fruit: ['Banana prata', 'Maçã', 'Mamão formosa', 'Pera', 'Laranja pera', 'Tangerina poncã'],
   yog: ['Iogurte natural integral'],
+  yogSL: ['Iogurte natural integral sem lactose'], // só quando a pessoa não pode o comum
   whey: ['Whey protein concentrado', 'Queijo cottage', 'Proteína isolada de soja (pó)'],
   lean: ['Peito de frango desfiado', 'Peito de peru fatiado', 'Ovo inteiro cozido', 'Whey protein concentrado'],
   cottage: ['Queijo cottage', 'Queijo minas frescal', 'Ricota'],
@@ -5568,6 +5570,24 @@ const GEN = {
   nut: ['Castanha de caju', 'Mix de castanhas', 'Amendoim cru', 'Pasta de amendoim integral'],
 };
 const GEN_PROC = new Set(['Whey protein concentrado', 'Proteína isolada de soja (pó)', 'Proteína texturizada de soja (seca)', 'Peito de peru fatiado', 'Pão de forma integral', 'Atum em conserva (água)']);
+/* para o plano fechar os micronutrientes (Gian 02/01/2027: "o ideal é que o plano gere um bom"): só entram quando falta algum.
+   GEN_MI = opções a mais para o mesmo lugar do prato; GEN_MAIS = o que pode entrar a mais em cada tipo de refeição [nome, gramas] */
+const GEN_MI = {
+  // espinafre só refogado, no lugar do legume e uma vez no dia: o cálcio e o ferro dele o corpo aproveita pouco
+  leaf: ['Agrião', 'Rúcula', 'Couve manteiga crua'],
+  veg: ['Couve refogada', 'Espinafre refogado', 'Abóbora cabotiá cozida', 'Quiabo cozido', 'Vagem cozida'],
+  bean: ['Feijão preto cozido', 'Grão-de-bico cozido'],
+  fruit: ['Goiaba vermelha', 'Manga', 'Kiwi'],
+  yog: ['Iogurte natural desnatado'],
+  lean: ['Tofu'],
+};
+const GEN_MAIS = {
+  main: [['Couve refogada', 60]],
+  bf: [['Leite desnatado', 200], ['Leite semidesnatado', 200], ['Leite desnatado sem lactose', 200], ['Chia', 10], ['Linhaça', 10]],
+  snack: [['Leite desnatado', 200], ['Leite semidesnatado', 200], ['Leite desnatado sem lactose', 200], ['Chia', 10], ['Linhaça', 10], ['Semente de abóbora', 15], ['Goiaba vermelha', 100]],
+};
+// quanto pode crescer uma porção fixa (feijão, legumes, folhas, fruta, iogurte) para fechar os micronutrientes
+const GEN_MAX = {leaf: 80, veg: 150, bean: 140, yog: 200, yogSL: 200};
 // lê a tela de horários e monta o rascunho
 function planGenerate() {
   const all = [];
@@ -5594,7 +5614,7 @@ function planGenBuild() {
   // carbo: mais nas refeições de 1 a 3h30 antes do treino e nas até 2h30 depois (recuperação)
   const trm = toMin(g.tr), nearTr = m => { const t = mealTime(m); if (trm == null || t == null) return false; const d = t - trm; return (d >= -210 && d <= -60) || (d >= 0 && d <= 150); };
   const wc = m => wt[kind[m.id]] * (nearTr(m) ? 1.5 : 1), wcsum = meals.reduce((t, m) => t + wc(m), 0);
-  const F = n => food('b:' + slug(n)) || allFoods().find(f => f.n === n);
+  const FM = {}, F = n => FM[n] ||= food('b:' + slug(n)) || allFoods().find(f => f.n === n); // guardado: a conta pergunta milhares de vezes
   const rq = q => q >= 20 ? Math.round(q / 5) * 5 : Math.round(q);
   // tira o que a pessoa não come; "gerar de novo" gira a ordem para variar a opção principal
   let slot = 0;
@@ -5604,7 +5624,7 @@ function planGenBuild() {
   // o principal é "o básico do básico (alimentos in natura)" (Gian 02/01): pó, embutido e pão de pacote só entram se faltar
   // (menos na lista de quem não come carne nem ovo: sem a soja texturizada, os macros não fecham)
   const gproc = list => list === GEN.protVeg ? new Set() : GEN_PROC, basico = (l, X) => [...l.filter(n => !X.has(n)), ...l.filter(n => X.has(n))];
-  const L = (list, key, pk) => { const ok0 = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F), X = gproc(list), ok = basico(ok0, X), nb = ok.filter(n => !X.has(n)).length || ok.length; const r = ok.length ? (seed * (slot++ + 1)) % nb : 0; const rot = [...ok.slice(r, nb), ...ok.slice(0, r), ...ok.slice(nb)], gone = n => { const f = F(n); return !!f && outOf(f.id); }, l0 = [...rot.filter(n => !gone(n)), ...rot.filter(gone)]; if (pk && pick[pk] && ok.includes(pick[pk])) { const l = [pick[pk], ...l0.filter(n => n !== pick[pk])]; l.def = l0[0]; return l; } return l0; };
+  const L = (list, key, pk) => { const ok0 = prioSort(list.filter(n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)); }), key, prio, F), X = gproc(list), ok = basico(ok0, X), nb = ok.filter(n => !X.has(n)).length || ok.length; const r = ok.length ? (seed * (slot++ + 1)) % nb : 0; const rot = [...ok.slice(r, nb), ...ok.slice(0, r), ...ok.slice(nb)], gone = n => { const f = F(n); return !!f && outOf(f.id); }, l0 = [...rot.filter(n => !gone(n)), ...rot.filter(gone)]; if (pk && pick[pk] && (ok.includes(pick[pk]) || (GEN_MI[gname(list)] || []).includes(pick[pk]) && !avoided(F(pick[pk]).id))) { const l = [pick[pk], ...l0.filter(n => n !== pick[pk])]; l.def = l0[0]; return l; } return l0; };
   const out = {}, built = []; let snackN = 0;
   // proteína quase igual em todas as refeições (uns 0,4 g/kg em cada, Schoenfeld e Aragon 2018): antes o café e os
   // lanches ficavam com 13 a 17 g e o almoço e o jantar com tudo
@@ -5624,7 +5644,7 @@ function planGenBuild() {
       // lanches variados: iogurte com fruta e whey; pão com queijo; à noite, tapioca com ovo
       const n = snackN++, late = (mealTime(m) ?? 0) >= 20 * 60 || /ceia/i.test(m.name);
       if (late) { vary(GEN.egg, 'p', 50, 150); vary(GEN.clara, 'p', 30, 150); vary(GEN.tapioca, 'c', 15, 60); vary(GEN.nut, 'g', 8, 30); }
-      else if (n % 2 === 0) { fix(GEN.yog, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); if (items.length && items[items.length - 1].key === 'p') items[items.length - 1].leve = [40, 150]; vary(GEN.nut, 'g', 8, 30); }
+      else if (n % 2 === 0) { fix(L(GEN.yog, 'p').length ? GEN.yog : GEN.yogSL, 170, 'p'); vary(GEN.fruit, 'c', 60, 200); vary(GEN.whey, 'p', 15, 40); if (items.length && items[items.length - 1].key === 'p') items[items.length - 1].leve = [40, 150]; vary(GEN.nut, 'g', 8, 30); }
       else { vary(GEN.cottage, 'p', 30, 80); vary(GEN.lean, 'p', 15, 90); vary(GEN.bread, 'c', 20, 80); fix(GEN.fruit, 80, 'c'); vary(GEN.nut, 'g', 8, 30); }
     }
     built.push({m, tg, items});
@@ -5722,6 +5742,50 @@ function planGenBuild() {
       let kb = null, db = 0; for (const k of MKS) { if (k === 'na') continue; const d = adq(best.v1, k) - adq(v0, k); if (d > db) { db = d; kb = k; } }
       if (kb) x.mi = kb;
     }
+    // ainda falta algum? Passa da troca simples: outras opções para o mesmo lugar do prato, porção maior de feijão, legume e
+    // folha, e até 3 alimentos a mais no dia. Cada passo é o que mais diminui a falta sem tirar os macros do lugar
+    const gapK = MKS.filter(k => k !== 'na'), falta = v => gapK.reduce((t, k) => { const d = Math.max(0, 1 - v[k] / MG[k]); return t + d + 3 * d * d; }, 0) + 3 * Math.max(0, v.na / MG.na - 1);
+    const podeMi = n => { const f = F(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)) && !outOf(f.id); };
+    const e1 = built.map(mErr), pkn = x => (x.pk || '').split('|')[1]; let mais = 0;
+    const foto = b => b.items.map(x => [x, x.list, x.q]), volta = (b, ph) => { b.items = ph.map(([x, l, q]) => { x.list = l; x.q = q; return x; }); };
+    const passos = b => { // cada passo muda a refeição e diz em que item mexeu
+      const out = [], pl = n => n.split(' ')[0], ver = /^(Couve|Espinafre|Iogurte|Ovo|Feijão)$/; // couve crua e refogada no mesmo prato é repetir
+      const tem = (n, y) => b.items.some(x => x !== y && x.q > 0 && (x.list[0] === n || ver.test(pl(n)) && pl(x.list[0]) === pl(n))) || /^Espinafre/.test(n) && built.some(c => c.items.some(x => x !== y && /^Espinafre/.test(x.list[0])));
+      for (const x of b.items) {
+        if (x.extra || !(x.q > 0)) continue;
+        const nm = pkn(x), X = GEN_PROC;
+        if (!x.picked) for (const n of new Set([...x.list.slice(1), ...(GEN_MI[nm] || [])])) if (n !== x.list[0] && !tem(n, x) && !X.has(n) && podeMi(n)) out.push(() => {
+          const q0 = x.q, f0 = F(x.list[0]), f1 = F(n); x.list = [n, ...x.list.filter(y => y !== n)];
+          if (x.fixed && x.key !== 'k' && f0[x.key] && f1[x.key]) x.q = rq(Math.min(q0 * 1.6, 200, q0 * f0[x.key] / f1[x.key]));
+          return x;
+        });
+        const mx = x.fixed && GEN_MAX[nm]; if (mx && x.q < mx) out.push(() => { x.q = Math.min(mx, x.q + (nm === 'leaf' ? 15 : 30)); return x; });
+      }
+      if (mais < 3 && !b.items.some(x => x.extra)) for (const [n, q] of GEN_MAIS[kind[b.m.id]]) {
+        if (tem(n) || !podeMi(n) || /sem lactose/.test(n) && podeMi('Leite desnatado') || /^Leite/.test(n) && b.items.some(x => /^Iogurte/.test(x.list[0]))) continue;
+        out.push(() => { const x = {list: [n], q, key: 'k', fixed: true, extra: 1}; b.items = [...b.items, x]; return x; });
+      }
+      return out;
+    };
+    for (let n = 0; n < 14; n++) {
+      const v0 = dayV(), s0 = falta(v0); if (!gapK.some(k => v0[k] < MG[k])) break;
+      let best = null;
+      built.forEach((b, bi) => {
+        const ph = foto(b), c0 = mCost(b), ne = ph.length;
+        for (const go of passos(b)) {
+          const x = go(); opt(b);
+          if (!b.items.some(y => y.picked && !(y.q > 0)) && mErr(b) <= Math.max(e1[bi] * 1.15, e1[bi] + 40) && (prio !== 'preco' || mCost(b) <= c0 + 0.6)) {
+            const vb = mealMi(b), v1 = Object.fromEntries(MK.map(k => [k, v0[k] - mv[bi][k] + vb[k]])), gain = s0 - falta(v1) - (b.items.length > ne ? 0.06 : 0);
+            if (gain > 0.02 && (!best || gain > best.gain)) best = {bi, x, ph: foto(b), gain, v1};
+          }
+          volta(b, ph);
+        }
+      });
+      if (!best) break;
+      const b = built[best.bi]; volta(b, best.ph); mv[best.bi] = mealMi(b); if (best.x.extra) mais++;
+      let kb = null, db = 0; for (const k of gapK) { const d = Math.min(1, best.v1[k] / MG[k]) - Math.min(1, v0[k] / MG[k]); if (d > db) { db = d; kb = k; } }
+      if (kb) best.x.mi = kb;
+    }
   }
   {
     const mErr = b => ['p', 'c', 'g'].reduce((t, mm) => t + Math.abs(sumOf(b.items, mm) - b.tg[mm]) * (mm === 'g' ? 9 : 4), 0);
@@ -5745,6 +5809,8 @@ function planGenBuild() {
       });
     }
   }
+  // o que o app pôs em cada lugar, para a pessoa poder voltar depois de escolher outro
+  for (const {items} of built) for (const x of items) { const was = (sheetCtx.def ||= {}); if (!x.pk) continue; if (!x.picked) was[x.pk] = x.list[0]; else if (was[x.pk] && was[x.pk] !== x.list[0] && x.alts && !x.alts.includes(was[x.pk]) && !avoided(F(was[x.pk]).id)) x.alts.unshift(was[x.pk]); }
   const choices = {};
   for (const {m, items} of built) {
     for (const x of items) x.q = rq(x.q);
@@ -5778,7 +5844,7 @@ function genPreviewHtml(v, first) {
       return t && pricesOn() ? `<div class="small muted" style="margin-bottom:6px">Custo estimado: <b>${fmtR(t)}</b> por dia, uns ${fmtR(t * 30, 0)} por mês. Prioridade: ${GEN_PRIO.find(x => x[0] === (v.gen.prio || 'meio'))[1].toLowerCase()}.</div>` : ''; })()}
     ${tot.k < v.gen.k * 0.95 ? `<div class="small" style="margin-bottom:8px;color:var(--warn)">Ficou ${fmt0(v.gen.k - tot.k)} kcal abaixo da meta. Para chegar lá, acrescente uma refeição em <b>Mudar horários</b>.</div>` : ''}
     ${tot.p > v.gen.p * 1.1 ? `<div class="small muted" style="margin-bottom:6px">A proteína ficou ${fmt0(tot.p - v.gen.p)} g acima da meta, com menos carbo no lugar.</div>` : ''}
-    ${(() => { const t = microLine(v); return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}</div>` : ''; })()}
+    ${(() => { const t = microLine(v), b = t && restrOn().includes('vegano') && planMicro(v).v.b12 < microGoals().b12 * 0.7; return t ? `<div class="small muted" style="margin-bottom:6px">${esc(t)}${b ? ' ' + B12_VEG : ''}</div>` : ''; })()}
     <div class="small muted" style="margin-bottom:10px">Meta: ${fmt0(v.gen.k)} kcal · ${LM.p} ${v.gen.p} · ${LM.c} ${v.gen.c} · ${LM.g} ${v.gen.g} g. Toque num alimento para trocar. No ×, sai o que você não come.</div>
     ${v.mealsCfg.map(m => `<div class="gp-meal"><h3>${esc(m.name)}</h3>${(v.meals[m.id] || []).map(it => { const f = food(it.opts[0].f); if (!f) return ''; const ch = (v.choices || {})[it.id], open = ch && v.openIt === it.id;
       const why = ch && ch.picked ? '<em class="gp-mi">escolha sua</em>' : outOf(f.id) ? '<em class="gp-mi">acabou na despensa</em>' : it.mi && microOn() ? `<em class="gp-mi">${miPor(it.mi)}</em>` : '';
@@ -5991,16 +6057,7 @@ function renderPlan() {
       ${(() => { if (P !== S.plan) return ''; const fx = planFixes(); return fx.length ? `<div class="fix-ban"><span>${fx.some(x => x.why) ? `${fx.length === 1 ? 'Um item do plano está' : `${fx.length} itens do plano estão`} na lista do que você não come.` : 'Itens que tinham saído do plano podem voltar.'}</span><button class="btn sm" data-action="fix-open">Ver o que muda</button></div>` : ''; })()}
 `
     : `<div class="small muted" style="margin-bottom:10px">Ainda sem alimentos. Gere um plano com algumas perguntas, ou monte refeição por refeição (copiando o do seu nutricionista, por exemplo).</div>
-      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}
-    <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:8px"><summary>Data e nome</summary>
-      <div class="grid2" style="margin-top:6px">
-        <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
-        <div class="field"><label for="pv-name">Nome</label><input class="input" id="pv-name" value="${esc(P.name || '')}" placeholder="ex.: Nutri dezembro"></div>
-      </div>
-      ${P.gen ? `<div class="small muted" style="margin-top:6px">Gerado para ${fmt0(P.gen.k)} kcal · ${LM.p} ${fmt0(P.gen.p)} · ${LM.c} ${fmt0(P.gen.c)} · ${LM.g} ${fmt0(P.gen.g)} g</div>` : ''}
-      <div class="small muted" style="margin-top:6px">Cada dia usa o plano que valia nele. Um plano com data futura entra sozinho no dia.</div>
-      ${tot0.k ? `<button class="linkish small" data-action="plan-del-ver" data-id="${P.id}" style="margin-top:8px">${P === S.plan ? 'Cancelar este plano' : 'Apagar este plano'}</button>` : ''}
-    </details></section>
+      <div class="row wrap" style="gap:8px">${aboutDone(S.settings.gen || {}) && !diaryOnly() ? '<button class="btn primary" data-action="plan-quick">Montar com as minhas respostas</button>' : '<button class="btn primary" data-action="plan-gen">Gerar meu plano</button>'}</div>`}</section>
     <h2 class="section-title">Refeições</h2>`;
   for (const [mi, m] of meals.entries()) {
     const items = P.meals[m.id] || [], ed = !!planEdit[m.id];
@@ -6042,6 +6099,15 @@ function renderPlan() {
   html += `<button class="btn soft wide" data-action="add-meal" >+ Refeição</button>
     <h2 class="section-title">Meus planos</h2><section class="card pl-v">${tot0.k || vers.length > 1 ? [...vers].reverse().map(v => { const now1 = v === S.plan, k = pmeals(v).reduce((a, m) => (v.meals[m.id] || []).reduce((b, it) => b + optM(it).k, a), 0);
       return `<div class="pl-r sw-row" data-action="plan-ver" data-id="${v.id}" role="button" tabindex="0" aria-pressed="${v === P}"${swA([['plan-del-ver', '−', now1 ? 'Cancelar' : 'Apagar', 3, {id: v.id}]])}><div class="nm"><b>${esc(v.name || 'Meu plano alimentar')}</b><span>${v.from ? (v.from > t0 ? 'a partir de ' : 'desde ') + shortDate(v.from) : 'desde o início'}${k ? ` · ${fmt0(k)} kcal` : ''}</span></div>${now1 ? '<span class="chip-s">valendo hoje</span>' : v === P ? '<span class="chip-s">aberto</span>' : ''}</div>`; }).join('') : ''}
+      <details class="more-d" data-keep="planv" ${keepOpen.has('planv') ? 'open' : ''} style="margin-top:12px"><summary>Editar data e nome</summary>${vers.length > 1 ? `<div class="small muted" style="margin-top:6px">Do plano aberto: ${esc(P.name || 'Meu plano alimentar')}. Para mudar outro, toque nele na lista.</div>` : ''}
+      <div class="grid2" style="margin-top:6px">
+        <div class="field"><label for="pv-from">Vale a partir de</label><input class="input" type="date" id="pv-from" value="${P.from || ''}"></div>
+        <div class="field"><label for="pv-name">Nome</label><input class="input" id="pv-name" value="${esc(P.name || '')}" placeholder="ex.: Nutri dezembro"></div>
+      </div>
+      ${P.gen ? `<div class="small muted" style="margin-top:6px">Gerado para ${fmt0(P.gen.k)} kcal · ${LM.p} ${fmt0(P.gen.p)} · ${LM.c} ${fmt0(P.gen.c)} · ${LM.g} ${fmt0(P.gen.g)} g</div>` : ''}
+      <div class="small muted" style="margin-top:6px">Cada dia usa o plano que valia nele. Um plano com data futura entra sozinho no dia.</div>
+      ${tot0.k ? `<button class="linkish small" data-action="plan-del-ver" data-id="${P.id}" style="margin-top:8px">${P === S.plan ? 'Cancelar este plano' : 'Apagar este plano'}</button>` : ''}
+    </details>
       <div class="row wrap" style="margin-top:12px;gap:8px"><button class="btn soft sm" data-action="plan-gen">Gerar outro</button><button class="btn soft sm" data-action="plan-new">+ Novo plano</button></div></section>` + cfgDiet() + '<button class="linkish small fo-btn" data-action="fontes">De onde vêm os números</button>';
   view.innerHTML = html;
 }
@@ -6856,11 +6922,16 @@ function microCardHtml(date) {
 function planMicroHtml(P) {
   if (!microOn() || isMinor() || diaryOnly() || P.sugOff) return '';
   const r = planMicro(P), G = microGoals(); if (!r.K) return '';
-  const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] < G[k] * 0.7).map(miLow);
-  return `<details class="more-d" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''} style="margin-top:8px"><summary>Micronutrientes do plano${low.length ? ` · abaixo: ${esc(low.slice(0, 3).join(', '))}` : ' · tudo perto da meta'}</summary>
-    <div class="mi-grid" style="margin-top:8px">${microRows(r, G)}</div>
+  // o aviso é só o símbolo (Gian 02/01/2027: "mais discreto, talvez um botão com alertas"); o que falta aparece ao abrir.
+  // Suplemento da lista com o nutriente cobre a falta
+  const sup = {}; if (mod('supps')) for (const n of supps()) for (const [k, x] of Object.entries(suppDose(n))) sup[k] = (sup[k] || 0) + x;
+  const low = MORD.filter(k => k !== 'na' && k !== 'vd' && r.cov[k] >= 0.5 && r.v[k] + (sup[k] || 0) < G[k] * 0.7), b12 = low.includes('b12') && restrOn().includes('vegano');
+  const falta = low.length ? `<div class="small mi-falta">Abaixo da meta: <b>${esc(juntaE(low.map(miLow)))}</b>.${b12 ? ` ${B12_VEG}` : ''}${P === S.plan && low.some(k => k !== 'b12' || !b12) ? ' Um plano novo já sai perto das metas. <button class="linkish small" data-action="plan-gen">Gerar outro plano</button>' : ''}</div>` : '';
+  return `<details class="mi-in pmi" data-keep="pmi" ${keepOpen.has('pmi') ? 'open' : ''}><summary class="linkish small">Micronutrientes${low.length ? `<span class="mi-al" role="img" aria-label="Há nutrientes abaixo da meta">${icon('alerta')}</span>` : ''}</summary>
+    ${falta}<div class="mi-grid">${microRows(r, G)}</div>
     <div class="small muted mi-note">O dia inteiro do plano, com o principal de cada item e sem suplementos. Sódio sem o sal que você põe. Vitamina D vem mais do sol.</div></details>`;
 }
+const B12_VEG = 'Comida vegetal quase não tem B12: numa dieta vegana ela costuma vir de suplemento.';
 // refeições do dia que ainda dá para mudar: hoje, as que não passaram; dia adiante, todas
 function microOpenMeals(date) {
   const t = todayISO(); if (date < t) return [];
