@@ -1842,3 +1842,5 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .un-b { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; }
 .un-b input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
 .un-b small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+/* com as bandeirinhas no alto de um cartão comum, a faixa branca de cima cobria os cantos */
+.goals > .bandeiras::before { display: none; }
