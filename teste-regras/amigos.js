@@ -23,6 +23,8 @@ const q = (col, u) => ({structuredQuery: {from: [{collectionId: col}], ...(u ? {
   eq('listar convites', await req('bia', ':runQuery', q('convites')), false);
   eq('perfil próprio', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), true);
   eq('perfil com 72 na estampa', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(72)})), true);
+  eq('perfil com avatar', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'l', av: 'paodequeijo:7'})), true);
+  for (const av of ['paodequeijo:8', '<img>:1', 'x'.repeat(25) + ':1', 3]) eq('avatar inválido ' + av, await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'l', av})), false);
   eq('perfil com 73', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 90, b: 'l'.repeat(73)})), false);
   eq('perfil de outro', await wr('bia', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll'})), false);
   eq('perfil com peso', await wr('ana', up('perfis/ana', {nome: 'Ana', ym: '2026-12', n: 4, t: 9, b: 'lllllllll', peso: 60})), false);
