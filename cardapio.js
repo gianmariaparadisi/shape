@@ -93,6 +93,8 @@
   ];
   // o que pode entrar no lugar do legume, da folha e da fruta do plano
   window.CARDAPIO_LADO = {
+    // e o que completa uma receita de receitas.js até bater os macros
+    arroz: ARR, feijao: FJ[0], azeite: 'Azeite de oliva', iogurte: ['Iogurte natural desnatado', 'Iogurte natural integral'], whey: 'Whey protein concentrado', clara: 'Clara de ovo cozida', castanha: NUT,
     fruta: FR,
     folha: ['Alface', 'Rúcula', 'Agrião', 'Espinafre cru', 'Couve manteiga crua', 'Acelga', 'Salada de folhas'],
     legume: ['Brócolis cozido', 'Cenoura cozida', 'Abobrinha cozida', 'Couve-flor cozida', 'Vagem cozida', 'Abóbora cabotiá cozida', 'Beterraba cozida', 'Chuchu cozido', 'Berinjela cozida', 'Espinafre refogado'],

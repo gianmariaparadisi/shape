@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 199; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 203; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -157,14 +157,14 @@ function recMake(o) { // {id, n, ing, y, un, ...}: soma por 100 g do prato pront
   const u = s * o.y || 1;
   return {...o, u: r1(u), un: o.un || 'porção', base: true, ...Object.fromEntries(Object.entries(t).map(([m, v]) => [m, r1(v / u * 100)]))};
 }
-for (const r of (window.RECEITAS || [])) { const id = 'r:' + slug(r.n); BASE[id] = recMake({id, rb: id, n: r.n, ing: r.i, y: r.y, un: r.un, x: r.x, h: r.h, m: r.m, rgrp: r.grp, v: r.v}); }
+for (const r of (window.RECEITAS || [])) { const id = 'r:' + slug(r.n); BASE[id] = recMake({id, rb: id, n: r.n, ing: r.i, y: r.y, un: r.un, x: r.x, h: r.h, m: r.m, rgrp: r.grp, v: r.v, cd: r.c, dc: r.d, ...(r.f ? {ag: 'fit fitness' + (r.f === 1 ? '' : ' ' + r.f)} : {})}); }
 for (const [k, v] of Object.entries(window.OUTRO_NOME2 || {})) { const f = BASE[/^r:/.test(k) ? k : 'b:' + k]; if (f) f.al = [...(f.al || []), ...v.split(';')]; }
 // grupos da busca: gr = nome, gi = ordem dentro dele; GMAIN = o alimento que aparece na linha do grupo
 const GMAIN = {};
 for (const [n, m, ids] of window.GRUPOS || []) {
   const l = [m, ...ids.split(' ')].filter(Boolean).map(x => BASE[/^r:/.test(x) ? x : 'b:' + x]).filter(Boolean);
   l.forEach((f, i) => { f.gr = n; f.gi = i; }); if (!m || !l.length) continue;
-  GMAIN[n] = l[0].id; if (l[0].al) for (const f of l.slice(1)) f.ag = l[0].al.join(' '); // "aipim" abre todos os tipos de mandioca
+  GMAIN[n] = l[0].id; if (l[0].al) for (const f of l.slice(1)) f.ag = [f.ag, ...l[0].al].filter(Boolean).join(' '); // "aipim" abre todos os tipos de mandioca
   if (!norm(l[0].n).includes(norm(n))) l[0].al = [...(l[0].al || []), norm(n)]; // "carne moída" acha o patinho moído
 }
 for (const f of Object.values(BASE)) if (f.to && BASE[f.to].gr) f.gr = BASE[f.to].gr;
@@ -2953,6 +2953,8 @@ const TAG_RX = {
 const TAG_MAIS = [
   [/^(achocolatado (pronto|maltado)|bombom|chocolate (branco|granulado|recheado)|biscoito (recheado|folhado)|wafer|picole com|creme de (ricota|avela|chocolate)|complemento alimentar|sobremesa lactea|trufa\b|composto lacteo|molho (pesto|cremoso de queijo)|pao de (alho|mel)|cappuccino|capuccino|doce de leite|uramaki.*cream cheese)/, 'leite'],
   [/^(achocolatado maltado|hamburguer de rede|cevad|gluten de trigo|rosquinha|guioza|farinha panko|molho tare|waffle|pretzel|brioche|bisnaguinha|sanduiche|massa (filo|folhada|recheada))/, 'gluten'],
+  [/^(farinha de (aveia|rosca|centeio|cevada)|farelo de aveia|farinha lactea|mingau de aveia|leite de aveia|shoyu(?!.*sem gluten)|molho de soja)/, 'gluten'], // shoyu comum leva trigo
+  [/^(vitamina|mingau) .*aveia/, 'gluten leite'], [/^vitamina de /, 'leite'], [/^kani\b/, 'gluten ovo'], [/^(pasta de soja|misso\b)/, 'soja'],
   [/^(bomba\b|pave\b|cuca\b|tortas?\b|brownie|madeleine|petit gateau|bolinho pronto|brioche|waffle|panqueca|mistura para (brownie|panqueca)|cookie)/, 'gluten leite ovo'],
   [/^(molho para salada cremoso|nuggets|massa recheada)/, 'ovo'],
   [/^(cavala|garoupa|tainha|caviar|kimchi)/, 'peixe'], [/^(carpaccio de carne|coelho|javali|proteina da carne)/, 'boi'], [/^(guioza|orelha de porco|pe de porco)/, 'porco'],
@@ -5890,7 +5892,7 @@ function planSet(mid, iid, fid, q) {
    para o mesmo plano, e muda junto quando o plano ou o "Não como" mudam. No dia, a escolhida entra como itens por marcar
    (extra com cv) e os do plano ficam em 0, então diário, sugestões e lista de compras já contam com ela.
    day.card[refeição] = {v: modelo, n: nome}. */
-const CARD_MAX = 5;
+const CARD_MAX = 5, CARD_REC = 2; // por leva: 5 pratos, até 2 deles receitas com preparo
 const CARD_KEEP = f => /^(omega|creatina)|capsula/.test(norm(f.n)) || foodCat(f) === 'bebida' && f.k < 15; // suplemento e café ficam como estão
 const cardTol = T => ({k: Math.max(25, T.k * 0.06), p: Math.max(3, T.p * 0.1), c: Math.max(5, T.c * 0.1), g: Math.max(2.5, T.g * 0.15)});
 const cardSum = l => l.reduce((t, x) => addM(t, macrosOf(x.f, x.q)), ZERO);
@@ -5906,19 +5908,32 @@ function cardSolve(items, T, tol) {
   // migalha não vai para o prato: o que pode sair e ficou pouco, sai
   for (let i = 0; i < n; i++) { const x = items[i]; if (!x.fix && !x.min && q[i] * x.f.k / 100 < (x.f.k > 400 ? 15 : 25)) { x.off = 1; set(i, 0); } }
   for (let r = 0; r < 30 && pass(); r++);
+  for (let i = 0; i < n; i++) if (items[i].st) { const x = items[i]; set(i, Math.min(x.max, Math.max(x.min, Math.round(q[i] / x.st) * x.st))); x.fix = 1; for (let r = 0; r < 30 && pass(); r++); } // receita de contar: acerta primeiro, o resto completa
   const st = i => items[i].f.k > 450 || q[i] < 20 ? 1 : 5;
   for (let i = 0; i < n; i++) if (!items[i].fix && !items[i].off) set(i, Math.max(items[i].min ? 5 : 0, Math.round(q[i] / st(i)) * st(i)));
   const err = () => { let e = 0; for (let j = 0; j < 3; j++) e += ((s[j] - t[j]) * W[j]) ** 2; return e; };
   for (let r = 0, e = err(); r < 30; r++) { let hit = false; for (let i = 0; i < n; i++) { const x = items[i]; if (x.fix || x.off) continue; for (const d of [st(i), -st(i)]) { const v = q[i] + d, o = q[i]; if (v < x.min || v > x.max || v <= 0) continue; set(i, v); const e2 = err(); if (e2 < e - 1e-9) { e = e2; hit = true; } else set(i, o); } } if (!hit) break; }
   return items.map((x, i) => ({f: x.f, q: q[i]})).filter(x => x.q > 0);
 }
-const cardMi = l => { const v = {}; for (const k of MORD) v[k] = 0; for (const {f, q} of l) { const mi = microOf(f); if (mi) for (const k of MORD) v[k] += (mi[k] || 0) * q / 100; } return v; };
+const recMi = new WeakMap(); // micros de receita são a soma dos ingredientes: uma conta só por receita
+const cardMi = l => { const v = {}; for (const k of MORD) v[k] = 0; for (const {f, q} of l) { let mi; if (f.ing) { if (!recMi.has(f)) recMi.set(f, microOf(f)); mi = recMi.get(f); } else mi = microOf(f); if (mi) for (const k of MORD) v[k] += (mi[k] || 0) * q / 100; } return v; };
+// o cardápio também consulta as receitas (Gian 02/01/2027: "para ficar no repositório e ele consultar na hora de sugerir receitas ou
+// cardápio"): toda receita com c, em receitas.js, vira um modelo. Ela entra inteira, na proporção dela, e o que falta para os macros
+// vem do lado: fruta, iogurte ou whey nas doces; arroz e feijão nos pratos que já não levam grão, massa, raiz nem legume que faz as vezes deles
+let cardRecs;
+const cardRec = () => cardRecs ||= Object.values(BASE).filter(f => f.ing && f.cd).map(f => {
+  const C = window.CARDAPIO_LADO, by = (rx, c) => f.ing.reduce((a, [id, g]) => a + (rx.test(norm(food(id).n)) || (c && foodCat(food(id)) === c) ? g : 0), 0);
+  const amido = by(/arroz|macarrao|quinoa|batata|mandioca|mandioquinha|lasanha|aveia em|farinha de aveia|milho cozido/) > 40, feijao = by(/feijao|lentilha|grao de bico/) > 30, A = (n, a, b) => [n, a, b];
+  const prato = [...(amido ? [] : [A(C.arroz, 0, 300)]), ...(feijao ? [] : [A(C.feijao, 0, 140)]), A(C.azeite, 0, 15)], lanche = [...(f.dc ? [A(C.iogurte, 0, 250), A(C.whey, 0, 40)] : [A(C.clara, 0, 150)]), A(C.fruta, 0, 200), A(C.castanha, 0, 30)];
+  const un = /^(unidade|fatia|pedaço|caneca)$/.test(f.un), eu = [f, un && f.u < 110 ? f.u : f.u * (un ? 0.5 : 0.6), f.u * (f.u < 110 ? 3 : un ? 2 : 1.8)];
+  return {m: f.cd, n: f.n, rec: f, st: un ? f.u / (f.u < 110 ? 1 : 2) : 0, leg: by(/^$/, 'vegetal') >= 80, i: [eu, ...lanche], ip: [eu, ...prato]}; // st: o que é de contar entra inteiro ou pela metade
+});
 let cardMemo = {};
 function cardGen(P, ms = pmeals(P)) {
   const key = JSON.stringify([P.meals, ms, S.settings.avoid, restrOn(), (S.settings.gen || {}).sex, (S.settings.gen || {}).born, COUNTRY]);
   if (cardMemo.key === key) return cardMemo.r;
   const MG = microGoals(), ok = n => { const f = genFood(n); return f && !avoided(f.id) && !hardHere(f) && !(allergyOn() && isDish(f)) ? f : null; }, out = {}, used = new Set();
-  const lst = n => (Array.isArray(n) ? n : [n]).map(ok).filter(Boolean), isFolha = f => f.k < 30 && /^(alface|rucula|agriao|acelga|chicoria|almeirao|salada|espinafre cru|couve manteiga crua|folhas|mix de folhas)/.test(norm(f.n));
+  const lst = n => n.ing ? (avoided(n.id) || n.ing.some(([id]) => { const x = food(id); return hardHere(x) || (allergyOn() && (isDish(x) || x.ind)); }) ? [] : [n]) : (Array.isArray(n) ? n : [n]).map(ok).filter(Boolean), isFolha = f => f.k < 30 && /^(alface|rucula|agriao|acelga|chicoria|almeirao|salada|espinafre cru|couve manteiga crua|folhas|mix de folhas)/.test(norm(f.n));
   ms.forEach((m, mi) => {
     const base = (P.meals[m.id] || []).map(it => ({f: food(it.opts[0]?.f), q: it.opts[0]?.q || 0})).filter(x => x.f && x.q > 0);
     const keep = base.filter(x => CARD_KEEP(x.f)), eat = base.filter(x => !keep.includes(x)), T = cardSum(eat);
@@ -5928,11 +5943,11 @@ function cardGen(P, ms = pmeals(P)) {
     if (kind === 'p') for (const x of eat) { const c = foodCat(x.f), l = c === 'fruta' ? 'fruta' : c === 'vegetal' ? (isFolha(x.f) ? 'folha' : 'legume') : ''; if (l && lado.length < 4) lado.push({...x, l}); }
     const main = eat.filter(x => !lado.some(y => y.f === x.f)).sort((a, b) => b.f.p * b.q - a.f.p * a.q)[0], cand = [];
     const veg = /vegetariano|vegano/.test(restrOn().join()), melhor = (T_, ti) => { // monta o modelo, prova as opções de cada lista e fica com a que mais se aproxima
-      const rows = T_.i.map(([n, a, b]) => ({l: lst(n), a, b})); if (rows.some(r => !r.l.length && (r.b == null ? false : r.a > 0))) return null;
-      const R = rows.filter(r => r.l.length), sl = lado.map(x => { const l = L[x.l].map(ok).filter(Boolean); const g = l.length ? ti * 3 % l.length : 0; return {l: [...(avoided(x.f.id) ? [] : [x.f]), ...[...l.slice(g), ...l.slice(0, g)].filter(f => f !== x.f).slice(0, 3)], x}; }).filter(x => x.l.length);
+      const rows = (kind === 'p' && T_.ip || T_.i).map(([n, a, b]) => ({l: lst(n), a, b})); if (rows.some(r => !r.l.length && (r.b == null ? false : r.a > 0))) return null;
+      const R = rows.filter(r => r.l.length), sl = lado.filter(x => !(T_.leg && x.l === 'legume')).map(x => { const l = L[x.l].map(ok).filter(Boolean); const g = l.length ? ti * 3 % l.length : 0; return {l: [...(avoided(x.f.id) ? [] : [x.f]), ...[...l.slice(g), ...l.slice(0, g)].filter(f => f !== x.f).slice(0, 3)], x}; }).filter(x => x.l.length);
       const pick = R.map(() => 0), ps = sl.map((_, i) => 0);
       const mk = () => {
-        const items = R.map((r, i) => { const f = r.l[pick[i]]; return r.b == null ? {f, q: r.a, fix: 1} : {f, min: r.a, max: r.b}; }), seen = new Set(items.map(x => x.f.id));
+        const items = R.map((r, i) => { const f = r.l[pick[i]]; return r.b == null ? {f, q: r.a, fix: 1} : {f, min: r.a, max: r.b, st: !i && T_.st || 0}; }), seen = new Set(items.map(x => x.f.id));
         sl.forEach((s, i) => { const f = s.l[ps[i]]; if (seen.has(f.id) || items.some(y => norm(y.f.n).split(' ')[0] === norm(f.n).split(' ')[0])) return; seen.add(f.id); const q0 = s.x.q; items.push({f, fix: 1, q: s.x.l === 'fruta' ? Math.min(200, Math.max(50, Math.round(q0 * s.x.f.c / (f.c || 1) / 5) * 5)) : Math.min(150, Math.max(30, Math.round(q0 / 5) * 5))}); });
         const l = cardSolve(items, T, tol), t = cardSum(l), v = cardMi(l);
         const e = Math.max(...['k', 'p', 'c', 'g'].map(x => Math.abs(t[x] - T[x]) / tol[x]));
@@ -5943,14 +5958,15 @@ function cardGen(P, ms = pmeals(P)) {
       for (let r = 0, j0 = 1e9; r < 2 && best.j < j0 - 0.02; r++) { j0 = best.j; for (const [arr, src] of [[pick, R], [ps, sl]]) src.forEach((s, i) => { const o = arr[i]; let bi = o; for (let j = 0; j < Math.min(s.l.length, 7); j++) { if (j === o) continue; arr[i] = j; const x = mk(); if (x.j < best.j - 0.02) { best = x; bi = j; } } arr[i] = bi; }); }
       return best;
     };
-    window.CARDAPIO.forEach((t, ti) => {
-      if (!t.m.includes(kind)) return;
+    [...window.CARDAPIO, ...cardRec()].forEach((t, ti) => {
+      if (!t.m.includes(kind) || cand.some(x => x.n === t.n)) return;
       const r = melhor(t, ti + mi); if (!r || r.e > 1) return;
-      const p0 = r.l.slice().sort((a, b) => b.f.p * b.q - a.f.p * a.q)[0], c0 = r.l.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0];
+      const pt = t.rec ? r.l.flatMap(x => partsOf(x.f, x.q).map(([f, q]) => ({f, q}))) : r.l; // a receita conta pelo que leva, para não repetir a proteína
+      const p0 = pt.slice().sort((a, b) => b.f.p * b.q - a.f.p * a.q)[0], c0 = pt.slice().sort((a, b) => b.f.c * b.q - a.f.c * a.q)[0];
       // o que fica bem abaixo do principal naquela refeição (mais de um décimo da meta do dia) é dito na tela
       const low = MORD.filter(k => k !== 'na' && k !== 'vd' && (b0[k] - r.v[k]) / MG[k] > 0.1);
-      const n1 = genFood(t.i[0][0][0]) ? r.l.find(x => t.i[0][0].includes(x.f.n)) : null;
-      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, r: t.r, v: t.v, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + ti * 0.002});
+      const n1 = !t.rec && genFood(t.i[0][0][0]) ? r.l.find(x => t.i[0][0].includes(x.f.n)) : null;
+      cand.push({id: 't' + slug(t.n), n: t.n.replace('#', n1 ? n1.f.n.replace(/^Queijo c/, 'C') : ''), l: [...r.l, ...keep], t: addM(r.t, cardSum(keep)), low, p0, c0, r: t.r, v: t.v, rec: t.rec ? 1 : 0, j: r.j + (used.has('t' + slug(t.n)) ? 0.25 : 0) + (t.v && !veg ? 0.8 : 0) + (t.rec ? 0.05 : ti * 0.002)});
     });
     // variedade: a proteína muda em relação ao plano e às outras; só depois repete a proteína com outro acompanhamento
     // primeiro as 5 mais variadas; as que sobram viram outras levas, com a mesma regra, para quem pede "Ver outras" (Gian 02/01)
@@ -5960,7 +5976,7 @@ function cardGen(P, ms = pmeals(P)) {
       const res = [];
       // a leva 1 usa a reserva (r) só se faltar; da 2 em diante, prato vegetal (v) só para quem é vegetariano
       for (const falta of pg ? [1] : [0, 1]) for (const nivel of [0, 1, 2]) for (const x of cand) {
-        if (res.length >= CARD_MAX) break; if (res.includes(x) || all.includes(x) || (x.r && !falta) || (pg && x.v && !veg)) continue;
+        if (res.length >= CARD_MAX) break; if (res.includes(x) || all.includes(x) || (x.r && !falta) || (pg && x.v && !veg) || (x.rec && res.filter(y => y.rec).length >= CARD_REC)) continue;
         const todos = [{p0: main, c0: bc}, ...res];
         if (nivel === 0 ? todos.some(y => igual(x.p0, y.p0)) : todos.some(y => igual(x.p0, y.p0) && (nivel === 1 || !res.includes(y)) && igual(x.c0, y.c0))) continue;
         res.push(x);
@@ -6047,6 +6063,7 @@ function cardSee(date, mid, id) {
   openSheet(`<h2>${id ? esc(x.n) : 'Principal'}</h2><div class="small muted" style="margin-bottom:6px">${esc(m.name)}</div>
     <div class="plan-sum">${cardMac(x.t || cardSum(x.l))}</div>
     ${x.l.map(y => `<div class="plan-ro">${foodArt(y.f)}<div class="nm"><b>${esc(y.f.n)}</b>${algTag(y.f)}${outTag(y.f.id, date)}${measure(y.f, y.q) ? `<span class="med">${measure(y.f, y.q)}</span>` : ''}</div><span class="q">${fmt0(y.q)} g</span></div>`).join('')}
+    ${x.l.filter(y => y.f.ing && y.f.h).map(y => `<div class="small" style="margin-top:10px"><b>Na receita</b><div class="muted">${partsOf(y.f, y.q).map(([z, g]) => `${esc(recN(z))} ${fmtG(g)} g`).join(', ')}.</div><div style="margin-top:8px"><b>Como fazer</b></div><div class="muted">${esc(y.f.h)}</div></div>`).join('')}
     ${id && microOn() ? `<div class="small muted" style="margin-top:8px">${low ? `${low} que a principal.` : 'Vitaminas e minerais parecidos com os da principal.'}</div>` : ''}
     ${ate ? '<div class="small" style="margin-top:10px">Você já marcou comida nesta refeição. Desmarque para trocar a refeição toda.</div>' : ''}
     <div class="row" style="margin-top:14px"><button class="btn" data-action="${back ? 'card-list' : 'close-sheet'}" data-meal="${mid}" data-d="${date}">Voltar</button><div class="spacer"></div>${on ? '<span class="chip-s ok">no dia</span>' : `<button class="btn primary" data-action="card-use" data-meal="${mid}" data-v="${id}" data-d="${date}" ${ate ? 'disabled' : ''}>Usar ${cardDayN(date)}</button>`}</div>`);
