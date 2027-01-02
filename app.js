@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 192; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 197; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -1332,7 +1332,9 @@ function fxNova(e, a, scr) {
   return scr === 'alim:despensa' || cur.area === 'desafios' || scr === 'corpo:dia' && a === a.parentElement.firstElementChild || scr === 'alim:plano' && a.matches('.prefs-btn');
 }
 // véu: o conteúdo some aos poucos ao chegar no menu do alto, e a cor da faixa, a curva e as folhas continuam passando por
-// trás dele (Gian 01/01). Cada faixa tem o seu, da sua cor, preso no alto da tela e recortado nela: só CSS, sem conta na rolagem
+// trás dele (Gian 01/01). Cada faixa tem o seu, da sua cor, preso no alto da tela: só CSS, sem conta na rolagem.
+// Antes de grudar ele sobra para cima da faixa, e quem o esconde é a faixa de cima, que fica por cima da de baixo e leva a curva
+// entre as duas. Nada de overflow em volta dele: no iPhone ele passava a andar atrasado e deixava o conteúdo à mostra (Gian 02/01)
 const VEU = '<div class="veu" aria-hidden="true"><i></i></div>';
 // agrupa em faixas o que a tela acabou de desenhar. Roda antes de devolver a posição, para nada andar na tela
 const fxOlho = 'IntersectionObserver' in window ? new IntersectionObserver(l => l.forEach(x => x.target.classList.toggle('fx-para', !x.isIntersecting)), {rootMargin: '80px'}) : null;
@@ -1355,9 +1357,12 @@ function faixas() {
   });
   G.forEach((g, i) => {
     const s = document.createElement('div'); s.className = 'fx'; s.style.setProperty('--f', C[i]);
-    s.innerHTML = '<div class="fx-f"></div>' + fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i]) + veu; s.append(...g); view.append(s);
+    const corte = fxCorte(i, i ? C[i - 1] : 'var(--e-fundo)', C[i]), em = !veu ? null : i ? view.lastElementChild : $('#cena');
+    if (veu) s.style.zIndex = G.length - i;
+    em?.querySelector(':scope > .fx-c')?.remove(); em?.insertAdjacentHTML('beforeend', corte);
+    s.innerHTML = '<div class="fx-f"></div>' + (veu || corte); s.append(...g); view.append(s);
   });
-  { const t = $('#cena .est-t'), s = view.querySelector('.fx-c'); if (t && s) s.after(t); } // a conta da estampa fica embaixo da curva
+  { const t = $('#cena .est-t'), s = view.querySelector('.veu'); if (t && s) s.after(t); } // a conta da estampa fica embaixo da curva
   document.body.style.setProperty('--fim', C[C.length - 1] || 'var(--page)');
   if (fxOlho) document.querySelectorAll('.capa-p, .fx-c, #view .bandeiras').forEach(e => fxOlho.observe(e));
   view.querySelector('.bandeiras')?.style.setProperty('--t', fxT()); altoCor();
@@ -1367,7 +1372,7 @@ function altoCor() {
   if (lockY != null) return;
   const R = document.documentElement, com = document.body.classList.contains('com-capa'); let c = com ? 'var(--e-fundo)' : '';
   if (com) for (const f of view.querySelectorAll(':scope > .fx')) { if (f.getBoundingClientRect().top > 42) break; c = f.style.getPropertyValue('--f'); }
-  if (R.dataset.alto !== c) { R.dataset.alto = c; R.style.backgroundColor = c; }
+  if (R.dataset.alto !== c) { R.dataset.alto = c; R.style.backgroundColor = c; R.style.setProperty('--alto', c); }
   const cor = com ? getComputedStyle(R).backgroundColor : getComputedStyle(R).getPropertyValue('--page').trim();
   document.querySelectorAll('meta[name=theme-color]').forEach(m => { if (m.content !== cor) m.content = cor; });
   if (estMinha && com && cur.area === 'desafios') estMinha.some();

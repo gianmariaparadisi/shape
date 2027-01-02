@@ -1598,16 +1598,20 @@ main.faixas { max-width: none; padding: 0; position: relative; isolation: isolat
 .fx-f { position: absolute; inset: -1px 0 0; z-index: -2; background: var(--f); }
 .fx-c { position: absolute; left: 0; right: 0; top: -86px; height: 86px; z-index: -1; pointer-events: none; }
 .ondas, .onda { position: absolute; inset: 0; width: 100%; height: 86px; overflow: visible; }
-.ondas { clip-path: inset(-60px 0 0); } /* daqui para baixo a cor é a da faixa, e a curva não pode tapar o conteúdo */
+.ondas { clip-path: inset(-60px 0 -1px); } /* daqui para baixo a cor é a da faixa, e a curva não pode tapar o conteúdo */
 .ramo { position: absolute; left: 0; right: 0; top: -60px; height: 190px; overflow: hidden; }
 .ramo > .pc { translate: 0 60px; }
 /* véu do menu do alto: tapa só o conteúdo; a curva e as folhas passam por cima dele */
-.veu { position: absolute; inset: 0; overflow: clip; pointer-events: none; z-index: 3; }
+.veu { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .veu > i { --v: calc(var(--hh, 0px) + 26px); display: block; position: sticky; top: 0; height: var(--v); margin-top: calc(-1 * var(--v)); background: linear-gradient(var(--f, var(--e-fundo)) calc(100% - 40px), transparent); }
-.com-veu .fx-c { z-index: 4; }
-.cena > .capa { overflow: clip; }
-.cena .capa-p { z-index: 4; pointer-events: none; }
-.fx > .section-title:nth-child(4) { margin-top: 10px; }
+.com-veu .fx-c { z-index: 4; top: auto; bottom: 0; }
+.com-capa .cena { position: relative; z-index: 1; }
+.cena > .fx-c { z-index: 0; top: auto; bottom: 0; }
+.cena > .capa { overflow: visible; }
+.cena .capa-p { z-index: 4; pointer-events: none; clip-path: inset(calc(-1 * var(--hh, 0px)) 0 0); }
+/* instalado no iPhone, a faixa do relógio copia a cor do que está preso no alto: esta tira, da cor da faixa que passa ali */
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { .com-capa .top::after { content: ''; position: absolute; inset: 0 0 auto; height: 6px; z-index: -1; background-color: var(--alto, var(--e-fundo)); } } }
+.fx > .section-title:nth-child(3) { margin-top: 10px; }
 .fx > .btn:last-child { margin-bottom: 36px; }
 .fx > .btn.soft { background: color-mix(in srgb, var(--card) 72%, var(--accent-btn)); color: var(--sec-strong); }
 /* a mesma função, a mesma letra e a mesma forma */

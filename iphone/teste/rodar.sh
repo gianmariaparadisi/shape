@@ -40,6 +40,9 @@ tocar() {
   # instalado, e o app sai da frente, vivo, para não gastar o processador desenhando (o console dele ainda é lido no fim)
   xcrun simctl install "$S" build/teste/Build/Products/Debug-iphonesimulator/Vizinho.app
   xcrun simctl launch "$S" com.apple.Preferences || true; sleep 15
+  # fotos da rolagem em andamento (ver Toques.swift)
+  rm -f /tmp/shape-rolando; mkdir -p "$SAIDA/rola"
+  ( n=10; while sleep 0.2; do [ -e /tmp/shape-rolando ] && [ $n -lt 40 ] && { xcrun simctl io "$S" screenshot "$SAIDA/rola/$n.png" >/dev/null 2>&1; n=$((n+1)); }; done ) & ROLA=$!
   # segunda tentativa só se o Xcode nem conseguiu começar o teste; teste que começou e falhou não se repete
   for vez in 1 2; do
     hora "tocando ($vez)"; rm -rf "$SAIDA/toques.xcresult"; R=0
@@ -50,6 +53,7 @@ tocar() {
     if grep -q "Test Case" "$SAIDA/toques.txt" && ! grep -q "Failed to launch.*Vizinho.*Timed out" "$SAIDA/toques.txt"; then break; fi
     echo "O teste nem começou:"; tail -c 3000 "$SAIDA/toques.txt"
   done
+  kill "$ROLA" 2>/dev/null || true
   sleep 3; xcrun xcresulttool export attachments --path "$SAIDA/toques.xcresult" --output-path "$SAIDA/fotos" > /dev/null || true
   return $R
 }

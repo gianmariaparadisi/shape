@@ -55,6 +55,12 @@ final class Toques: XCTestCase {
         // só fotos: a estampa e o menu do alto com a tela rolada
         web.buttons["Perfil"].firstMatch.tap(); sleep(2); foto("perfil")
         web.buttons["Dieta"].firstMatch.tap(); sleep(2); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
+        // com o dedo ainda na tela: o rodar.sh tira fotos enquanto este arquivo existir, para ver se o véu do alto acompanha
+        FileManager.default.createFile(atPath: "/tmp/shape-rolando", contents: nil); sleep(1)
+        for (de, ate) in [(0.8, 0.3), (0.8, 0.3), (0.3, 0.8)] {
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: de)).press(forDuration: 0.1, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: ate)), withVelocity: 60, thenHoldForDuration: 0.1)
+        }
+        try? FileManager.default.removeItem(atPath: "/tmp/shape-rolando"); sleep(1)
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
         web.buttons["Sair da conta"].tap()
