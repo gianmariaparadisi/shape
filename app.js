@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 193; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 194; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -140,7 +140,7 @@ for (const [k, v] of Object.entries(window.SEM_VALOR || {})) { const f = BASE['b
 // uma linha por alimento (Gian 01/01): nome do dia a dia, o repetido entre as tabelas vale como um só (grupos.js)
 for (const [k, n] of Object.entries(window.NOMES || {})) if (BASE['b:' + k]) BASE['b:' + k].n = n;
 for (const [k, v] of Object.entries(window.IGUAIS || {})) { const f = BASE['b:' + k], t = BASE['b:' + v]; if (!f || !t) continue; Object.assign(f, {n: t.n, hide: true, to: t.id}); const M = (window.MICRO || {f: {}}).f; if (!M[t.id] && M[f.id]) t.mp ||= f.id; } // vitaminas de um valem para o outro
-for (const k of window.FORA || []) if (BASE['b:' + k]) BASE['b:' + k].hide = true;
+for (const k of [...(window.FORA || []), ...(window.REC_FORA || [])]) if (BASE['b:' + k]) BASE['b:' + k].hide = true;
 for (const [k, [t, kc, p, c, g, u, tg]] of Object.entries(window.MERC_OLD || {})) { const b = BASE['b:' + t], id = 'o:' + k; if (b) BASE[id] = {id, n: b.n, k: kc, p, c, g, u: u || null, un: u ? 'porção' : '', base: true, hide: true, to: b.id, ...(tg ? {tg} : {})}; }
 for (const f of Object.values(BASE)) while (f.to && BASE[f.to].to) f.to = BASE[f.to].to;
 for (const [k, v] of Object.entries(window.OUTRO_NOME || {})) if (BASE['b:' + k]) BASE['b:' + k].al = v.split(';');
@@ -157,7 +157,7 @@ function recMake(o) { // {id, n, ing, y, un, ...}: soma por 100 g do prato pront
   const u = s * o.y || 1;
   return {...o, u: r1(u), un: o.un || 'porção', base: true, ...Object.fromEntries(Object.entries(t).map(([m, v]) => [m, r1(v / u * 100)]))};
 }
-for (const r of (window.RECEITAS || [])) { const id = 'r:' + slug(r.n); BASE[id] = recMake({id, rb: id, n: r.n, ing: r.i, y: r.y, un: r.un, x: r.x, h: r.h, m: r.m, rgrp: r.grp}); }
+for (const r of (window.RECEITAS || [])) { const id = 'r:' + slug(r.n); BASE[id] = recMake({id, rb: id, n: r.n, ing: r.i, y: r.y, un: r.un, x: r.x, h: r.h, m: r.m, rgrp: r.grp, v: r.v}); }
 for (const [k, v] of Object.entries(window.OUTRO_NOME2 || {})) { const f = BASE[/^r:/.test(k) ? k : 'b:' + k]; if (f) f.al = [...(f.al || []), ...v.split(';')]; }
 // grupos da busca: gr = nome, gi = ordem dentro dele; GMAIN = o alimento que aparece na linha do grupo
 const GMAIN = {};
@@ -168,6 +168,17 @@ for (const [n, m, ids] of window.GRUPOS || []) {
   if (!norm(l[0].n).includes(norm(n))) l[0].al = [...(l[0].al || []), norm(n)]; // "carne moída" acha o patinho moído
 }
 for (const f of Object.values(BASE)) if (f.to && BASE[f.to].gr) f.gr = BASE[f.to].gr;
+/* variações de uma receita (Gian 02/01/2027: "taco de frango é super comum"; "taco de avestruz pode, mas não nas nossas opções").
+   RFAM[nome] = ids, a principal primeiro. Cada variação é uma receita r: normal; a busca mostra uma linha só e a folha tem os botões
+   para trocar. "Outro" põe qualquer alimento no lugar do recheio. f.v = {f: nome, w: o que se escolhe, p: 'Taco de *', l: rótulo, s: ids do recheio} */
+const RFAM = {};
+for (const f of Object.values(BASE)) if (f.v) (RFAM[f.v.f] ||= []).push(f.id);
+const nomesVis = new Set(Object.values(BASE).filter(f => !f.hide && !f.ing).map(f => norm(f.n)));
+for (const L of Object.values(RFAM)) {
+  L.sort((a, b) => BASE[a].v.o - BASE[b].v.o);
+  for (const id of L) { const f = BASE[id], n = /^Hamb/.test(f.n) ? norm(f.n) : norm(f.n).replace(/ caseir[oa]\b/, ''), A = [n, n.replace(/ com /, ' de '), n.replace(/ de /, ' com ')].filter((x, i, a) => x !== norm(f.n) && !nomesVis.has(x) && a.indexOf(x) === i); f.al = [...(f.al || []), ...A]; } // "tapioca de frango" e "tapioca com frango"
+}
+for (const L of Object.values(RFAM)) for (const id of L) { delete BASE[id].gr; delete BASE[id].gi; } // a linha delas é a da receita, nunca escondida no "+ 3 tipos" de um prato pronto
 const recId = o => `x:${encodeURIComponent(o.n.replace(/~/g, ''))}~${(o.rb || '').slice(2)}~${o.y}~${o.ing.map(([id, g]) => id + '=' + r1(g)).join('~')}`;
 function recVirt(id) {
   if (id in recMemo) return recMemo[id];
@@ -298,9 +309,24 @@ function famOf(f) {
 }
 const famRank = (f, fm) => f.id === GMAIN[fm] || (!GMAIN[fm] && normW(f.n) === normW(fm)) ? -1 : BASE[f.id]?.gi ?? 999;
 const famSort = (l, fm) => l.sort((a, b) => famRank(a, fm) - famRank(b, fm) || a.n.localeCompare(b.n, 'pt-BR'));
+// as variações da mesma receita viram uma linha: "Taco: carne, frango, camarão e mais 6". Só uma bateu com a busca: fica o nome dela
+function recFold(list) {
+  const by = {}; for (const f of list) if (f.v && BASE[f.id] === f) (by[f.v.f] ||= []).push(f);
+  const done = {};
+  return list.flatMap(f => {
+    const l = f.v && BASE[f.id] === f && by[f.v.f]; if (!l || l.length < 2) return [f];
+    if (done[f.v.f]) return []; done[f.v.f] = 1;
+    l.sort((a, b) => RFAM[f.v.f].indexOf(a.id) - RFAM[f.v.f].indexOf(b.id));
+    const ok = l.filter(x => !avoided(x.id)), me = ok.length ? ok : l.filter(recMeu), L = me.length ? me : l;
+    return [{...L[0], n: f.v.f, vs: L.slice(0, 3).map(x => x.v.l).join(', ') + (L.length > 3 ? ` e mais ${L.length - 3}` : '')}];
+  });
+}
+const recMeu = f => !f.v.s.some(avoided); // o recheio a pessoa come; o resto dá para trocar
+const vsHtml = f => f.vs ? `<small class="rv-s">${esc(f.vs)}</small>` : '';
 // lista da busca com uma linha por alimento: a linha é o mais comum dele, e "+ 6 tipos" abre os outros logo abaixo.
 // Sem um mais comum (sucos, bolos), a linha é só o nome do grupo. row(f, é variação, botão)
 function famFold(list, max, row) {
+  if (!sheetCtx || !sheetCtx.sub) list = recFold(list);
   const out = [], by = {}; for (const f of list) { const fm = famOf(f); if (fm) (by[fm] ||= []).push(f); }
   const done = {};
   for (const f of list) {
@@ -2266,17 +2292,18 @@ function pickFood(title, onPick, opts = {}) {
     const subOn = f => sheetCtx.sub && sheetCtx.sub.opts.some((o, i) => i && o.f === f.id);
     const refF = sheetCtx.ref && sheetCtx.ref.f ? food(sheetCtx.ref.f) : null;
     // a bolinha marca mais de um; tocar no nome segue abrindo a quantidade
-    const ck = f => sheetCtx.multi ? `<button class="sel-b ${sheetCtx.sel.includes(f.id) ? 'on' : ''}" data-action="sel-toggle" data-id="${esc(f.id)}" aria-pressed="${sheetCtx.sel.includes(f.id)}" aria-label="Marcar ${esc(f.n)}"><i></i></button>` : '';
-    const row = (f, sub, more = '') => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}${more}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : ''}${avoidTag(f.id) || algTag(f)}${f.ing ? `<span class="tag">${isMyRec(f) ? 'sua receita' : 'receita'}</span>` : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${sheetCtx.ing ? '' : sheetCtx.ref ? `≈ ${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}` : f.u && (f.fam || f.ing) ? `${fmt0(f.k * f.u / 100)} kcal · ${LM.p} ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} /100 g`}${more}</span>${ck(f)}</li>`;
+    const ck = f => sheetCtx.multi && !f.vs ? `<button class="sel-b ${sheetCtx.sel.includes(f.id) ? 'on' : ''}" data-action="sel-toggle" data-id="${esc(f.id)}" aria-pressed="${sheetCtx.sel.includes(f.id)}" aria-label="Marcar ${esc(f.n)}"><i></i></button>` : '';
+    const row = (f, sub, more = '') => sheetCtx.sub ? `<li data-action="sub-toggle" data-id="${esc(f.id)}" class="sub-r ${sub ? 'fam-v' : ''} ${subOn(f) ? 'on' : ''} ${refF && subNear(refF, f) ? 'near' : ''}">${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : refF && !subNear(refF, f) ? FAR_TAG : ''}${f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}</span><span class="mac">${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}${more}</span><i class="sub-ck" aria-hidden="true"></i></li>` : `<li data-action="pick-food" data-id="${esc(f.id)}"${sub ? ' class="fam-v"' : ''}>${foodArt(f)}<span class="nm">${esc(f.n)}${noFit(f) ? NOFIT_TAG : ''}${avoidTag(f.id) || algTag(f)}${f.ing ? `<span class="tag">${isMyRec(f) && !f.mk ? 'sua receita' : 'receita'}</span>` : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">meu</span>'}${vsHtml(f)}</span><span class="mac">${sheetCtx.ing ? '' : sheetCtx.ref ? `≈ ${fmt0(refQ(f))} g${costTxt(f.id, refQ(f))}` : f.u && (f.fam || f.ing) ? `${fmt0(f.k * f.u / 100)} kcal · ${LM.p} ${fmt0(f.p * f.u / 100)} /${esc(f.un)}` : `${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} /100 g`}${more}</span>${ck(f)}</li>`;
     let out = famFold(list, 60, row);
+    const mk = t && !list.length && !sheetCtx.ing && !sheetCtx.sub ? recMount(t, every) : null; if (mk) { list = [mk]; out = [row(mk)]; }
     // pedaços do que foi escrito: quando nada bate com tudo, ou quando são duas comidas ("arroz com feijão")
     const PT = t ? foodParts(t, sheetCtx.ing ? every.filter(f => !f.ing) : every) : {parts: []}, pts = [];
     // "bife a cavalo" existe: "cavalo" só acharia ele mesmo, então não há o que separar
-    if (out.length) { const got = new Set(list); PT.parts = PT.parts.filter(p => p.l.some(f => !got.has(f))); if (PT.parts.length < 2) PT.parts = []; }
-    if (t && (!out.length || PT.joined || PT.parts.length > 1)) for (const p of PT.parts) {
+    if (mk) PT.parts = []; else if (out.length) { const got = new Set(list); PT.parts = PT.parts.filter(p => p.l.some(f => !got.has(f))); if (PT.parts.length < 2) PT.parts = []; }
+    if (t && !mk && (!out.length || PT.joined || PT.parts.length > 1)) for (const p of PT.parts) {
       const w0 = p.w.split(' ')[0], cru = f => /\bcr[ua]a?$/.test(normW(f.n)), at = f => qKey(f).indexOf(' ' + stem(w0)), one = {}, isMain = f => f.id === GMAIN[famOf(f)], whole = f => qKey(f).split(' ').some(x => stem(x) === stem(w0));
-      const l = p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || curado(b) - curado(a) || isMain(b) - isMain(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.ind ? 1 : 0) - (b.ind ? 1 : 0) || a.n.length - b.n.length)
-        .filter(f => { const fm = famOf(f); if (!fm) return true; if (one[fm]) return false; return (one[fm] = 1); }); // da mesma família, só o comum
+      const l = recFold(p.l.filter(f => !sheetCtx.ref || refQ(f)).sort((a, b) => whole(b) - whole(a) || curado(b) - curado(a) || isMain(b) - isMain(a) || isGeneric(b) - isGeneric(a) || (at(a) > 0) - (at(b) > 0) || cru(a) - cru(b) || (a.ind ? 1 : 0) - (b.ind ? 1 : 0) || a.n.length - b.n.length)
+        .filter(f => { const fm = famOf(f); if (!fm) return true; if (one[fm]) return false; return (one[fm] = 1); })); // da mesma família, só o comum
       if (!l.length) continue;
       // o título com o acento certo, mesmo que a pessoa tenha escrito sem
       const lab = p.w.split(' ').map(w => accOf(w, [...l.slice(0, 3).map(f => f.n), AC.q])).join(' ').toLowerCase();
@@ -2317,7 +2344,7 @@ function pickAgain(c, sel = c.sel) {
   pickFood(c.title || 'Buscar alimento', c.onPick, o); sheetCtx.confirmLabel = c.confirmLabel; sheetCtx.onClose = c.onClose;
 }
 // alimento novo (criado ou pelo código) com outros já marcados: entra na seleção
-const pickNew = (c, id) => { if (c.sel && c.sel.length) return pickAgain(c, [...new Set([...c.sel, id])]); sheetCtx = c; quantityStep(id); };
+const pickNew = (c, id) => { if (c.sel && c.sel.length) return pickAgain(c, [...new Set([...c.sel, id])]); sheetCtx = c; if (c.ing) return c.onPick(id); quantityStep(id); };
 
 function quantityStep(foodId, initialQ) {
   const f = food(foodId);
@@ -2892,7 +2919,7 @@ const avoidMap = () => S.settings.avoid || (S.settings.avoid = {});
 // a composição: com alergia, intolerância ou glúten, ficam fora das sugestões automáticas ("confira o rótulo").
 const TAG_RX = {
   boi: /^(patinho|alcatra|carne(?! de (soja|frango|porco|peixe))|bife(?! de (frango|soja))|file mignon|contra ?file|coxao|maminha|picanha|musculo|acem|fraldinha|cupim|costela(?! suina)|lagarto|miolo|paleta|hamburguer(?! (de )?(soja|frango|vegetal|peixe))|almondega|figado(?! de galinha)|cordeiro|cabrito|steak|rosbife|cozido de carne)/,
-  frango: /^(peito de frango|frango|sobrecoxa|coxa(?!o)|asa\b|file de frango|peru\b|chester|pato|figado de galinha|galinha|peito de peru|nuggets?)|(?<!ovos? )\bde (frango|galinha|peru|pato)\b/,
+  frango: /^(peito de frango|frango|sobrecoxa|coxa(?!o)|asa\b|file de frango|peru\b|chester|pato|avestruz|figado de galinha|galinha|peito de peru|nuggets?)|(?<!ovos? )\bde (frango|galinha|peru|pato)\b/,
   porco: /^(lombo|pernil|porco|bisteca|costela suina|bacon|presunto|apresuntado|linguica|salame|mortadela|salsicha|copa\b|toucinho|torresmo|panceta|lombo canadense|pastrami|blanquet)|\bde porco\b|\bsuin[oa]s?\b/,
   frutos_mar: /^(camarao|lula|polvo|marisco|mexilhao|ostra|siri|caranguejo|lagosta|vieira|kani|surimi|frutos do mar)|camarao|paella|frutos do mar|mariscos?\b|lagosta|caranguejo|\bsiri\b|mexilh|\bostras?\b|\blulas?\b|\bpolvo\b|\bkani\b/,
   // prato com peixe no meio do nome (Gian 23/12: o nome do prato não diz tudo)
@@ -3634,6 +3661,7 @@ function extraSheet(mealId, id) {
 
 // o comum e as marcas ou tipos dele, para trocar no diário (Gian 23/12; no plano alimentar não entra marca)
 function famMembers(f) {
+  if (f && f.v) return RFAM[f.v.f].map(id => BASE[id]);
   const fm = f && famOf(f); if (!fm) return [];
   return famSort(allFoods().filter(x => famOf(x) === fm), fm);
 }
@@ -4343,6 +4371,7 @@ function mealDict(mid, date) {
   put('suco de laranja', BASE['b:laranja-pera-suco']); put('clara', BASE['b:clara-de-ovo-cozida']); put('refrigerante', BASE['b:refrigerante-comum']); put('refri', BASE['b:refrigerante-comum']); put('cerveja', BASE['b:cerveja-comum']); put('cafezinho', BASE['b:cafe-coado-sem-acucar']); put('batata frita', BASE['b:batata-inglesa-frita']); put('ovo inteiro', D.get('ovo').f, D.get('ovo').alt);
   // "peixe frito" acha o "Peixe refogado ou frito"; "peixe", o mais comum do grupo
   for (const f of all) { const m = /^(.+) (\S+) ou (\S+)$/.exec(f.ibge ? f.n : ''); if (m) { put(m[1] + ' ' + m[2], f); put(m[1] + ' ' + m[3], f); if (/^assad/.test(m[3]) && f.gr !== 'Frango') put(m[1] + ' ' + m[3].replace('assad', 'grelhad'), f); } }
+  for (const [n, L] of Object.entries(RFAM)) if (!nomesVis.has(norm(n).replace(/ caseir[oa]$/, ''))) put(n.replace(/ caseir[oa]$/, ''), food(L[0]), L.slice(1).map(food)); // só "batata recheada": a mais comum
   for (const [g, id] of Object.entries(GMAIN)) put(g, food(id), famMembers(food(id)).slice(1, 14));
   D.set('bife', {f: null, w: 'bife', alt: base.filter(f => unKey((medOf(f).p || [''])[0]) === 'bife')});
   // preparações das tabelas TACO e IBGE e lanches: só pelo nome inteiro. "Arroz com feijão" são dois alimentos
@@ -4623,6 +4652,57 @@ function recOpen(o, f, q) {
   rc = {open: recTap, ...o, n: f.n, rb: f.rb || '', y: f.y, un: f.un, h: f.h, x: f.x || [], ing: f.ing.map(x => [...x]), q, id0: f.id, q0: q};
   recSheet();
 }
+// receita com variações: as opções, qual está escolhida e a troca de uma pela outra sem perder o que a pessoa mudou no resto
+const famRec = c => { const b = c.rb && BASE[c.rb]; return b && b.v ? b : null; };
+const curto = n => { const t = n.toLowerCase().replace(/\s*\(.*?\)/g, ''), m = /^(?:carne de (?!sol|soja))?(.+?) (?=(?:grelhad|cozid|assad|refogad|frit|desfiad|ensopad|moíd|cru|em pedaços|em conserva|sem |com ))/.exec(t); return m ? m[1] : t; };
+const recNome = (b, x) => { const n = b.v.p.replace('*', curto(x.n)); return n[0].toUpperCase() + n.slice(1); };
+function recOutro(c) { // o alimento que entrou pelo "Outro" no lugar do recheio
+  const b = famRec(c); if (!b) return null;
+  if (c.oth && c.ing.some(x => x[0] === c.oth)) return c.oth;
+  const x = c.ing.find(([id]) => !b.ing.some(y => y[0] === id) && food(id) && c.n === recNome(b, food(id))); return x ? x[0] : null;
+}
+const recAuto = c => { const b = famRec(c), o = recOutro(c); return RFAM[b.v.f].some(id => BASE[id].n === c.n) || !!(o && c.n === recNome(b, food(o))); };
+function recVar(id) {
+  const c = rc, A = famRec(c), B = BASE[id], o = recOutro(c), open = c.open, auto = recAuto(c); if (!B || (A.id === id && !o)) return;
+  recEdit(() => {
+    const ing = [];
+    for (const [k, g] of B.ing) { const a = A.ing.find(x => x[0] === k), m = c.ing.find(x => x[0] === k); if (!a || (m && Math.abs(m[1] - a[1]) < 0.06) || (!m && A.v.s.includes(k))) ing.push([k, g]); else if (m) ing.push([k, m[1]]); }
+    for (const [k, g] of c.ing) if (k !== o && !A.ing.some(x => x[0] === k) && !ing.some(x => x[0] === k)) ing.push([k, g]);
+    Object.assign(c, {ing, rb: id, y: B.y, un: B.un, h: B.h, x: B.x, oth: null}, auto ? {n: B.n} : {});
+  }, open);
+}
+function recPoe(fid) { // "Outro": o recheio sai e entra este, no mesmo peso
+  const c = rc, b = famRec(c), o = recOutro(c), auto = recAuto(c), open = c.open, x = food(fid); if (!b || !x) return;
+  const same = RFAM[b.v.f].find(id => BASE[id].v.s.length === 1 && BASE[id].v.s[0] === fid); if (same) return recVar(same);
+  recEdit(() => {
+    const out = o ? [o] : b.v.s, i = c.ing.findIndex(y => out.includes(y[0])), g = c.ing.filter(y => out.includes(y[0])).reduce((a, y) => a + y[1], 0) || 50;
+    c.ing = c.ing.filter(y => !out.includes(y[0])); const e = c.ing.find(y => y[0] === fid);
+    if (e) e[1] += g; else c.ing.splice(i < 0 ? c.ing.length : i, 0, [fid, g]);
+    c.oth = fid; if (auto) c.n = recNome(b, x);
+  }, open);
+}
+// "taco de avestruz": não está nas opções, mas a pessoa escreveu a receita e o recheio, então a linha já vem montada
+function recMount(t, all) {
+  const W = t.split(/\s+/).filter(Boolean), kw = s => normW(s).split(' ').filter(w => !/^(de|da|do|com|e|a|ao|caseir[oa])$/.test(w));
+  for (const [n, ids] of Object.entries(RFAM).sort((a, b) => b[0].length - a[0].length)) {
+    const b = BASE[ids.find(id => recMeu(BASE[id])) || ids[0]], ks = kw(b.v.p.replace('*', '')), nome = ks.length ? ks : kw(n);
+    if (!nome.every(k => W.some(w => stem(w) === stem(k)))) continue;
+    const q = W.filter(w => !nome.some(k => stem(w) === stem(k)) && !/^(de|da|do|com|e|a|ao|no|na|caseir[oa])$/.test(w)).join(' '); if (q.length < 3) return null;
+    const at = f => (' ' + normW(f.n)).indexOf(' ' + stem(normW(q).split(' ')[0])), l = foodFind(q, all).filter(f => !f.ing && at(f) >= 0);
+    const pr = f => (/\bcr[ua]a?$/.test(normW(f.n)) ? 4 : 0) + (/empanad|sopa|molho|frit|suco|diet|light/.test(normW(f.n)) ? 2 : 0) + (f.id === GMAIN[famOf(f)] ? -1 : 0);
+    const x = l.sort((a, b) => at(a) - at(b) || pr(a) - pr(b) || a.n.length - b.n.length)[0]; if (!x) return null;
+    const i = b.ing.findIndex(y => b.v.s.includes(y[0])), g = b.ing.filter(y => b.v.s.includes(y[0])).reduce((a, y) => a + y[1], 0) || 50, ing = b.ing.filter(y => !b.v.s.includes(y[0]) && y[0] !== x.id);
+    ing.splice(i < 0 ? ing.length : i, 0, [x.id, g]);
+    return {...food(recId({n: recNome(b, x), rb: b.id, y: b.y, ing})), mk: 1};
+  }
+  return null;
+}
+function recVarHtml(c) {
+  const b = famRec(c); if (!b || c.mode === 'idea') return '';
+  const o = recOutro(c), has = o || b.v.s.every(k => c.ing.some(x => x[0] === k)), L = RFAM[b.v.f].map(id => BASE[id]).filter(f => f.id === b.id || recMeu(f)), cut = c.more || L.length <= 6 ? L.length : 5;
+  const S = L.slice(0, cut); if (!S.includes(b)) S.push(b);
+  return `<div class="rc-v" role="group" aria-label="${esc(b.v.w)}"><span class="small muted">${esc(b.v.w)}</span><div class="chips">${S.map(f => { const on = has && !o && f.id === b.id; return `<button class="chip ${on ? 'on' : ''}" data-action="rc-var" data-id="${f.id}" aria-pressed="${on}">${esc(f.v.l[0].toUpperCase() + f.v.l.slice(1))}</button>`; }).join('')}${S.length < L.length ? `<button class="chip" data-action="rc-var-more">Mais ${L.length - S.length}</button>` : ''}<button class="chip ${o ? 'on' : ''}" data-action="rc-var-o" aria-pressed="${!!o}">${o ? esc(food(o).n) : 'Outro'}</button></div></div>`;
+}
 const recN = f => f.id === 'b:ovo-inteiro-cozido' ? 'Ovo' : f.n; // na receita ele entra cru, o peso é que é igual
 const recBtn = (f, sk) => f && f.ing ? `<button class="subs-t ${openSubs[sk + ':ing'] ? 'on' : ''}" data-action="toggle-subs" data-k="${sk}:ing" aria-expanded="${!!openSubs[sk + ':ing']}">Ingredientes <span class="caret">▾</span></button>` : '';
 const recIngHtml = (f, q, sk, act) => !f || !f.ing || !openSubs[sk + ':ing'] ? '' : `<div class="subs" data-anim="subs:${sk}:ing"><button class="rc-l" ${act} data-rc="1">${partsOf(f, q).map(([x, g]) => `<span>${esc(recN(x))}<b>${fmtG(g)} g</b></span>`).join('')}<em>Mudar nesta refeição</em></button></div>`;
@@ -4630,7 +4710,7 @@ const fmtG = g => g >= 10 ? fmt0(g) : dec(r1(g));
 // na busca vazia: favoritas à mão e todas as nossas num grupo só, fechado
 function recListHtml(row) {
   if (sheetCtx.sub || sheetCtx.ref) return '';
-  const fv = favs().map(food).filter(f => f.ing), all = Object.values(BASE).filter(f => f.ing), open = famOpen['@rec'];
+  const fv = favs().map(food).filter(f => f.ing), all = recFold(Object.values(BASE).filter(f => f.ing)), open = famOpen['@rec'];
   return (fv.length ? `<li class="muted small" style="cursor:default">Receitas favoritas</li>${fv.map(f => row(f)).join('')}` : '')
     + `<li data-action="fam-toggle" data-fam="@rec" class="fam">${faImg('prato')}<span class="nm"><b>Receitas</b> <span class="muted small">${all.length} opções</span></span><span class="mac seta${open ? ' on' : ''}"></span></li>`
     + (open ? `<li data-action="rc-new" class="fam-v"><span class="nm"><b>+ Montar a minha</b></span></li>` + [...new Set(all.map(f => f.rgrp))].map(g => `<li class="muted small" style="cursor:default">${esc(g)}</li>${all.filter(f => f.rgrp === g).map(f => row(f)).join('')}`).join('') : '');
@@ -4647,6 +4727,7 @@ function recSheet() {
   const ok = {pick: (c.ctx || {}).confirmLabel || 'Adicionar', idea: 'Usar nesta refeição', view: 'Pronto'}[c.mode] || 'Salvar';
   openSheet(`<div class="rc-h"><h2>${esc(c.n || 'Minha receita')}</h2>${f && !(c.ctx && c.ctx.mdBack) ? `<button class="rc-fav ${fav ? 'on' : ''}" data-action="rc-fav" aria-pressed="${fav}" aria-label="${fav ? 'Tirar das favoritas' : 'Guardar nas favoritas'}">${icon('estrela')}</button>` : ''}</div>
     ${c.isNew || (own && fav) ? `<div class="field"><label for="rc-name">Nome da receita</label><input class="input" id="rc-name" maxlength="50" value="${esc(c.n)}" placeholder="Meu frango com legumes" autocomplete="off"></div>` : ''}
+    ${recVarHtml(c)}
     ${w ? swapBtn(w) : ''}
     ${f && c.mode !== 'idea' ? qtyBox(f, c.q) : f ? '<div class="preview" id="rc-prev"></div>' : ''}
     <details class="rc-d" ${c.open ? 'open' : ''}><summary>Ingredientes <span class="muted">${c.ing.length}</span></summary><div id="rc-ing">
@@ -4670,7 +4751,7 @@ function recSheet() {
   inputs().forEach(i => i.addEventListener('change', () => { const v = num(i.value); if (!(v > 0)) return recSheet(); recEdit(() => { c.ing[+i.dataset.i][1] = v / s; }); }));
 }
 // muda a composição mantendo os gramas dos outros ingredientes desta refeição
-function recEdit(fn) { const c = rc, s = c.ing.length ? c.q / recSum(c) : 1; fn(s); c.open = true; c.q = r1(recSum(c) * s) || 0; recSheet(); }
+function recEdit(fn, open = true) { const c = rc, s = c.ing.length ? c.q / recSum(c) : 1; fn(s); c.open = open; c.q = r1(recSum(c) * s) || 0; recSheet(); }
 function recFavMove(a, b) { const L = S.settings.fav || []; if (a === b || !L.includes(a)) return; S.settings.fav = L.map(x => x === a ? b : x); S.settings.u = now(); save(); }
 // busca de um ingrediente: escolher já volta para a receita, sem perguntar gramas
 function recFind(title, near, cb) {
@@ -4752,7 +4833,10 @@ function recAct(a, el) {
     case 'rc-idea': recIdeaOpen(cur.date, S.settings.meals.find(m => m.id === el.dataset.meal), el.dataset.r); break;
     case 'rc-new': rc = {mode: sheetCtx && sheetCtx.onPick ? 'pick' : 'view', ctx: sheetCtx, isNew: 1, n: '', rb: '', y: 1, un: 'porção', h: '', x: [], ing: [], q: 0, open: true}; recSheet(); break;
     case 'rc-del': recEdit(() => c.ing.splice(i, 1)); break;
-    case 'rc-swap': { const [id] = c.ing[i]; recFind(`Trocar ${food(id).n.toLowerCase()}`, id, fid => recEdit(() => { const j = c.ing.findIndex((x, k) => k !== i && x[0] === fid); if (j >= 0) { c.ing[j][1] += c.ing[i][1]; c.ing.splice(i, 1); } else c.ing[i][0] = fid; })); break; }
+    case 'rc-var': recVar(el.dataset.id); break;
+    case 'rc-var-more': c.more = 1; recSheet(); break;
+    case 'rc-var-o': { const b = famRec(c); recFind(b.v.p.replace('*', '…').replace(/^…/, '… '), recOutro(c) || b.v.s[0], fid => recPoe(fid)); break; }
+    case 'rc-swap': { const [id] = c.ing[i], b = famRec(c), main = b && (recOutro(c) || (b.v.s.length === 1 && b.v.s[0])) === id; recFind(`Trocar ${food(id).n.toLowerCase()}`, id, fid => main ? recPoe(fid) : recEdit(() => { const j = c.ing.findIndex((x, k) => k !== i && x[0] === fid); if (j >= 0) { c.ing[j][1] += c.ing[i][1]; c.ing.splice(i, 1); } else c.ing[i][0] = fid; })); break; }
     case 'rc-add': {
       const put = (fid, g) => recEdit(s => { const x = c.ing.find(x => x[0] === fid); if (x) x[1] += g; else c.ing.push([fid, g / (c.mode === 'idea' ? s : 1)]); });
       if (el.dataset.f) put(el.dataset.f, +el.dataset.g); else recFind('Pôr na receita', null, fid => { const x = food(fid); put(fid, Math.min(100, (unitsOf(x)[0] || {}).g || x.u || 50) / (c.ing.length ? c.q / recSum(c) : 1)); });
@@ -7901,7 +7985,7 @@ function renderFoods() {
     const list = t.length < 2 ? [...all.filter(isMyRec), ...all.filter(f => !f.base)] : busca(foodFilter, all)
       .sort((a, b) => (alHit(b, t) - alHit(a, t)) || (norm(a.n).indexOf(w0) - norm(b.n).indexOf(w0)) || a.n.localeCompare(b.n, 'pt-BR'));
     const head = t.length < 2 ? `<li class="muted small" style="cursor:default">${list.length ? 'Suas receitas, seus alimentos e os que você corrigiu. Busque para ver os outros.' : `Busque entre ${fmt0(all.length)} alimentos.`}</li>` : !list.length ? '<li class="muted small" style="cursor:default">Nada encontrado. Use “+ Novo” para cadastrar.</li>' : '';
-    $('#foods-list').innerHTML = head + famFold(list, 60, (f, sub, more = '') => `<li class="sw-row${sub ? ' fam-v' : ''}" data-action="edit-food" data-id="${esc(f.id)}"${swA(isMyRec(f) ? [['rc-apaga', '−', 'Apagar', 3, {id: f.id}]] : [['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${isMyRec(f) ? '<span class="tag">sua receita</span>' : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}</span><span class="mac">${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} · ${LM.c} ${fmt1(f.c)} · ${LM.g} ${fmt1(f.g)}${more}</span></li>`).join('');
+    $('#foods-list').innerHTML = head + famFold(list, 60, (f, sub, more = '') => `<li class="sw-row${sub ? ' fam-v' : ''}" data-action="edit-food" data-id="${esc(f.id)}"${swA(isMyRec(f) ? [['rc-apaga', '−', 'Apagar', 3, {id: f.id}]] : [['avoid-quick', '✕', 'Não como', 2, {f: f.id, k: 'd'}], ...(!S.foods[f.id] ? [] : [['delete-food', BASE[f.id] ? '↺' : '−', BASE[f.id] ? 'Original' : 'Apagar', BASE[f.id] ? 1 : 3, {id: f.id}]])])}>${foodArt(f)}<span class="nm">${esc(f.n)}${isMyRec(f) ? '<span class="tag">sua receita</span>' : f.comm ? '<span class="tag">por usuário</span>' : f.base ? '' : '<span class="tag">' + (BASE[f.id] ? 'editado' : 'meu') + '</span>'}${vsHtml(f)}</span><span class="mac">${fmt0(f.k)} kcal · ${LM.p} ${fmt1(f.p)} · ${LM.c} ${fmt1(f.c)} · ${LM.g} ${fmt1(f.g)}${more}</span></li>`).join('');
   };
   foodsDraw = draw;
   $('#foods-q').addEventListener('input', e => { foodFilter = e.target.value; draw(); });
