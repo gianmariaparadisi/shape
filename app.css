@@ -1858,3 +1858,4 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .avt-g .fe { position: relative; }
 .avt-g .pq-p { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; width: auto; height: 22px; padding: 0 8px 0 4px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px rgba(35,20,10,.25); font-size: 13px; font-weight: 700; }
 .pq-p .pq-i { width: 16px; height: 16px; }
+@media (max-width: 374px) { .avt-g .pq-p { gap: 2px; height: 19px; padding: 0 5px 0 3px; font-size: 11px; } .pq-p .pq-i { width: 13px; height: 13px; } }
