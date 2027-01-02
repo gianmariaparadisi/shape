@@ -57,6 +57,9 @@ final class Toques: XCTestCase {
         web.buttons["Dieta"].firstMatch.tap(); sleep(2); foto("dieta"); web.swipeUp(velocity: .slow); sleep(2); foto("dieta-rolada")
         web.buttons["Ajustes"].tap(); web.buttons["Dados"].tap(); sleep(1)
         foto("dados")
+        // o botão fica abaixo das linhas da conta, atrás da barra de abas: rola até dar para tocar
+        for _ in 1...5 where !web.buttons["Sair da conta"].isHittable { web.swipeUp(velocity: .slow); sleep(2) }
+        foto("dados-rolada")
         web.buttons["Sair da conta"].tap()
         XCTAssertTrue(web.buttons["Criar conta"].waitForExistence(timeout: 30), "sem conta o app tem de pedir login"); foto("entrar")
     }
