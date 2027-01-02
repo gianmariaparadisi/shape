@@ -37,7 +37,7 @@
   // trocar o arroz
   const tr = $('.troca');
   if (tr) {
-    const L = [['a-arroz', 'Arroz branco', '120 g · 154 kcal'], ['a-batata', 'Batata-doce', '160 g · 123 kcal'], ['a-macarrao', 'Macarrão', '120 g · 190 kcal']];
+    const L = [['a-arroz', 'Arroz branco', '120 g · 154 kcal'], ['a-cuscuz', 'Cuscuz de milho', '135 g · 153 kcal'], ['a-macarrao', 'Macarrão de arroz', '140 g · 151 kcal']];
     let i = 0, t;
     const passa = () => {
       i = (i + 1) % L.length;

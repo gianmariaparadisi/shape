@@ -66,12 +66,13 @@ p { margin: 0; text-wrap: pretty; }
 .anel { width: 100%; display: block; transform: rotate(-90deg); fill: none; }
 .anel circle { stroke: var(--b); } .anel .v { stroke: var(--a); stroke-linecap: round; transition: stroke .6s, stroke-dasharray .5s ease-out; }
 .anel.t { --a: var(--forte); --b: var(--claro); } .anel.p { --a: #e5484d; --b: #f8c9ca; } .anel.c { --a: #2fa36b; --b: #c0e4d2; } .anel.g { --a: #f2b300; --b: #fbe6a6; }
-.aneis { top: 21.5%; padding: 6% 5% 5%; text-align: center; }
-.aneis .grande { width: 52%; margin: 0 auto 5%; }
+.aneis { left: 2%; width: 96%; top: 33.5%; padding: 0; background: none; box-shadow: none; text-align: center; }
+.aneis .r { background: #fffdf8; border-radius: 50%; box-shadow: 0 10px 26px rgb(43 20 9 / .2); }
+.aneis .grande { width: 51%; padding: 3.3%; margin: 0 auto 3%; }
 .aneis .grande b { display: block; font-size: 34px; } .aneis .grande i { font-size: 13px; display: block; margin-top: 4px; }
 .tres { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 13px; line-height: 1.35; }
 .tres strong { display: block; }
-.aneis .tres .r { width: 52px; margin: 0 auto 5px; } .aneis .tres b { font-size: 14px; }
+.aneis .tres .r { width: 76%; padding: 6.5%; margin: 0 auto 4px; } .aneis .tres b { font-size: 14px; }
 .sug { top: 21%; padding: 14px 18px; font-size: 15px; line-height: 1.5; }
 .cartao .sug p { font-size: 15px; margin: 0; max-width: none; }
 .sug small { display: block; color: #6d5648; font-weight: 600; margin-top: 4px; } .sug small:first-child { margin: 0; }
@@ -164,13 +165,14 @@ details > :not(summary) { padding-bottom: 18px; }
   .feira { gap: 28px 32px; } .feira ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .conta { gap: 14px; } .conta .r { width: 92px; } .conta .tres { gap: 12px; }
   .fatos { grid-template-columns: minmax(0, 1fr); }
 }
+@media (min-width: 761px) and (max-width: 1000px) { .aneis .tres { font-size: 11px; line-height: 1.25; } .aneis .tres b { font-size: 12px; } .aneis .grande b { font-size: 26px; } .aneis .grande i { font-size: 11px; } .aneis .grande { margin-bottom: 1%; } .aneis { top: 31.5%; } }
 @media (max-width: 760px) {
   .topo { padding-block: 12px; }
   .abre { grid-template-columns: minmax(0, 1fr); }
   .abre .txt { padding-block: 24px 0; gap: 14px; }
   .abre h1 { font-size: min(17vw, 92px); }
   .abre .txt p { font-size: 20px; }
-  .abre .fone { width: min(62%, 270px); margin: 32px auto -120px; padding: 7px; border-radius: 32px; }
+  .abre .fone { width: min(62%, 270px); margin: 32px auto -72px; padding: 7px; border-radius: 32px; }
   .abre .fone img { border-radius: 26px; }
   .inicio .a-topo { width: 47%; }
   .inicio .a-base { width: 88%; }
