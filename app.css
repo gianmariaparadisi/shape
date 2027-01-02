@@ -1468,19 +1468,19 @@ button.chip:not(.on), .chip[data-action]:not(.on) { background: var(--accent-sof
 .hub-n { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--sec-strong); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
 .hub > .fin { margin-bottom: 8px; }
 /* total do dia: "Meta ajustada" no canto e micronutrientes numa linha só, sem vão (Gian 29/12) */
-.summary .mi-in > .linkish.small { margin-top: 0; }
-.summary .mi-in { margin-top: 10px; margin-bottom: -4px; }
+:is(.summary, .goals) > .mi-in > .linkish.small { margin-top: 0; }
+:is(.summary, .goals) > .mi-in { margin-top: 10px; margin-bottom: -4px; }
 .kcal { position: relative; }
-:is(.kcal, .summary) > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
-@media (max-width: 359px) { :is(.kcal, .summary) > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }
+:is(.g-in, .summary) > .meta-aj { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
+@media (max-width: 359px) { :is(.g-in, .summary) > .meta-aj { position: static; display: block; margin: 0 0 8px auto; } }
 .hub-seg { display: flex; margin-bottom: 12px; }
 .hub-seg button { flex: 1; min-height: 38px; }
 .hub-seg small { font-weight: 500; opacity: .75; margin-left: 2px; }
 /* micronutrientes: nome em cinza claro, sem fundo, embaixo dos anéis (Gian 29/12, opção C) */
-.summary .mi-in { margin-top: 8px; text-align: center; }
-.summary .mi-in > summary { display: inline-block; position: relative; background: none; color: var(--faint); font-weight: 500; }
-.summary .mi-in > summary::before { content: ''; position: absolute; inset: -9px -14px; }
-.summary .mi-in .mi-grid { text-align: left; }
+:is(.summary, .goals) > .mi-in { margin-top: 8px; text-align: center; }
+:is(.summary, .goals) > .mi-in > summary { display: inline-block; position: relative; background: none; color: var(--faint); font-weight: 500; }
+:is(.summary, .goals) > .mi-in > summary::before { content: ''; position: absolute; inset: -9px -14px; }
+:is(.summary, .goals) > .mi-in .mi-grid { text-align: left; }
 @media (max-width: 359px) { .mi-grid { grid-template-columns: 1fr; } }
 /* a data embaixo de cada bandeirinha (Gian 29/12) */
 .tw-c { min-width: 0; display: flex; flex-direction: column; align-items: center; }
@@ -1565,6 +1565,9 @@ body.com-capa::after { content: ''; position: fixed; inset: 40vh 0 0; z-index: -
 .com-capa .top { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .com-capa .top::before, .home-head.capa::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 50vh; background: var(--e-fundo); } /* puxar a tela para baixo */
 .com-capa .filter, .com-capa .top .icon-btn { border: 0; }
+.com-capa .top .icon-btn { flex: none; }
+@media (max-width: 439px) { .com-capa .datebar { gap: 5px; } .com-capa .datebar .icon-btn { width: 36px; } .com-capa .datebar .date-label { font-size: 17px; padding: 9px 12px; } .com-capa .today-btn { padding: 9px 9px; } }
+@media (max-width: 374px) { .com-capa .datebar { gap: 4px; } .com-capa .datebar .icon-btn { width: 34px; } .com-capa .datebar .date-label { font-size: 14px; padding: 9px 8px; } .com-capa .today-btn { padding: 9px 8px; } }
 .com-capa .top .icon-btn { background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
 .com-capa .date-label { flex: 0 1 auto; margin: 0 auto; padding: 9px 18px; border-radius: 999px; background: color-mix(in srgb, var(--card) 62%, var(--e-fundo)); }
 .com-capa .filter { background: color-mix(in srgb, var(--card) 70%, var(--e-fundo)); }
@@ -1574,8 +1577,20 @@ body.com-capa::after { content: ''; position: fixed; inset: 40vh 0 0; z-index: -
 .cena > .capa { margin: calc(-1 * var(--hh, 0px)) 0 0; height: calc(196px + var(--hh, 0px)); padding: var(--hh, 0px) 0 62px; }
 .capa-p { position: absolute; inset: 0; z-index: -1; }
 .cena .capa-p { top: var(--hh, 0px); }
-.home-head.capa { height: calc(286px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) max(22px, calc(50% - 298px)) 48px; align-items: center; overflow: visible; z-index: -3; }
+.home-head.capa { height: calc(262px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) max(22px, calc(50% - 298px)) 48px; align-items: center; overflow: visible; z-index: -3; }
 .home-head.capa .capa-p { top: env(safe-area-inset-top); overflow-x: clip; }
+/* outro dia: a barra da data entra por cima da capa, que continua do mesmo tamanho */
+.com-veu .home-head.capa { margin-top: calc(-1 * var(--hh, 0px)); padding-top: var(--hh, 0px); }
+.com-veu .home-head .capa-p { z-index: 4; pointer-events: none; }
+.dia-b { font: inherit; color: inherit; letter-spacing: inherit; text-align: left; background: none; border: 0; padding: 0; -webkit-text-stroke: inherit; }
+.dia-b .seta { width: 15px; height: 15px; margin-left: 5px; vertical-align: 8px; }
+.g-in { position: relative; }
+/* bandeirinhas na faixa de cor cheia: as outras claras, a do dia aberto branca e com a letra forte */
+#view .cheia .bandeiras { margin: -14px -8px 4px; }
+.cheia .bandeiras .tw, .cheia .bandeiras .tw-c:nth-child(even) .tw { --f: color-mix(in srgb, var(--card) 46%, var(--fx-c)); }
+.cheia .bandeiras .tw-c:nth-child(even) .tw { --f: color-mix(in srgb, var(--card) 30%, var(--fx-c)); }
+.cheia .bandeiras .tw.today.today.today { --f: var(--card); }
+.cheia .bandeiras .tw.today span { color: var(--text); font-weight: 800; }
 .home-head.capa h1 { max-width: 3.4em; font-size: 72px; line-height: .86; }
 .home-head.capa .eyebrow { font-size: 16px; }
 .est-c { margin: calc(-1 * var(--hh, 0px)) 0 0; }
@@ -1758,6 +1773,12 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .cd-h:first-child { margin-top: 2px; }
 .cd-o { display: flex; align-items: center; gap: 11px; color: inherit; }
 .cd-t { flex: 1; min-width: 0; display: grid; gap: 2px; } .cd-t b { font-weight: 620; line-height: 1.25; } .cd-t small { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.cd-m { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 7px; }
+.cd-m .cd-h { margin: 0 2px; }
+.cd-h small { font-weight: 400; font-size: 13px; margin-left: 4px; }
+.cd-m .btn svg { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+.cd-u { display: flex; justify-content: center; gap: 10px; margin: 16px 0 10px; }
+.cd-u i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--accent-btn); opacity: .35; } .cd-u .on { background: var(--accent-btn); opacity: 1; } .cd-u .vai { opacity: 1; background: color-mix(in srgb, var(--accent-btn) 30%, transparent); border-style: dashed; }
 .cd-s { flex: none; transform: rotate(-90deg); }
 .cd-b { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 4px 2px; }
 .cd-b span { min-width: 0; line-height: 1.25; } .cd-b small { display: block; font-size: 12.5px; color: var(--muted); }
@@ -1777,6 +1798,11 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .prem-l { list-style: none; margin: 4px 0 14px; padding: 0; }
 .prem-l li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .prem-l li b, .prem-l li span { display: block; }
+/* plano: micronutrientes numa linha; o aviso é só o símbolo (Gian 02/01/2027) */
+.pmi .mi-al { display: inline-flex; vertical-align: -3px; margin-left: 6px; color: var(--warn); }
+.pmi .mi-al svg { width: 17px; height: 17px; }
+.pmi .mi-falta { margin-bottom: 12px; }
+.pmi > summary { padding: 6px 0; }
 
 /* ---------- ajustes: chave de ligar, linha que abre e a conta (02/01/2027) ---------- */
 #view .mod-row { flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; }
@@ -1800,3 +1826,16 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 /* dia futuro fechado sem assinatura: só para ver */
 .prem-dia { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 #view:has(.prem-dia) .meal :is(.add-b, .check:not(.on), .x-btn, .food-acts, .cd-b, .skipped, .subs, .rc-i) { display: none; }
+/* Username e pedidos de amizade (02/01/2027) */
+.un-i { display: flex; align-items: center; gap: 8px; }
+.un-i > span { font-size: 19px; font-weight: 700; color: var(--muted); }
+.un-i .input { flex: 1; min-width: 0; }
+.un-i .btn { flex: none; margin: 0; }
+.un-m { min-height: 1.5em; margin-top: 6px; color: var(--muted); }
+.un-m.ruim { color: var(--bad, #b3261e); }
+.un-m.bom { color: var(--accent-text, var(--accent)); font-weight: 600; }
+.am-r .dz-m > b, .am-r .dz-m > span { display: block; }
+.ped { margin-bottom: 20px; }
+.un-b { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; }
+.un-b input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+.un-b small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.35; }
