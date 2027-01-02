@@ -81,7 +81,7 @@ const gBack = (() => {
   history.replaceState(null, '', location.pathname + location.search);
   return {tok: h.get('id_token'), err: h.get('error'), st: h.get('state')};
 })();
-const APP_V = 202; // versão do app: muda junto com o CACHE do sw.js
+const APP_V = 204; // versão do app: muda junto com o CACHE do sw.js
 // consentimento de saúde (ver renderConsent): fica aqui em cima porque save() já consulta na abertura
 const CONSENT_V = 1;
 function consentOk() { return ((S.settings.consent || {}).v || 0) >= CONSENT_V; }
@@ -7461,6 +7461,8 @@ function noPlanCard() {
 // o dia inteiro: o de hoje, ou qualquer outro (cur.date) pelas bandeirinhas, pelo calendário e pelas setas
 function renderHome() {
   const t = cur.date, hj = t === todayISO(), fut = t > todayISO(), day = getDay(t), tot = dayTotal(day);
+  if (hj && emOn()) emTick(t);
+  const emHj = hj ? emChip() : '', emR = hj && emOn() ? emCalc(t) : {};
   const plan = dayGoal(t), carryA = carryDelta(t);
   const nowMin = nowMinutes();
   const pt = plannedTraining(t);
@@ -7472,7 +7474,8 @@ function renderHome() {
   if (late.length) remind.push(['warn', `${late.length === 1 ? esc(mealShort(late[0])) + ' ainda sem registro' : late.length + ' refeições já passaram e estão sem registro'}`]);
   if (hj && mod('gym') && pt?.label && day.gym == null && nowMin >= 17 * 60) remind.push(['warn', `Treino de ${esc(pt.label)} ainda não marcado`]);
   const y = getDay(addDays(t, -1));
-  if (hj && mod('diet') && !dayHasFood(y) && Object.keys(S.days).some(d => d < t && dayHasFood(S.days[d]))) remind.push(['soft', 'Ontem ficou sem registro de dieta', 'goto-day', addDays(t, -1), '', 'Abrir']);
+  if (emR.vivo && emSt().u[addDays(t, -1)]) remind.push(['soft', `Um protetor segurou o seu embalo de ${emDias(emR.n)}`]);
+  if (hj && mod('diet') && !dayHasFood(y) && Object.keys(S.days).some(d => d < t && dayHasFood(S.days[d]))) remind.push(['soft', emR.risco && emR.n >= EM_MIN ? 'Ontem ficou sem registro. Marque ontem ou hoje e o embalo continua' : 'Ontem ficou sem registro de dieta', 'goto-day', addDays(t, -1), '', 'Abrir']);
   const water = day.water || 0, wGoal = S.settings.water || 3000;
 
 
@@ -7509,14 +7512,14 @@ function renderHome() {
   const nome = dd === -1 ? 'Ontem' : dd === 1 ? 'Amanhã' : ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][parseISO(t).getDay()];
   const metas = !(introHid('goals') && introHid('todo')) && mod('diet'), micros = introHid('alim') ? '' : microCardHtml(t);
 
-  view.innerHTML = `<div class="home-head capa">${hj ? '' : VEU}${capa('hoje')}<div class="capa-t">${hj ? `<button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button>
+  view.innerHTML = `<div class="home-head capa">${hj ? '' : VEU}${capa('hoje')}<div class="capa-t">${hj ? `<div class="eu-l${emHj ? ' com-em' : ''}"><button class="eu" data-action="go" data-area="desafios" data-sub="meus">${avatar(meuAv())}<span>${nowMin < 300 || nowMin >= 1080 ? 'Boa noite' : nowMin < 720 ? 'Bom dia' : 'Boa tarde'}${meuNome() && !S.demo ? ', ' + esc(meuNome()) : ''}</span></button>${emHj}</div>
     <h1><button class="dia-b" data-action="open-cal" aria-label="Abrir calendário">${esc(prettyDate(t).replace(/^Hoje · /, '')).replace(/\d+ \S+$/, '<span class="nb">$&<i class="seta"></i></span>')}</button></h1>` : `<h1>${nome}</h1>`}</div></div>
 
   ${!metas || !plan.k ? '' : `<section class="card goals kcal">${semana}<div class="g-in">${metaAjBtn(carryA)}${ringsHtml(tot, plan, plannedTotal(t))}</div>${micros}</section>`}
   ${!metas || plan.k || !tot.k ? '' : `<section class="card goals">${semana}<div class="hero">${fmt0(tot.k)}<small>kcal</small></div>
     <div class="macros">${['p', 'c', 'g'].map(m => `<div class="macro"><div class="lab"><i class="dot ${m}"></i>${MCOL[m][1]}</div><div class="val">${fmt1(tot[m])} g</div></div>`).join('')}</div>${micros}</section>`}
   ${!plan.k && semana && !tot.k ? `<section class="card">${semana}</section>` : ''}
-  ${hj && mod('diet') ? missCard() : ''}${hj ? tipCard() + noPlanCard() : ''}
+  ${hj ? emCard() : ''}${hj && mod('diet') ? missCard() : ''}${hj ? tipCard() + noPlanCard() : ''}
   ${remind.length ? `<section class="reminders">${remind.map(([cls, txt, act, a1, a2, lab]) => `<div class="rem ${cls}"><span>${cls === 'warn' ? '!' : '•'}</span><div>${txt}</div>${act ? `<button class="btn sm" data-action="${act}" data-d="${a1}">${lab}</button>` : ''}</div>`).join('')}</section>` : ''}
   ${!mod('diet') ? '' : `${dayShut(t) ? shutCard(t) : ''}${askOut ? `<section class="card ask-card">${askHtml(t, ask)}</section>` : ''}
   ${!hj || next ? '' : `<section class="card all-done"><b>Todas as refeições de hoje registradas ✓</b>${lastM && !shown.length && !outras.length ? `<button class="btn soft add-b" data-action="add-food" data-meal="${lastM.id}" aria-label="Adicionar alimento">+</button>` : ''}</section>`}
@@ -8229,13 +8232,15 @@ function dzTick() {
   for (const x of amCache().c) if (!z.f['c:' + x.id] && cjSoma(x) >= x.m) cumpriu('c:' + x.id, x.fim < t ? x.fim : t, `${cjTxt(x)}, com ${amNome(x)}`);
   const novos = escPend(); novos.forEach((m, i) => { z.es[m] = mesF(m) + (now() + i + 1); ch = true; });
   if (feitos.length) pfMemo = {};
-  const pq = pqTick(t); if (pq) ch = true;
+  const em = emTick(t); if (em.ch) ch = true;
+  emSem = 0; const pq = pqTick(t); if (pq || emSem) ch = true;
+  const emb = emOn() && (em.volta || emSem) ? {em: em.volta || emSem * 7, volta: em.volta ? 1 : 0} : null;
   if (ch) dzSave();
-  if (feitos.length || passos || novos.length) fsPoe({i: feitos, de: antes, passos, mes: novos, pq});
+  if (feitos.length || passos || novos.length || emb) fsPoe({i: feitos, de: antes, passos, mes: novos, pq, ...emb});
   else if (pq) toast(`Você ganhou ${pqN(pq)}`);
   return feitos;
 }
-let dzTimer = 0, dzVisto = '';
+let dzTimer = 0, dzVisto = '', emSem = 0;
 function dzSoon() {
   const k = todayISO() + '|' + saveN + '|' + cur.area; if (k === dzVisto || S.demo) return;
   clearTimeout(dzTimer); dzTimer = setTimeout(() => {
@@ -8256,7 +8261,7 @@ const fsFila = () => { try { const q = JSON.parse(localStorage.getItem(FS_KEY));
 function fsPoe(o) {
   if (S.demo) return; const q = fsFila() || {uid: amEu(), i: [], du: []}, ym = todayISO().slice(0, 7);
   if (o.i && o.i.length) { if (q.ym !== ym || q.de == null) { q.ym = ym; q.de = o.de; } q.i.push(...o.i); }
-  if (o.passos) q.passos = 1; if (o.pq) q.pq = (q.pq || 0) + o.pq; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du); if (o.mes && o.mes.length) (q.mes ||= []).push(...o.mes);
+  if (o.passos) q.passos = 1; if (o.pq) q.pq = (q.pq || 0) + o.pq; if (o.av) q.av = 1; if (o.pv) q.pv = 1; if (o.du) q.du.push(...o.du); if (o.mes && o.mes.length) (q.mes ||= []).push(...o.mes); if (o.em) { q.em = o.em; q.volta = o.volta || q.volta; }
   localStorage.setItem(FS_KEY, JSON.stringify(q));
 }
 let fsTimer = 0, fsPag = [], fsVolta = null;
@@ -8272,10 +8277,10 @@ function festaAbre() {
   localStorage.removeItem(FS_KEY);
   // telas de parabéns desligadas: avisa embaixo. A mudança da dupla (av) sempre aparece
   if (!exp('fest')) {
-    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map(m => `${estNome(dzSt().es[m][0])} na sua estampa`), ...(q.passos ? ['Primeiros passos completos'] : []), ...(q.pq ? [`Você ganhou ${pqN(q.pq)}`] : [])];
-    if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.mes = []; q.passos = 0;
+    const l = [...q.du.map(d => `${d[0]} escolheu você: ${d[1]}`), ...(q.i.length ? [q.i.length > 1 ? `${q.i.length} desafios cumpridos` : 'Cumprido: ' + q.i[0]] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map(m => `${estNome(dzSt().es[m][0])} na sua estampa`), ...(q.passos ? ['Primeiros passos completos'] : []), ...(q.em ? [q.volta ? `Embalo de volta: ${emDias(q.em)}` : `${emDias(q.em)} no embalo`] : []), ...(q.pq ? [`Você ganhou ${pqN(q.pq)}`] : [])];
+    if (l.length) { toast(l.join(' · ')); if (q.i.length) som('festa'); } q.du = []; q.i = []; q.mes = []; q.passos = 0; q.em = 0;
   }
-  fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...(q.pv && amOn() && !dzSt().am.pv ? [{k: 'pv'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map((m, i) => ({k: 'est', pq: q.i.length || i ? 0 : q.pq, t: estNome(dzSt().es[m][0]) + ' na sua estampa', s: 'Você completou ' + MESES[+m.slice(5) - 1]})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : [])];
+  fsPag = [...(q.av && amOn() && !dzSt().am.dv ? [{k: 'av'}] : []), ...(q.pv && amOn() && !dzSt().am.pv ? [{k: 'pv'}] : []), ...q.du.map(d => ({k: 'du', d})), ...(q.i.length ? [{k: 'ok', q}] : []), ...(q.mes || []).filter(m => dzSt().es[m]).map((m, i) => ({k: 'est', pq: q.i.length || i ? 0 : q.pq, t: estNome(dzSt().es[m][0]) + ' na sua estampa', s: 'Você completou ' + MESES[+m.slice(5) - 1]})), ...(q.passos ? [{k: 'est', t: 'Primeiros passos completos', s: 'Você ganhou um cacau', x: 'o'}] : []), ...(q.em ? [{k: 'em', n: q.em, volta: q.volta, pq: q.i.length || (q.mes || []).length ? 0 : q.pq}] : [])];
   if (!fsPag.length) return;
   fsVolta = document.activeElement; $('#toast').classList.remove('show');
   const el = document.createElement('div'); el.id = 'festa'; el.innerHTML = '<div class="fs-c" role="dialog" aria-modal="true" aria-labelledby="fs-t" tabindex="-1"></div>';
@@ -8289,6 +8294,7 @@ function festaPag() {
   if (p.k === 'pv') c.innerHTML = `<h2 id="fs-t">Amigos veem o seu Perfil</h2><div class="fs-l">A página do amigo agora é igual à sua.</div><div>Quem está na sua lista passa a ver a sua coleção, as suas conquistas e os números do Perfil, como dias registrados, dias com a água na meta e dias em movimento.</div><div class="small muted" style="margin-top:10px">O que você comeu, o seu peso e o resto do diário continuam só seus. Para sair, toque em Mudar meu nome ou sair, no fim do Perfil.</div>${fsBt('Entendi')}`;
   else if (p.k === 'av') c.innerHTML = `<h2 id="fs-t">A dupla mudou</h2><div class="fs-l">Agora um amigo pode escolher você para um desafio, sem você precisar aceitar.</div><div>Enquanto ele dura, o app manda para esse amigo a sua conta no desafio, como em quantos dias você bateu a meta de água. Os outros amigos veem só que você já está em um.</div><div class="small muted" style="margin-top:10px">Para sair, toque em Mudar meu nome ou sair, no fim do Perfil.</div>${fsBt('Entendi')}`;
   else if (p.k === 'du') c.innerHTML = `${fsChuva()}<h2 id="fs-t">${esc(p.d[0])} escolheu você</h2>${fsLin(p.d[1])}<div class="small muted">O app soma o que vocês dois registram.</div>${fsBt()}`;
+  else if (p.k === 'em') c.innerHTML = `<div class="em-t">${emRede('gr')}<b>${p.n}</b><span id="fs-t">${p.volta ? 'dias: o embalo voltou' : 'dias no embalo'}</span></div>${emSemana(emCalc())}${pqG(p.pq)}${fsBt()}`;
   else if (p.k === 'ok') {
     const ym = p.q.ym, z = dzSt(), m = (z.mes[ym] || {}).m || 10, n = dzNoMes(ym), de = Math.min(n, p.q.de), pe = v => v >= m ? 0 : v ? 86 - 78 * v / m : 100, mostra = de < m;
     c.innerHTML = `${fsChuva()}<h2 id="fs-t">Parabéns!</h2>${p.q.i.map(fsLin).join('')}
@@ -8441,7 +8447,7 @@ const dzBar = (v, m) => `<div class="db-t dz-b"><span style="width:${Math.min(10
 const dzRow = (t, v, m, o = {}) => `<div class="dz-r ${v >= m ? 'ok' : ''}"><span class="td-c">${v >= m ? '✓' : ''}</span><div class="dz-m"><b>${t}</b>${m > 1 ? dzBar(v, m) : ''}${o.sub ? `<div class="small muted">${o.sub}</div>` : ''}</div>${m > 1 ? `<span class="dz-n"><b>${(o.q || String)(v)}</b> / ${(o.q || String)(m)}</span>` : ''}${o.bt || ''}</div>`;
 /* ---------- Perfil (Gian 02/01/2027, com o perfil do Duolingo de referência) ----------
    Quem a pessoa é no app: estampa, números, amigos, coleção de frutas e flores e conquistas. Os desafios ficam na seção ao lado.
-   Os números só somam: nada de dias seguidos, que zeram ("sem neura"), nem conquista por peso ou por comer menos. */
+   Os números só somam: nada de conquista por peso ou por comer menos. Os dias seguidos têm lugar próprio, o embalo (Gian 02/01). */
 // Conquistas com nome próprio e níveis (Gian 02/01/2027, 11h03: "níveis" e "não usa os mesmos nomes do duolingo").
 // n = nome, s = o que conta, L = quanto pede cada nível. Cada nível põe mais uma folha em volta da medalha.
 const CQ = [
@@ -8467,6 +8473,8 @@ const PQ_USO = {
   dia: {q: 250, dias: 0, t: 'Abrir mais um dia para editar', p: x => `Abrir ${shortDate(x)} para editar`, ok: 'Dia aberto para editar'},
   lista: {q: 750, dias: 7, t: 'Lista de compras da semana', p: () => 'Fazer listas de até 7 dias, por uma semana', ok: 'Lista da semana liberada'},
   av: {q: 1500, dias: 0, t: 'Avatar dourado, para sempre'},
+  emb: {q: 500, dias: 0, t: 'Recuperar o embalo que parou'},
+  prot: {q: 250, dias: 0, t: 'Protetor de embalo'},
 };
 const pqI = '<img class="pq-i" src="arte/moeda.webp" alt="" aria-hidden="true" draggable="false">';
 const pqG = n => n ? `<div class="pq-g">${pqI}<b>Você ganhou ${pqN(n)}</b></div>` : '';
@@ -8499,6 +8507,7 @@ function pqTick(t) {
   for (const ym of [prevMonth(t.slice(0, 7)), t.slice(0, 7)]) if (ym >= q.ini.slice(0, 7) && dzBateu(ym)) ganha('m:' + ym, PQ_MES);
   for (const [id, d] of Object.entries(z.f)) if (id.startsWith('c:') && d >= q.ini) ganha(id, PQ_DUPLA);
   for (const c of L) { q.nv[c.k] ??= 0; for (let i = q.nv[c.k] + 1; i <= c.g; i++) ganha(`n:${c.k}:${i}`, PQ_NIVEL); }
+  if (emOn()) emSem = emPaga(ganha, q.g);
   return n;
 }
 // o que a pessoa tocou pode sair por moedas: aparece no alto da folha do premium
@@ -8512,8 +8521,10 @@ function pqBt(k, x, act = `data-action="pq-usa" data-k="${k}" data-x="${esc(x)}"
     <div class="small muted pq-s">Você tem ${pqN(tem)}${tem < q ? `. Faltam ${pqQ(q - tem)}` : ''}</div>`;
 }
 function pqUsa(k, x) {
-  const U = PQ_USO[k]; if (!U || !pqGasta(U.q, k, x)) return;
+  const U = PQ_USO[k], foi = k === 'emb' ? emCalc().foi : null; if (!U || k === 'emb' && (!foi || foi.f !== x) || k === 'prot' && emProt() >= EM_PROT || !pqGasta(U.q, k, x)) return;
   compMemo = {};
+  if (k === 'emb') { emVolta(x, todayISO()); dzSave(); closeSheet(true); fsPoe({em: emCalc().n, volta: 1}); render(); festaSoon(); return; }
+  if (k === 'prot') { const v = pqVolta(); render(); emSheet(); toast('Protetor guardado', () => { v(); dzSave(); if (!$('#sheet').hidden) emSheet(); render(); }); return; }
   if (k === 'av') { avSheet(); avPoe({f: x}); return; }
   closeSheet(true); render(); toast(U.ok);
 }
@@ -8521,9 +8532,130 @@ const pqAvSheet = f => Object.hasOwn(AV_OURO, f) && openSheet(`<h2>${avNome(f)}<
 function pqSheet() {
   const li = l => `<ul class="pq-l">${l.map(([t, q]) => `<li><span>${t}</span><b>${pqI}${pqQ(q)}</b></li>`).join('')}</ul>`;
   openSheet(`<div class="pq-t">${pqI}<b>${pqQ(pqSaldo())}</b><span>${pqSaldo() === 1 ? 'moeda' : 'moedas'} de pão de queijo</span></div>
-    <h3>Como ganhar</h3>${li([['Cumprir os 3 desafios do dia', PQ_DIA], ['Subir o nível de uma medalha', PQ_NIVEL], ['Completar um desafio em dupla', PQ_DUPLA], ['Bater a meta do mês', PQ_MES]])}
-    <h3>Onde usar</h3>${li(Object.entries(PQ_USO).filter(([k]) => k === 'av' || !premium()).map(([, u]) => [u.t, u.q]))}
+    <h3>Como ganhar</h3>${li([['Cumprir os 3 desafios do dia', PQ_DIA], ['Subir o nível de uma medalha', PQ_NIVEL], ['Completar um desafio em dupla', PQ_DUPLA], ['Bater a meta do mês', PQ_MES], ...(emOn() ? [['Cada 7 dias de embalo', PQ_EMB]] : [])])}
+    <h3>Onde usar</h3>${li(Object.entries(PQ_USO).filter(([k]) => k === 'emb' || k === 'prot' ? emOn() : k === 'av' || !premium()).map(([, u]) => [u.t, u.q]))}
     <button class="btn wide" data-action="close-sheet">Fechar</button>`);
+}
+/* ---------- embalo: dias seguidos (Gian 02/01/2027) ----------
+   Conta o dia em que a pessoa registrou qualquer coisa: refeição, água ou treino. Nunca por comer menos nem por peso.
+   Um dia vazio não quebra; dois seguidos, sim. O que segura ou traz de volta: registrar ontem ainda hoje, pausa de viagem,
+   moedas, ou um desafio difícil de 4 dias. Protetor (Gian, 14h54: "comprar bloqueadores"): comprado antes, se gasta sozinho no dia que pararia o embalo; guarda até 2.
+   O desenho é uma rede, com o avatar da pessoa dentro.
+   S.dz.em = {d: {dia que conta: 1}, r: {início: fim} dias cobertos por um resgate, p: {início: fim} pausas,
+   u: {dia que um protetor segurou: 1}, v: {último dia de um embalo que parou: dia em que a pessoa soube}, x: {aviso dispensado}, ds: {k, a, i, f, m, u} desafio de resgate, pg}. */
+const EM_JANELA = 7, EM_MIN = 3, PQ_EMB = 50; // dias para recuperar; tamanho que vale recuperar; moedas a cada 7 dias
+const emOn = () => !S.demo && exp('emb');
+const emSt = () => { const e = dzSt().em ||= {}; for (const k of ['d', 'r', 'p', 'u', 'v', 'x']) e[k] ||= {}; return e; };
+const emReg = d => dzMeals(d) > 0 || getDay(d).water > 0 || movMeu(d);
+const emDias = n => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+const EM_PROT = 2;
+const emProt = () => Math.max(0, Object.entries(pqSt().s || {}).filter(([i, n]) => n && i.startsWith('prot|')).length - Object.keys(emSt().u).length);
+const emCob = (e, d) => !!e.u[d] || [e.p, e.r].some(o => Object.entries(o).some(([a, b]) => a <= d && d <= b));
+function emVazios(e, a, b) { let n = 0; for (let d = addDays(a, 1); d < b && n < 2; d = addDays(d, 1)) if (!emCob(e, d)) n++; return n; }
+// os embalos, do mais antigo ao de agora: i e f = primeiro e último dia, n = quantos dias com registro
+function emCalc(t = todayISO()) {
+  const e = emSt(), L = [];
+  for (const d of Object.keys(e.d).filter(d => d <= t).sort()) { const u = L[L.length - 1]; if (u && emVazios(e, u.f, d) < 2) { u.f = d; u.n++; } else L.push({i: d, f: d, n: 1}); }
+  const u = L[L.length - 1], vivo = u && emVazios(e, u.f, t) < 2 ? u : null, hoje = !!e.d[t];
+  // o que dá para recuperar: o maior que parou e que a pessoa soube há menos de 7 dias (o desafio em andamento segura o dele)
+  const ds = e.ds && e.ds.k ? e.ds : null, ok = s => s !== vivo && s.n >= EM_MIN && (ds ? s.f === ds.a : e.v[s.f] && daysBetween(e.v[s.f], t) < EM_JANELA);
+  const foi = L.filter(ok).sort((a, b) => b.n - a.n)[0] || null;
+  return {L, vivo, n: vivo ? vivo.n : 0, hoje, foi, ds: foi && ds, ate: foi && e.v[foi.f] ? addDays(e.v[foi.f], EM_JANELA - 1) : '', ontem: !vivo && !!u && !ds && emVazios(e, u.f, addDays(t, -1)) < 2, risco: !!vivo && !hoje && emVazios(e, vivo.f, t) === 1, rec: Math.max(0, ...L.map(s => s.n))};
+}
+// os desafios difíceis: 4 dias de prazo, e um pode falhar. Nenhum passa da meta da pessoa
+const EM_DS = {
+  veg: {on: () => mod('diet'), m: 12, v: ds => dzVeg(ds).size, t: 'Coma 12 frutas, verduras ou legumes diferentes em 4 dias', a: () => faImg('brocolis')},
+  agua: {on: () => mod('water'), m: 3, v: ds => ds.filter(d => getDay(d).water >= wMeta()).length, t: 'Bata a meta de água em 3 de 4 dias', a: () => faImg('agua')},
+  prot: {on: dzProtOn, m: 3, v: ds => ds.filter(d => dayTotal(getDay(d)).p >= dayGoal(d).p * .9).length, t: 'Chegue à meta de proteína em 3 de 4 dias', a: () => faImg('ovo')},
+  ref: {on: () => mod('diet') && S.settings.meals.length > 2, m: 3, v: ds => ds.filter(d => dzMeals(d) >= S.settings.meals.length).length, t: 'Registre todas as refeições em 3 de 4 dias', a: () => faImg('prato')},
+};
+const emVal = x => Math.min(x.m, EM_DS[x.k].v(dzDays(x.i, x.f)));
+const emVolta = (a, t) => { const e = emSt(); e.r[addDays(a, 1)] = t; delete e.x[a]; if (e.ds) e.ds = {u: now()}; };
+// confere os dias; devolve {ch: mudou, volta: dias do embalo que o desafio trouxe de volta}
+function emTick(t) {
+  const novo = !dzSt().em, e = emSt(), h = JSON.stringify(e), on = addDays(t, -1); let volta = 0;
+  for (const d of Object.keys(S.days)) {
+    if (d > t) continue; const r = emReg(d);
+    if (d >= on) r ? e.d[d] = 1 : delete e.d[d];
+    // dia antigo só conta se foi registrado até o dia seguinte; antes de o embalo existir, todos contam
+    else if (r && !e.d[d] && (novo || S.days[d].u && iso(new Date(S.days[d].u)) <= addDays(d, 1))) e.d[d] = 1;
+  }
+  if (e.ds && e.ds.k) {
+    if (EM_DS[e.ds.k] && emVal(e.ds) >= e.ds.m) { emVolta(e.ds.a, t); volta = emCalc(t).n; }
+    // não deu: ainda sobram 2 dias para usar moedas ou tentar outro
+    else if (t > addDays(e.ds.f, 1)) { const m = addDays(t, 2 - EM_JANELA); if (!(e.v[e.ds.a] > m)) e.v[e.ds.a] = m; e.ds = {u: now()}; }
+  }
+  // protetor: cobre os dias vazios além do primeiro, se houver o bastante e se a pessoa ainda não soube que o embalo parou
+  if (!novo) {
+    const {L, vivo} = emCalc(t), s = L[L.length - (vivo ? 2 : 1)], ate = vivo ? vivo.i : t, vz = [];
+    if (s && e.v[s.f] == null) for (let d = addDays(s.f, 1); d < ate && vz.length < EM_PROT + 2; d = addDays(d, 1)) if (!emCob(e, d)) vz.push(d);
+    if (vz.length > 1 && vz.length - 1 <= emProt()) for (const d of vz.slice(1)) e.u[d] = 1;
+  }
+  const {L, vivo} = emCalc(t); for (const s of L) if (s !== vivo && e.v[s.f] == null) e.v[s.f] = novo && vivo ? '0' : t;
+  return {ch: JSON.stringify(e) !== h, volta};
+}
+function emJunta(a, b) {
+  if (!a || !b) return a || b;
+  const une = (k, f) => { const o = {...b[k]}; for (const [i, x] of Object.entries(a[k] || {})) o[i] = i in o ? f(o[i], x) : x; return o; }, max = (x, y) => x > y ? x : y, min = (x, y) => x < y ? x : y;
+  return {d: une('d', max), r: une('r', max), p: une('p', max), u: une('u', max), v: une('v', min), x: une('x', max), ds: [a.ds, b.ds].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, pg: a.pg || b.pg ? 1 : 0};
+}
+// a cada 7 dias rende moedas; o que já existia quando o embalo chegou entra valendo 0. Devolve as semanas completas agora
+function emPaga(ganha, g) {
+  const e = emSt(), {vivo} = emCalc(), k = vivo ? Math.floor(vivo.n / 7) : 0; let s = 0;
+  for (let i = 1; i <= k; i++) { const id = `e:${vivo.i}:${i}`; if (g[id] != null) continue; if (e.pg) { ganha(id, PQ_EMB); s = i; } else g[id] = 0; }
+  e.pg = 1; return s;
+}
+const emI = '<img class="em-i" src="arte/rede.webp" alt="" aria-hidden="true" draggable="false">';
+const emRede = (gr = '') => `<div class="em-r ${gr}" aria-hidden="true"><span>${avArte(meuAv().f)}</span><img src="arte/rede.webp" alt="" draggable="false"></div>`;
+// a última semana: dia com registro, dia que passou sem quebrar (traço), pausa ou resgate (bolinha), e hoje
+function emSemana(c) {
+  const e = emSt(), t = todayISO();
+  return `<div class="em-s">${Array.from({length: 7}, (_, i) => { const d = addDays(t, i - 6), r = !!e.d[d], den = c.vivo && d >= c.vivo.i, k = r ? 'ok' : d === t ? 'hj' : emCob(e, d) ? 'pa' : den ? 'fo' : '';
+    return `<span class="${k}${r && den ? ' den' : ''}"><small>${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][parseISO(d).getDay()]}</small><i role="img" aria-label="${shortDate(d)}: ${r ? 'com registro' : k === 'hj' ? 'hoje, ainda sem registro' : k === 'pa' ? 'pausa' : 'sem registro'}">${r ? '✓' : k === 'fo' ? '−' : ''}</i></span>`; }).join('')}</div>`;
+}
+const emPremio = n => { const v = n % 7, f = 7 - v; return `<div class="em-p">${dzBar(v, 7)}${pqI}</div><div class="small muted em-c">${f === 1 ? 'Falta 1 dia' : `Faltam ${f} dias`} para ganhar moedas</div>`; };
+// a bolsinha ao lado do nome, em Hoje
+let emVisto = -1;
+const emProtHtml = () => { const n = emProt(); return `<h3>Protetores</h3><div class="em-g"><div class="em-gi" role="img" aria-label="${n} de ${EM_PROT} guardados">${Array.from({length: EM_PROT}, (_, i) => `<span class="${i < n ? 'on' : ''}">${emI}</span>`).join('')}</div><div class="small">Cada um segura o embalo por mais um dia sem registro. Ele se gasta sozinho.</div></div>${n >= EM_PROT ? `<div class="small muted">Você já tem ${EM_PROT}, o máximo.</div>` : pqBt('prot', '')}`; };
+function emChip() {
+  if (!emOn()) return ''; const c = emCalc(); if (!c.n && !c.foi) return '';
+  const pula = c.hoje && emVisto >= 0 && c.n > emVisto; emVisto = c.n;
+  return `<button class="em-b${pula ? ' pula' : ''}${c.hoje ? '' : ' off'}" data-action="em-abre" aria-label="${c.n ? emDias(c.n) + ' no embalo' : 'Recuperar o embalo'}">${emI}<b>${c.n ? emDias(c.n) : 'Recuperar'}</b></button>`;
+}
+const emDsRow = x => dzRow(`${EM_DS[x.k].t}`, emVal(x), x.m, {sub: `até ${shortDate(x.f)}`});
+// em Hoje: o embalo parou, ou o desafio para trazê-lo de volta
+function emCard() {
+  if (!emOn()) return ''; const c = emCalc(); if (!c.foi) return '';
+  if (c.ds) return `<section class="card em-k"><h2>Recuperando ${emDias(c.foi.n)}</h2>${emDsRow(c.ds)}</section>`;
+  return emSt().x[c.foi.f] ? '' : `<section class="card em-k"><div class="em-kt">${emI}<div><h2>Seu embalo de ${emDias(c.foi.n)} parou</h2><div class="small">Dá para recuperar até ${shortDate(c.ate)}.</div></div></div>
+    <div class="row"><button class="btn soft" data-action="em-nao" data-d="${c.foi.f}">Agora não</button><div class="spacer"></div><button class="btn primary" data-action="em-abre">Recuperar</button></div></section>`;
+}
+const emPausou = t => Object.entries(emSt().p).find(([a]) => daysBetween(a, t) < 30);
+function emSheet() {
+  const t = todayISO(), c = emCalc(), f = c.foi, pa = emPausou(t), agora = pa && pa[1] >= t;
+  const rec = !f ? '' : c.ds ? `<h3>Para recuperar ${emDias(f.n)}</h3>${emDsRow(c.ds)}<div class="em-ou">ou</div>${pqBt('emb', f.f)}`
+    : `<h3>${c.n ? `Recuperar ${emDias(f.n)}` : 'Recuperar'} até ${shortDate(c.ate)}</h3>${c.ontem ? `<button class="btn soft wide" style="margin:0 0 10px" data-action="goto-day" data-d="${addDays(t, -1)}">Esqueci de registrar ontem</button>` : ''}${pqBt('emb', f.f)}
+      <div class="em-ou">ou cumpra um desafio</div><div class="em-d">${Object.entries(EM_DS).filter(([, x]) => x.on()).map(([k, x]) => `<button data-action="em-ds" data-k="${k}" data-d="${f.f}">${x.a()}<span><b>${x.t}</b></span><i class="seta cd-s"></i></button>`).join('')}</div>`;
+  const perdeu = f && !c.n;
+  openSheet(`<div class="em-t${perdeu ? ' off' : ''}">${emRede('gr')}<b>${perdeu ? f.n : c.n}</b><span>${perdeu ? 'dias esperando você' : `${c.n === 1 ? 'dia' : 'dias'} no embalo`}</span>${!perdeu && c.rec > c.n ? `<small class="muted">Seu maior: ${emDias(c.rec)}</small>` : ''}</div>
+    ${emSemana(c)}${c.n ? emPremio(c.n) : ''}${rec}
+    ${c.n ? emProtHtml() : ''}
+    ${!c.n ? '' : `<h3>Vai viajar?</h3>${agora ? `<div class="small">Embalo pausado até ${shortDate(pa[1])}. Se registrar algo, o dia conta.</div>` : pa ? `<div class="small muted">A próxima pausa abre em ${shortDate(addDays(pa[0], 30))}.</div>` : `<div class="small" style="margin-bottom:10px">Pause o embalo a partir de hoje, uma vez por mês.</div><div class="em-v">${[3, 5, 7].map(n => `<button class="btn soft" data-action="em-pausa" data-n="${n}">${n} dias</button>`).join('')}</div>`}`}
+    <h3>Como funciona</h3><ul class="em-l"><li>Conta o dia em que você registra uma refeição, a água ou um treino.</li><li>Um dia sem registro não para o embalo. Dois seguidos, sim.</li></ul>
+    <button class="btn wide" data-action="close-sheet">Fechar</button>`);
+}
+function emAct(a, el) {
+  const e = emSt(), t = todayISO(), d = el.dataset.d;
+  if (a === 'em-abre') return emSheet();
+  if (a === 'em-nao') { e.x[d] = 1; dzSave(); render(); return; }
+  if (a === 'em-pausa') {
+    if (emPausou(t)) return; const f = addDays(t, +el.dataset.n - 1); e.p[t] = f; dzSave(); closeSheet(true); render();
+    toast(`Embalo pausado até ${shortDate(f)}`, () => { delete emSt().p[t]; dzSave(); render(); }); return;
+  }
+  if (a === 'em-ds') {
+    const k = el.dataset.k, c = emCalc(); if (!EM_DS[k] || !c.foi || c.foi.f !== d || c.ds) return;
+    e.ds = {k, a: d, i: t, f: addDays(t, 3), m: EM_DS[k].m, u: now()}; dzSave(); closeSheet(true); render(); toast(`Desafio aceito, até ${shortDate(e.ds.f)}`);
+  }
 }
 let pfMemo = {};
 function pfNum() {
@@ -8603,7 +8735,7 @@ function renderPerfil() {
   estPoe();
   view.innerHTML = `<section class="card pf">${pfDesde(N.desde, unMeu())}
     <div class="pf-3">${pfQ(q, sq)}${pfAm(am.length)}<button data-action="go" data-area="desafios" data-sub="desafios"><b>${hoje} de 3</b><span>Desafios hoje</span></button></div>
-    ${S.demo ? '' : `<button class="pq-b" data-action="pq-abre">${pqI}<b>${pqN(pqSaldo())}</b><i class="seta cd-s"></i></button><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
+    ${S.demo ? '' : `<div class="pq-d">${emOn() ? `<button class="pq-b em-pf" data-action="em-abre">${emI}<b>${emDias(emCalc().n)}</b><i class="seta cd-s"></i></button>` : ''}<button class="pq-b" data-action="pq-abre">${pqI}<b>${emOn() ? pqQ(pqSaldo()) : pqN(pqSaldo())}</b><i class="seta cd-s"></i></button></div><button class="btn primary wide" data-action="am-mais">Adicionar amigos</button>`}
     ${pfVis(pfMeus())}</section>
   ${S.demo ? '' : `<section class="card pf">${pedLista()}<h2>Amigos${am.length ? ` <span class="sub">desafios em ${MESES[+ym.slice(5) - 1]}</span>` : ''}</h2><div class="pf-r">${am.map(a => `<button class="am-b" data-action="am-abre" data-u="${esc(a.uid)}">${avAmigo(a, 'md')}<b>${esc(a.nome)}</b><span class="small muted">${a.n}</span></button>`).join('')}${Array.from({length: Math.max(1, 4 - am.length)}, () => '<button class="am-b" data-action="am-mais" aria-label="Adicionar amigo"><span class="av mais">+</span></button>').join('')}</div>${cj.map(cjRow).join('')}${cjPode() ? `<button class="btn soft wide" style="margin:16px 0 0" data-action="go" data-area="desafios" data-sub="desafios">Escolher a dupla até ${shortDate(cjJan().fim)}</button>` : ''}</section>`}
   <section class="card pf"><h2>Minha coleção</h2><div class="pf-r">${col.join('')}</div>
@@ -9013,6 +9145,7 @@ async function cjNovo(uid) {
 }
 function dzAct(a, el) {
   if (a.startsWith('fs-')) return festaAct(a, el);
+  if (a.startsWith('em-')) return emAct(a, el);
   const id = el.dataset.id, u = el.dataset.u;
   // botão que fala com a nuvem: trava enquanto espera, e avisa se não deu
   const vai = async (fn, ok) => { el.disabled = true; try { await fn(); closeSheet(); render(); if (ok) toast(ok); } catch (e) { el.disabled = false; toast('Não deu: ' + amErr(e)); } };
@@ -9063,7 +9196,7 @@ function dzAct(a, el) {
    Ficam em S.settings.exp: {som, vib, fest, dica}. Som começa desligado; o resto, ligado. O desafio em dupla fica em S.dz.am.nd.
    Vibração: o Safari do iPhone não deixa página vibrar (e desde o iOS 26.5 nem com o truque da chavinha), então a linha só aparece
    onde funciona: Android e o aplicativo, que põe o navigator.vibrate no lugar. */
-const exp = k => (S.settings.exp || {})[k] ?? k !== 'som';
+const exp = k => (S.settings.exp || {})[k] ?? (k === 'emb' ? !diaryOnly() : k !== 'som'); // embalo: desligado de início para quem só registra por saúde
 const podeVibrar = () => !!navigator.vibrate && (!!NAT || matchMedia('(pointer: coarse)').matches);
 const vibra = ms => { if (exp('vib')) navigator.vibrate?.(ms); };
 let audio = null;
@@ -9089,6 +9222,7 @@ function expCard() {
     ${podeVibrar() ? swRow('data-exp="vib"', exp('vib'), 'Vibração', 'Um toque curto ao marcar') : ''}
     ${swRow('data-exp="fest"', exp('fest'), 'Telas de parabéns', 'Sem elas, o app só avisa embaixo')}
     ${swRow('data-exp="dica"', exp('dica'), 'Dicas', 'No máximo uma por dia, em Hoje')}
+    ${swRow('data-exp="emb"', exp('emb'), 'Embalo', 'Quantos dias seguidos você registra')}
     ${amOn() && !S.demo ? swRow('id="s-dupla"', !dzSt().am.nd, 'Desafios em dupla', 'Desligado, nenhum amigo escolhe você') : ''}</section>`;
 }
 function expSet(k, on) {
@@ -9283,7 +9417,7 @@ function mergeData(inc, preferIncoming) {
   // desafios: o que foi cumprido em qualquer aparelho fica; o resto vale o do aparelho mais novo
   if (inc.dz) {
     const a = S.dz, b = inc.dz, [N, V] = a && (a.u || 0) >= (b.u || 0) ? [a, b] : [b, a || {}], ok = new Set((V.cur || []).filter(c => c.ok).map(c => c.id));
-    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, pq: pqJunta(N.pq, V.pq), av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
+    S.dz = {...N, f: {...V.f, ...N.f}, es: {...V.es, ...N.es}, pul: {...V.pul, ...N.pul}, mes: {...V.mes, ...N.mes}, cur: (N.cur || []).map(c => ok.has(c.id) ? {...c, ok: 1} : c), am: [N.am, V.am].filter(Boolean).sort((x, y) => (y.u || 0) - (x.u || 0))[0] || null, pq: pqJunta(N.pq, V.pq), em: emJunta(N.em, V.em), av: [N.av, V.av].filter(avOk).sort((x, y) => (y.u || 0) - (x.u || 0))[0]};
   }
   if (inc.planNorm) S.planNorm = 1;
   fixasFora();
@@ -10060,7 +10194,7 @@ document.addEventListener('click', ev => {
   if (a.startsWith('ft-')) return fotoAct(a, el);
   recTap = !!el.dataset.rc;
   if (a.startsWith('rc-')) return recAct(a, el);
-  if (/^(dz|am|cj|conv|fs|pf|pq|un|ped)-/.test(a)) return dzAct(a, el);
+  if (/^(dz|am|cj|conv|fs|pf|pq|un|ped|em)-/.test(a)) return dzAct(a, el);
   switch (a) {
     case 'prev-day': setDate(addDays(date, -1)); break;
     case 'next-day': setDate(addDays(date, 1)); break;
