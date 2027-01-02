@@ -351,15 +351,15 @@ const parDetail = (n, pn) => { const a = normW(n), b = normW(pn); if (!a.startsW
 const premium = () => !!demo || S.settings.premium !== false;
 const premBtn = k => `<button class="prem-b" data-action="premium" data-k="${k}">${icon('cadeado')}Recurso premium</button>`;
 const premWrap = (k, html) => premium() ? html : `<div class="prem"><div class="prem-in" inert aria-hidden="true">${html}</div>${premBtn(k)}</div>`;
-const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3; // sem assinatura: trocas por alimento, dias da lista de compras e dias adiante para editar
+const FREE_SUBS = 3, FREE_SHOP = 3, FREE_DAYS = 3, FREE_CARD = 3; // no Light (sem assinatura): trocas por alimento, dias da lista de compras, dias adiante para editar e variações do cardápio por semana
 const shopMax = () => premium() ? 60 : FREE_SHOP;
 // dia futuro fechado (Gian 02/01: "no máximo 3 dias. Mais do que isso você não pode editar. E ele avisa"): hoje e os 3
 // seguintes se editam; do quarto em diante a pessoa vê, e o que já estava planejado continua guardado
 const dayShut = date => !premium() && date > addDays(todayISO(), FREE_DAYS);
-const shutCard = () => `<section class="card prem-dia"><div>No grátis, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias')}</section>`;
+const shutCard = () => `<section class="card prem-dia"><div>No Light, dá para editar hoje e os próximos ${FREE_DAYS} dias.</div>${premBtn('dias')}</section>`;
 const PREM_L = [
   ['sug', 'Sugestões do dia', 'Aceite com um toque o que falta para bater a meta.'],
-  ['cardapio', 'Variações do cardápio', 'Até 5 versões de cada refeição por vez, com os mesmos macros.'],
+  ['cardapio', 'Variações do cardápio', `Use quantas quiser, não só ${FREE_CARD} por semana, e veja outras opções de cada refeição.`],
   ['troca', 'Todas as trocas', 'Cada alimento com todas as opções parecidas, sem precisar buscar.'],
   ['dias', 'Planejar mais longe', `Edite qualquer dia futuro, não só os próximos ${FREE_DAYS}.`],
   ['preco', 'Preços', 'Quanto custa cada porção, refeição e troca, e o gasto do mês.'],
@@ -373,7 +373,7 @@ function premSheet(k) {
     <div class="small muted">A assinatura ainda não está à venda. Para testar, ligue e desligue em Ajustes › Dados.</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-action="close-sheet">Fechar</button><div class="spacer"></div><button class="btn primary" data-action="premium-on">Ligar para testar</button></div>`);
 }
-function premSet(on) { S.settings.premium = on; S.settings.u = now(); compMemo = {}; save(); render(); toast(on ? 'Assinatura ligada' : 'Assinatura desligada: o app está como no grátis'); }
+function premSet(on) { S.settings.premium = on; S.settings.u = now(); compMemo = {}; save(); render(); toast(on ? 'Assinatura ligada' : 'Assinatura desligada: o app está no Light'); }
 
 /* ---------- preços (opcional, Gian 22/12) ----------
    Preço de partida "como se fosse em SP" (sites de mercados, precos.js) e/ou o preço que a pessoa paga.
@@ -4138,7 +4138,7 @@ function renderShopPlan() {
     <section class="card"><h2>Comprar para quantos dias?</h2>
       <div class="grid2"><div class="field"><label for="dp-from">A partir de</label><input class="input" type="date" id="dp-from" min="${todayISO()}" value="${sh.from}"></div>
       <div class="field"><label for="dp-n">Dias</label><div class="step"><button class="btn" data-action="dp-n" data-n="-1" aria-label="Menos um dia">−</button><input class="input" id="dp-n" inputmode="numeric" value="${sh.n}"><button class="btn" data-action="dp-n" data-n="1" aria-label="Mais um dia">+</button></div></div></div>
-      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">No grátis, até ${FREE_SHOP} dias e sem trocas.</span>${premBtn('lista')}</div>`}</section>`;
+      <div class="small muted" style="margin-top:8px">${prettyDate(sh.from)} até ${prettyDate(addDays(sh.from, sh.n - 1))}</div>${premium() ? '' : `<div class="prem-n"><span class="small muted">No Light, até ${FREE_SHOP} dias e sem trocas.</span>${premBtn('lista')}</div>`}</section>`;
   if (!rows.length) html += `<section class="card"><div class="small muted">Não há alimentos no plano nesses dias. Monte o plano em Dieta › Plano para o app calcular a lista.</div></section>`;
   else {
     html += `<section class="card"><h2>É esse o plano que você quer seguir?</h2>${premium() ? '<div class="small muted">O que você trocar aqui vale só nesses dias. Depois o plano volta ao normal.</div>' : ''}</section>`;
@@ -5907,11 +5907,32 @@ function cardGen(P, ms = pmeals(P)) {
   cardMemo = {key, r: out}; return out;
 }
 // os dias em que dá para escolher: hoje e os próximos 6, enquanto valer o mesmo plano que o diário usa
+// Light (Gian 02/01): "escolher uma variação do cardápio apenas 3x por semana", com pergunta antes de gastar, e "vai renovando toda sexta à noite" (18h).
+// S.settings.cardUso = {hora do uso: 1, ou 0 se foi desfeito}; mergeData junta os dos dois aparelhos. Ver não gasta, e voltar à principal também não
+const cardWeek = () => { const d = new Date(), a = (d.getDay() + 2) % 7; return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (a || d.getHours() >= 18 ? a : 7), 18).getTime(); };
+const cardLeft = () => { const w = cardWeek(); return Math.max(0, FREE_CARD - Object.entries(S.settings.cardUso || {}).filter(([t, v]) => v && +t >= w).length); };
+function cardSpend() { // gasta um uso e devolve a função que o devolve
+  const u = S.settings.cardUso ||= {}, t = now(), w = cardWeek() - 7 * 864e5; for (const k in u) if (+k < w) delete u[k];
+  u[t] = 1; S.settings.u = t;
+  return () => { (S.settings.cardUso ||= {})[t] = 0; S.settings.u = now(); };
+}
+const cardLeftTxt = n => n ? `${n === 1 ? 'resta 1' : 'restam ' + n} nesta semana` : 'sem usos nesta semana';
+function cardAsk(date, m, v) {
+  const n = cardLeft(), back = sheetCtx && sheetCtx.cardL, ver = `data-action="card-see" data-meal="${m.id}" data-v="${v.id}" data-d="${date}"`;
+  openSheet(n ? `<h2>Usar 1 das suas variações da semana?</h2><div style="margin-top:6px"><b>${esc(v.n)}</b><div class="small muted">${esc(m.name)}, ${cardDayN(date)}</div></div>
+    <div class="cd-u" aria-hidden="true">${Array.from({length: Math.max(FREE_CARD, n)}, (_, i) => `<i class="${i < n - 1 ? 'on' : i === n - 1 ? 'vai' : ''}"></i>`).join('')}</div>
+    <div class="small muted" style="text-align:center">${n === 1 ? 'É a última desta semana.' : `Depois desta, ${n === 2 ? 'sobra 1' : 'sobram ' + (n - 1)}.`} Renova na sexta, às 18h.</div>
+    <div class="row" style="margin-top:16px"><button class="btn" ${ver}>Agora não</button><div class="spacer"></div><button class="btn primary" data-action="card-use" data-ok="1" data-meal="${m.id}" data-v="${v.id}" data-d="${date}">Sim, usar 1</button></div>`
+    : `<h2>Suas variações da semana acabaram</h2><div class="muted">No Light são ${FREE_CARD} por semana. Na sexta, às 18h, voltam a ser ${FREE_CARD}.</div>
+    <div class="small muted" style="margin-top:8px">Trocar um alimento de cada vez continua livre.</div>
+    <div class="row" style="margin-top:16px"><button class="btn" ${ver}>Voltar</button><div class="spacer"></div>${premBtn('cardapio')}</div>`);
+  sheetCtx = {cardL: back};
+}
 // "Ver outras": mostra a próxima leva de variações daquela refeição; depois da última volta à primeira. Não mexe no que já está marcado em algum dia
 const cardPgs = vs => vs.length ? vs[vs.length - 1].pg + 1 : 0;
 const cardPg = (mid, vs) => { const n = cardPgs(vs); return n ? ((S.settings.cardPg || {})[mid] || 0) % n : 0; };
 function cardMore(mid, date, sheet) {
-  const vs = cardGen(S.plan)[mid] || [], n = cardPgs(vs); if (!premium() || n < 2) return;
+  const vs = cardGen(S.plan)[mid] || [], n = cardPgs(vs); if (!premium()) return premSheet('cardapio'); if (n < 2) return;
   (S.settings.cardPg ||= {})[mid] = (cardPg(mid, vs) + 1) % n; S.settings.u = now(); save();
   if (sheet) { const y = $('#sheet').scrollTop; cardSheet(date, mid); $('#sheet').scrollTop = y; } else render();
 }
@@ -5919,9 +5940,13 @@ const cardDays = () => { const t = todayISO(); return Array.from({length: 7}, (_
 const cardOn = date => mod('diet') && date >= todayISO() && !sugOff(date) && planFor(date) === S.plan;
 const cardBase = m => ({id: '', n: 'Principal', l: (S.plan.meals[m.id] || []).map(it => ({f: food(it.opts[0]?.f), q: it.opts[0]?.q || 0})).filter(x => x.f)});
 const cardDayN = d => d === todayISO() ? 'hoje' : d === addDays(todayISO(), 1) ? 'amanhã' : `${WEEKDAYS[parseISO(d).getDay()].toLowerCase()}, ${shortDate(d)}`;
-function cardUse(date, mid, id) {
-  const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v) || (id && !premium())) return;
+// sim: a pessoa já confirmou o uso. pago: o uso saiu das moedas e não conta nos da semana
+function cardUse(date, mid, id, sim, pago) {
+  const m = S.settings.meals.find(x => x.id === mid), v = id ? (cardGen(S.plan)[mid] || []).find(x => x.id === id) : null; if (!m || (id && !v)) return;
   if (dayShut(date)) return premSheet('dias');
+  const gasta = v && !premium(); if (gasta && ((getDay(date).card || {})[mid] || {}).v === id) return;
+  if (gasta && !pago && (!sim || !cardLeft())) return cardAsk(date, m, v);
+  const volta = gasta && !pago ? cardSpend() : null;
   const before = JSON.stringify(getDay(date));
   editDay(date, d => {
     for (const it of S.plan.meals[mid] || []) { for (const k of ['adj', 'adjO', 'adjU', 'fim']) if (d[k]) delete d[k][it.id]; if (v) (d.adj ||= {})[it.id] = 0; }
@@ -5930,27 +5955,27 @@ function cardUse(date, mid, id) {
     if (v) { (d.extra ||= {})[mid] = v.l.map(x => ({id: uid(), f: x.f.id, q: x.q, own: 1, cv: v.id})); (d.card ||= {})[mid] = {v: v.id, n: v.n}; }
   });
   compMemo = {}; if (!$('#sheet').hidden) closeSheet(true); render();
-  toast(`${v ? v.n : 'Principal'} no ${mealShort(m).toLowerCase()} de ${cardDayN(date)}`.replace(/ no (ceia)/, ' na $1'), () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); compMemo = {}; save(); render(); });
+  toast(`${v ? v.n : 'Principal'} no ${mealShort(m).toLowerCase()} de ${cardDayN(date)}`.replace(/ no (ceia)/, ' na $1'), () => { S.days[date] = JSON.parse(before); S.days[date].u = now(); if (volta) volta(); compMemo = {}; save(); render(); });
 }
 const cardMac = t => `${fmt0(t.k)} kcal · ${LM.p} ${fmt0(t.p)} · ${LM.c} ${fmt0(t.c)} · ${LM.g} ${fmt0(t.g)} g`;
 const cardArt = l => mealArt(l.map(x => ({n: x.f.n, p: macrosOf(x.f, x.q).p})));
 const cardLow = x => x.low && x.low.length ? `Menos ${juntaE(x.low.slice(0, 3).map(k => MINFO[k][0].toLowerCase()))}` : '';
 const juntaE = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
-function cardRow(x, date, m, on, lock) {
+function cardRow(x, date, m, on) {
   const nomes = x.l.map(y => y.f.n.split(',')[0].replace(/ (cozid[oa]|grelhad[oa])$/, '')).join(', ');
-  return `<button class="opt cd-o ${on ? 'current' : ''}" ${lock ? 'disabled' : `data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}"`}>${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : 'Do seu plano')}</b><small>${esc(nomes)}</small>${lock ? '' : `<small>${cardMac(x.t || cardSum(x.l))}</small>`}</span>${on ? `<span class="chip-s ok">no dia</span>` : lock ? '' : '<i class="seta cd-s"></i>'}</button>`;
+  return `<button class="opt cd-o ${on ? 'current' : ''}" data-action="card-see" data-meal="${m.id}" data-v="${x.id}" data-d="${date}">${cardArt(x.l)}<span class="cd-t"><b>${esc(x.id ? x.n : 'Do seu plano')}</b><small>${esc(nomes)}</small><small>${cardMac(x.t || cardSum(x.l))}</small></span>${on ? `<span class="chip-s ok">no dia</span>` : '<i class="seta cd-s"></i>'}</button>`;
 }
-// as opções de uma refeição: a do plano para todos; as variações com a assinatura
+// as opções de uma refeição: a do plano e as variações. No Light todas se abrem, e usar gasta um dos usos da semana
 function cardListHtml(date, m) {
   const b = cardBase(m), vs = cardGen(S.plan)[m.id] || [], act = ((getDay(date).card || {})[m.id] || {}).v || '', pr = premium();
   const pg = pr ? cardPg(m.id, vs) : 0, n = cardPgs(vs), i0 = vs.findIndex(x => x.pg === pg), leva = vs.filter(x => x.pg === pg), dia = vs.find(x => x.id === act);
   const lista = dia && !leva.includes(dia) ? [dia, ...leva] : leva; // a do dia fica sempre à vista
   if (!b.l.length) return '<div class="small muted">Sem alimentos nesta refeição do plano.</div>';
   return `<div class="cd-h">Principal</div>${cardRow(b, date, m, !act)}
-    ${vs.length ? `<div class="cd-m"><div class="cd-h">Variações${pr && n > 1 ? ` <small>${leva.length > 1 ? `${i0 + 1} a ${i0 + leva.length}` : i0 + 1} de ${vs.length}</small>` : ''}</div>${pr && n > 1 ? `<button class="btn soft sm" data-action="card-more" data-meal="${m.id}" data-d="${date}">${pg + 1 < n ? 'Ver outras' : 'Ver as primeiras'}</button>` : ''}</div>${premWrap('cardapio', lista.map(x => cardRow(x, date, m, act === x.id, !pr)).join(''))}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
+    ${vs.length ? `<div class="cd-m"><div class="cd-h">Variações${!pr ? ` <small>${cardLeftTxt(cardLeft())}</small>` : n > 1 ? ` <small>${leva.length > 1 ? `${i0 + 1} a ${i0 + leva.length}` : i0 + 1} de ${vs.length}</small>` : ''}</div>${n > 1 ? `<button class="btn soft sm" data-action="card-more" data-meal="${m.id}" data-d="${date}">${pr ? '' : icon('cadeado')}${pg + 1 < n ? 'Ver outras' : 'Ver as primeiras'}</button>` : ''}</div>${lista.map(x => cardRow(x, date, m, act === x.id)).join('')}` : '<div class="small muted">Nenhuma variação fecha os macros desta refeição com o que você come.</div>'}`;
 }
 function cardSee(date, mid, id) {
-  const m = S.settings.meals.find(x => x.id === mid), b = m && cardBase(m), x = id ? (cardGen(S.plan)[mid] || []).find(y => y.id === id) : b; if (!x || (id && !premium())) return;
+  const m = S.settings.meals.find(x => x.id === mid), b = m && cardBase(m), x = id ? (cardGen(S.plan)[mid] || []).find(y => y.id === id) : b; if (!x) return;
   const day = getDay(date), act = ((day.card || {})[mid] || {}).v || '', on = act === id, ate = (day.meals[mid] || []).length > 0, low = cardLow(x), back = sheetCtx && sheetCtx.cardL;
   openSheet(`<h2>${id ? esc(x.n) : 'Principal'}</h2><div class="small muted" style="margin-bottom:6px">${esc(m.name)}</div>
     <div class="plan-sum">${cardMac(x.t || cardSum(x.l))}</div>
@@ -8927,7 +8952,7 @@ function renderSettings() {
     <button class="linkish small" data-action="wipe" style="margin-top:12px">Apagar os dados deste aparelho</button>
   </section>
   <section class="card"><h2>Assinatura</h2>
-    ${cfgRow('premium', 'Shape Up Premium', premium() ? 'Ligado' : 'Grátis')}
+    ${cfgRow('premium', 'Shape Up Premium', premium() ? 'Ligado' : 'Light')}
     <label class="row mod-row"><input type="checkbox" id="s-premium" ${st.premium !== false ? 'checked' : ''}><span><b>Testar com a assinatura</b><br><span class="small muted">Desligue para ver o app como ele fica sem assinatura. É só um teste, sem cobrança, e nada se perde.</span></span></label></section>
   <div class="small muted" style="margin:0 6px 20px">Versão ${APP_V}</div>`;
   view.innerHTML = html;
@@ -8955,9 +8980,10 @@ function mergeData(inc, preferIncoming) {
   }
   if (inc.plan && (inc.plan.u || 0) > (S.plan.u || 0)) { S.plan = inc.plan; S.planVers = inc.planVers || []; S.plan.id = S.plan.id || 'p0'; rotatePlans(); }
   for (const x of inc.assess || []) if (!(S.assess ||= []).some(y => y.data === x.data && srcOf(y) === srcOf(x))) S.assess.push(x);
-  const cs = S.settings.consent;
+  const cs = S.settings.consent, uso = [S.settings.cardUso, (inc.settings || {}).cardUso];
   if (inc.settings && (inc.settings.u || 0) >= (S.settings.u || 0)) S.settings = Object.assign(defaultState().settings, inc.settings);
   if (cs && ((S.settings.consent || {}).at || '') < (cs.at || '')) S.settings.consent = cs;
+  if (uso[0] || uso[1]) { const u = {...uso[0]}; for (const [t, v] of Object.entries(uso[1] || {})) u[t] = t in u ? Math.min(u[t], v) : v; S.settings.cardUso = u; } // usos do cardápio no Light
   // despensa: o mais novo de cada alimento; lista de compras: a mais nova inteira
   for (const [k, v] of Object.entries((inc.pantry || {}).items || {})) { const P = pantry(); if (!P.items[k] || (v.u || 0) > (P.items[k].u || 0)) { P.items[k] = v; P.u = Math.max(P.u || 0, inc.pantry.u || 0); } }
   if (inc.shop && (inc.shop.u || 0) > ((S.shop || {}).u || 0)) S.shop = inc.shop;
@@ -10244,7 +10270,7 @@ document.addEventListener('click', ev => {
     case 'card-see': cardSee(el.dataset.d, el.dataset.meal, el.dataset.v); break;
     case 'card-list': cardSheet(el.dataset.d, el.dataset.meal); break;
     case 'card-more': cardMore(el.dataset.meal, el.dataset.d, !!el.closest('#sheet')); break;
-    case 'card-use': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v); break;
+    case 'card-use': cardUse(el.dataset.d, el.dataset.meal, el.dataset.v, el.dataset.ok === '1'); break;
     case 'plan-open': { const id = el.dataset.meal; planOpen[id] = !planOpen[id]; if (planOpen[id]) animKey = 'pv:' + id; render(); break; }
     case 'plan-del-item': {
       const P = editPlan(), arr = P.meals[el.dataset.meal] || [], i = arr.findIndex(x => x.id === el.dataset.item); if (i < 0) break;
